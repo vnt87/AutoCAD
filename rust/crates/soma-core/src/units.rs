@@ -14,15 +14,26 @@ pub const MM_PER_INCH: f64 = 25.4;
 #[derive(Debug, Clone, PartialEq)]
 pub enum EvalResult {
     /// `units`: the text named a unit ("1.5 in"), as opposed to a bare number.
-    Ok { value: f64, units: bool },
+    Ok {
+        value: f64,
+        units: bool,
+    },
     Err(String),
 }
 
 /// JS `\s` (also what `String.prototype.trim` strips): Rust's `char::is_whitespace` misses U+FEFF and has U+0085.
 fn js_ws(c: char) -> bool {
-    matches!(c,
-        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
-        | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+    matches!(
+        c,
+        '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
 }
 
 /// Letters of a unit name (`[a-zµ]` with the `i` flag: also the Greek mu that case-folds to the micro sign).
@@ -370,9 +381,18 @@ mod tests {
             v("2)", None).unwrap_err(),
             "A bracket is closed that was not opened."
         );
-        assert_eq!(v("2 +", None).unwrap_err(), "The calculation ends too early.");
-        assert_eq!(v("3 in", None).unwrap_err(), "This field has no unit, leave out the unit.");
-        assert_eq!(v("3 in", Some("deg")).unwrap_err(), "This field is in deg, not a length.");
+        assert_eq!(
+            v("2 +", None).unwrap_err(),
+            "The calculation ends too early."
+        );
+        assert_eq!(
+            v("3 in", None).unwrap_err(),
+            "This field has no unit, leave out the unit."
+        );
+        assert_eq!(
+            v("3 in", Some("deg")).unwrap_err(),
+            "This field is in deg, not a length."
+        );
         assert_eq!(
             v("3 kg", Some("mm")).unwrap_err(),
             "“kg” is not a unit SOMA knows. Lengths: mm, cm, m, in, ft."
@@ -392,7 +412,10 @@ mod tests {
         assert!(units && (value - 38.1).abs() < 1e-9);
         assert_eq!(
             eval_number("38", Some("mm")),
-            EvalResult::Ok { value: 38.0, units: false }
+            EvalResult::Ok {
+                value: 38.0,
+                units: false
+            }
         );
     }
 

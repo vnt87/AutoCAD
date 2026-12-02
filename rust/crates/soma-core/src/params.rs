@@ -413,7 +413,10 @@ fn for_agent(p: &ParamDef, v: &ParamValue) -> String {
 /// Text for the agent's input: name, value, the value from the code when it differs, place in the code.
 pub fn param_note(p: &ParamDef, v: &ParamValue, changed: bool) -> String {
     let code = if changed {
-        format!(", set in the app, code default {}", for_agent(p, &p.default))
+        format!(
+            ", set in the app, code default {}",
+            for_agent(p, &p.default)
+        )
     } else {
         String::new()
     };
@@ -447,7 +450,11 @@ pub fn outside(p: &ParamDef, v: &ParamValue) -> bool {
 }
 
 pub fn range_text(p: &ParamDef) -> String {
-    let end = |v: Option<f64>| v.map_or("…".to_string(), |v| shown_value(p, &ParamValue::Number(v)));
+    let end = |v: Option<f64>| {
+        v.map_or("…".to_string(), |v| {
+            shown_value(p, &ParamValue::Number(v))
+        })
+    };
     format!("{} to {}", end(p.min), end(p.max))
 }
 
@@ -699,11 +706,24 @@ mod tests {
         let d = defs();
         assert_eq!(d.len(), 7);
         let w = &d[0];
-        assert_eq!((w.name.as_str(), w.kind, w.min, w.max, w.step), ("W", ParamKind::Number, Some(238.0), Some(260.0), Some(1.0)));
-        assert_eq!((w.unit.as_deref(), w.group.as_deref(), w.help.as_deref()), (Some("mm"), None, None));
+        assert_eq!(
+            (w.name.as_str(), w.kind, w.min, w.max, w.step),
+            ("W", ParamKind::Number, Some(238.0), Some(260.0), Some(1.0))
+        );
+        assert_eq!(
+            (w.unit.as_deref(), w.group.as_deref(), w.help.as_deref()),
+            (Some("mm"), None, None)
+        );
         assert_eq!(d[1].group.as_deref(), Some("USB port (assumed)"));
-        assert!(d[2].user && d[2].value == ParamValue::Number(1.8) && d[2].default == ParamValue::Number(1.5));
-        assert_eq!(d[5].options.as_ref().unwrap()[1], (ParamValue::Text("b".into()), "Ribbed".into()));
+        assert!(
+            d[2].user
+                && d[2].value == ParamValue::Number(1.8)
+                && d[2].default == ParamValue::Number(1.5)
+        );
+        assert_eq!(
+            d[5].options.as_ref().unwrap()[1],
+            (ParamValue::Text("b".into()), "Ribbed".into())
+        );
         assert_eq!(d[0].line, 7);
     }
 
@@ -723,7 +743,9 @@ mod tests {
         t.observe(&serde_json::json!({"status":"error","params":[]}));
         assert!(t.stale && t.params.as_ref().unwrap().len() == 7);
         // a build that gets to param() and fails later brings its own list
-        t.observe(&serde_json::json!({"status":"error","params":[{"name":"A","kind":"int","default":1}]}));
+        t.observe(
+            &serde_json::json!({"status":"error","params":[{"name":"A","kind":"int","default":1}]}),
+        );
         assert!(!t.stale && t.params.as_ref().unwrap().len() == 1);
         t.observe(&serde_json::json!({"status":"ok","params":[]}));
         assert!(!t.stale && t.params.as_ref().unwrap().is_empty());
@@ -741,36 +763,63 @@ mod tests {
         assert_eq!(num_text(1.23456789), "1.234568");
         assert_eq!(shown_value(&def("W"), &ParamValue::Number(244.0)), "244 mm");
         assert_eq!(shown_value(&def("HOLES"), &ParamValue::Bool(true)), "on");
-        assert_eq!(shown_value(&def("STYLE"), &ParamValue::Text("b".into())), "Ribbed");
-        assert_eq!(shown_value(&def("TAG"), &ParamValue::Text("hi".into())), "“hi”");
+        assert_eq!(
+            shown_value(&def("STYLE"), &ParamValue::Text("b".into())),
+            "Ribbed"
+        );
+        assert_eq!(
+            shown_value(&def("TAG"), &ParamValue::Text("hi".into())),
+            "“hi”"
+        );
         assert_eq!(range_short(&def("W")), "238–260 mm");
         assert_eq!(range_short(&def("N")), "≥ 2");
         assert_eq!(range_short(&def("STYLE")), "2 options");
         assert_eq!(range_short(&def("TAG")), "");
         assert_eq!(range_text(&def("N")), "2 to …");
-        assert!(outside(&def("W"), &ParamValue::Number(300.0)) && !outside(&def("W"), &ParamValue::Number(250.0)));
+        assert!(
+            outside(&def("W"), &ParamValue::Number(300.0))
+                && !outside(&def("W"), &ParamValue::Number(250.0))
+        );
     }
 
     #[test]
     fn the_note_for_the_agent() {
         let w = def("W");
-        assert_eq!(param_note(&w, &ParamValue::Number(250.0), false), "[Parameter: \"Console width\" (W) = 250 mm, model.py line 7] ");
+        assert_eq!(
+            param_note(&w, &ParamValue::Number(250.0), false),
+            "[Parameter: \"Console width\" (W) = 250 mm, model.py line 7] "
+        );
         assert_eq!(
             param_note(&w, &ParamValue::Number(250.0), true),
             "[Parameter: \"Console width\" (W) = 250 mm, set in the app, code default 244 mm, model.py line 7] "
         );
-        assert_eq!(param_note(&def("HOLES"), &ParamValue::Bool(false), true), "[Parameter: \"Holes\" (HOLES) = False, set in the app, code default True, model.py line 10] ");
-        assert!(param_note(&def("TAG"), &ParamValue::Text("a\"b".into()), false).contains("= \"a\\\"b\""));
+        assert_eq!(
+            param_note(&def("HOLES"), &ParamValue::Bool(false), true),
+            "[Parameter: \"Holes\" (HOLES) = False, set in the app, code default True, model.py line 10] "
+        );
+        assert!(
+            param_note(&def("TAG"), &ParamValue::Text("a\"b".into()), false)
+                .contains("= \"a\\\"b\"")
+        );
     }
 
     #[test]
     fn number_input_takes_calculations_and_units() {
         let w = def("W");
         assert_eq!(parse_number_input(&w, "250"), Ok(ParamValue::Number(250.0)));
-        assert_eq!(parse_number_input(&w, "244 + 2.5"), Ok(ParamValue::Number(246.5)));
+        assert_eq!(
+            parse_number_input(&w, "244 + 2.5"),
+            Ok(ParamValue::Number(246.5))
+        );
         // 10 in is 254 mm, not 253.99999999999997
-        assert_eq!(parse_number_input(&w, "10 in"), Ok(ParamValue::Number(254.0)));
-        assert_eq!(parse_number_input(&def("N"), "2 * 2"), Ok(ParamValue::Number(4.0)));
+        assert_eq!(
+            parse_number_input(&w, "10 in"),
+            Ok(ParamValue::Number(254.0))
+        );
+        assert_eq!(
+            parse_number_input(&def("N"), "2 * 2"),
+            Ok(ParamValue::Number(4.0))
+        );
         assert_eq!(
             parse_number_input(&def("N"), "2.5").unwrap_err(),
             "Ribs needs a whole number, 2.5 is not one."
@@ -809,22 +858,50 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let defs = defs();
         // a value is checked against the parameter before anything is written
-        let bad = set_params(d.path(), &defs, &[("N".into(), Some(ParamValue::Number(2.5)))]);
+        let bad = set_params(
+            d.path(),
+            &defs,
+            &[("N".into(), Some(ParamValue::Number(2.5)))],
+        );
         assert_eq!(bad.unwrap_err(), "Ribs needs a whole number.");
         assert!(!d.path().join(PARAMS_FILE).exists());
         // outside the range is written (reported by the panel)
-        set_params(d.path(), &defs, &[("W".into(), Some(ParamValue::Number(300.0))), ("HOLES".into(), Some(ParamValue::Bool(false)))]).unwrap();
+        set_params(
+            d.path(),
+            &defs,
+            &[
+                ("W".into(), Some(ParamValue::Number(300.0))),
+                ("HOLES".into(), Some(ParamValue::Bool(false))),
+            ],
+        )
+        .unwrap();
         assert_eq!(read_user_params(d.path()).values.len(), 2);
         // a second change in the list that fails writes none of it
-        let r = set_params(d.path(), &defs, &[("W".into(), None), ("STYLE".into(), Some(ParamValue::Text("zzz".into())))]);
+        let r = set_params(
+            d.path(),
+            &defs,
+            &[
+                ("W".into(), None),
+                ("STYLE".into(), Some(ParamValue::Text("zzz".into()))),
+            ],
+        );
         assert_eq!(r.unwrap_err(), "Style: this is not one of the options.");
         assert_eq!(read_user_params(d.path()).values.len(), 2);
         // without a definition (no build yet) only the type counts
-        set_params(d.path(), &[], &[("ANY".into(), Some(ParamValue::Text("x".into())))]).unwrap();
+        set_params(
+            d.path(),
+            &[],
+            &[("ANY".into(), Some(ParamValue::Text("x".into())))],
+        )
+        .unwrap();
         reset_all_params(d.path(), &defs).unwrap();
         assert!(!d.path().join(PARAMS_FILE).exists());
         std::fs::write(d.path().join(PARAMS_FILE), "{ broken").unwrap();
-        assert!(reset_all_params(d.path(), &defs).unwrap_err().ends_with("Nothing was changed."));
+        assert!(
+            reset_all_params(d.path(), &defs)
+                .unwrap_err()
+                .ends_with("Nothing was changed.")
+        );
     }
 
     #[test]

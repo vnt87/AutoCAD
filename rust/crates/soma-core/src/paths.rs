@@ -131,17 +131,43 @@ pub fn resolve_inside(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(abs)
 }
 
+fn runtime_python(dir: &Path) -> PathBuf {
+    if cfg!(windows) {
+        dir.join("python.exe")
+    } else {
+        dir.join("bin").join("python3")
+    }
+}
+
+/// Where a package puts the bundled Python: `Resources/python` in a macOS bundle, `resources/python` beside the program
+/// elsewhere (the same place the Electron app uses).
+pub fn runtime_dirs_for_exe(exe_dir: &Path) -> Vec<PathBuf> {
+    vec![
+        exe_dir.join("../Resources/python"),
+        exe_dir.join("resources/python"),
+    ]
+}
+
+fn installed_runtime_dirs() -> Vec<PathBuf> {
+    std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(runtime_dirs_for_exe))
+        .unwrap_or_default()
+}
+
 /// The Python of the base environment: `SOMA_PYTHON`, the bundled runtime, then `python3` (`python.exe` on Windows).
 pub fn python_exe(bundled_dir: Option<&Path>) -> PathBuf {
     if let Some(p) = std::env::var_os("SOMA_PYTHON").filter(|v| !v.is_empty()) {
         return PathBuf::from(p);
     }
-    if let Some(dir) = bundled_dir {
-        let exe = if cfg!(windows) {
-            dir.join("python.exe")
-        } else {
-            dir.join("bin").join("python3")
-        };
+    // Callers pass `None`; an installed package carries the runtime next to the resources (build_runtime.py output),
+    // so look there too instead of making every call site find it.
+    let installed = installed_runtime_dirs();
+    for dir in bundled_dir
+        .into_iter()
+        .chain(installed.iter().map(|p| p.as_path()))
+    {
+        let exe = runtime_python(dir);
         if exe.exists() {
             return exe;
         }
@@ -165,6 +191,21 @@ pub fn python_env() -> Vec<(&'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn installed_runtime_is_found_next_to_the_resources() {
+        let dirs = runtime_dirs_for_exe(Path::new("/Applications/SOMA.app/Contents/MacOS"));
+        assert!(dirs[0].ends_with("MacOS/../Resources/python"));
+        assert!(dirs[1].ends_with("MacOS/resources/python"));
+        let tmp = std::env::temp_dir().join(format!("soma-rt-{}", std::process::id()));
+        let py = runtime_python(&tmp);
+        std::fs::create_dir_all(py.parent().unwrap()).unwrap();
+        std::fs::write(&py, "").unwrap();
+        if std::env::var_os("SOMA_PYTHON").is_none() {
+            assert_eq!(python_exe(Some(&tmp)), py);
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 
     #[test]
     fn dirs_follow_the_root() {

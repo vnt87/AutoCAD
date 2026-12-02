@@ -236,6 +236,118 @@ impl Drop for MeasureService {
     }
 }
 
+// ---- What is measured: the source, the request, the services ---------------------------------------------------------
+
+/// Id of the build in `<soma folder>/model.map.json`: 32 hex digits, none without a valid one.
+pub fn read_build_id(soma_dir: &Path) -> Option<String> {
+    let map: Value =
+        serde_json::from_str(&std::fs::read_to_string(soma_dir.join("model.map.json")).ok()?)
+            .ok()?;
+    let id = map["build"].as_str()?;
+    (id.len() == 32
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then(|| id.to_string())
+}
+
+/// The folder of the state that is measured. The viewer only names the source, the app decides the folder (the viewer
+/// is never trusted with a path): the live model (`"live"`), a preview of an older version (`{preview: <hash>}`), or a
+/// STEP or mesh file of the project (`{file, key}`, which has to be inside the project and already in the cache).
+/// Unknown source: `None`.
+pub fn measure_folder(project: &Path, previews: &Path, source: &Value) -> Option<PathBuf> {
+    if source == "live" {
+        return Some(project.join(".soma"));
+    }
+    if let Some(hash) = source["preview"].as_str() {
+        return crate::previews::valid_hash(hash).then(|| previews.join(hash));
+    }
+    let (file, key) = (source["file"].as_str()?, source["key"].as_str()?);
+    let key_ok = key.len() == 40
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+    if !key_ok
+        || !crate::previews::is_viewable_file(file)
+        || crate::paths::resolve_inside(project, file).is_err()
+    {
+        return None;
+    }
+    let dir = previews.join("files").join(key);
+    dir.is_dir().then_some(dir)
+}
+
+/// One entity of a request in the shape the service expects, or `None` (`MeasureEntity` in projects.ts).
+fn clean_entity(v: &Value) -> Option<Value> {
+    let part = v["part"].as_str()?;
+    let kind = v["kind"]
+        .as_str()
+        .filter(|k| matches!(*k, "face" | "edge" | "vertex"))?;
+    let id = v["id"].as_i64().or_else(|| {
+        v["id"]
+            .as_f64()
+            .filter(|f| f.fract() == 0.0)
+            .map(|f| f as i64)
+    })?;
+    let mut out = json!({"part": part, "kind": kind, "id": id, "point": null});
+    if let Some(p) = v["point"]
+        .as_array()
+        .filter(|a| a.len() == 3 && a.iter().all(|x| x.as_f64().is_some()))
+    {
+        out["point"] = Value::Array(p.clone());
+    }
+    if let Some(c) = v["check"].as_f64() {
+        out["check"] = json!(c);
+    }
+    Some(out)
+}
+
+/// The request the viewer sent, reduced to `{build, a, b?}` or an error sentence.
+pub fn clean_request(req: &Value) -> Result<Value, String> {
+    let invalid = || "Invalid measurement request.".to_string();
+    let build = req["build"].as_str().ok_or_else(invalid)?;
+    let a = clean_entity(&req["a"]).ok_or_else(invalid)?;
+    let mut out = json!({"build": build, "a": a});
+    if !req["b"].is_null() {
+        out["b"] = clean_entity(&req["b"]).ok_or_else(invalid)?;
+    }
+    Ok(out)
+}
+
+/// The answer in the shape the viewer's measure tool reads (`MeasureResponse`).
+pub fn response_json(m: &Measured) -> Value {
+    json!({"ok": m.ok, "result": m.result, "error": m.error, "stale": m.stale, "rebuilt": m.rebuilt})
+}
+
+/// One measuring service per open model (it holds the model's geometry in memory); opening another model stops the
+/// others, as the Electron app does when a session ends.
+#[derive(Default)]
+pub struct MeasureHub {
+    services: Mutex<HashMap<PathBuf, Arc<MeasureService>>>,
+}
+
+impl MeasureHub {
+    pub fn service(&self, project: &Path, python: &Path) -> Arc<MeasureService> {
+        let mut map = self.services.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|dir, svc| {
+            let keep = dir == project;
+            if !keep {
+                svc.stop();
+            }
+            keep
+        });
+        map.entry(project.to_path_buf())
+            .or_insert_with(|| Arc::new(MeasureService::new(python, project)))
+            .clone()
+    }
+}
+
+/// The app's hub.
+pub fn hub() -> &'static MeasureHub {
+    static HUB: std::sync::OnceLock<MeasureHub> = std::sync::OnceLock::new();
+    HUB.get_or_init(MeasureHub::default)
+}
+
 /// A part of `model.map.json`: what the viewer shows when it is picked.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PartFacts {
@@ -463,5 +575,109 @@ for line in sys.stdin:
             serde_json::from_str(&std::fs::read_to_string(soma.join("model.map.json")).unwrap())
                 .unwrap();
         m["build"].as_str().unwrap().to_string()
+    }
+}
+
+#[cfg(test)]
+mod source_tests {
+    use super::*;
+
+    #[test]
+    fn the_viewer_names_a_source_and_the_app_picks_the_folder() {
+        let d = tempfile::tempdir().unwrap();
+        let (proj, prev) = (d.path().join("proj"), d.path().join("prev"));
+        std::fs::create_dir_all(&proj).unwrap();
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!("live")),
+            Some(proj.join(".soma"))
+        );
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!({"preview": "abcdef0"})),
+            Some(prev.join("abcdef0"))
+        );
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!({"preview": "../../etc"})),
+            None
+        );
+        assert_eq!(measure_folder(&proj, &prev, &json!("elsewhere")), None);
+        // a file view needs a cached state
+        let key = "a".repeat(40);
+        let src = json!({"file": "parts/a.step", "key": key});
+        assert_eq!(measure_folder(&proj, &prev, &src), None);
+        std::fs::create_dir_all(prev.join("files").join(&key)).unwrap();
+        assert_eq!(
+            measure_folder(&proj, &prev, &src),
+            Some(prev.join("files").join(&key))
+        );
+        // a file outside the project, a wrong kind of file, a bad key
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!({"file": "../x.step", "key": key})),
+            None
+        );
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!({"file": "model.py", "key": key})),
+            None
+        );
+        assert_eq!(
+            measure_folder(&proj, &prev, &json!({"file": "a.step", "key": "zz"})),
+            None
+        );
+    }
+
+    #[test]
+    fn requests_are_cleaned_before_they_reach_python() {
+        let ok = clean_request(&json!({
+            "build": "b", "evil": 1,
+            "a": {"part": "0:Body", "kind": "face", "id": 4, "point": [1.0, 2.0, 3.0], "check": 12.5, "extra": true},
+            "b": {"part": "0:Body", "kind": "edge", "id": 2.0, "point": [1.0, 2.0]},
+        }))
+        .unwrap();
+        assert_eq!(
+            ok["a"],
+            json!({"part": "0:Body", "kind": "face", "id": 4, "point": [1.0, 2.0, 3.0], "check": 12.5})
+        );
+        assert_eq!(
+            ok["b"]["point"],
+            Value::Null,
+            "a point that is not three numbers is dropped"
+        );
+        assert!(ok.get("evil").is_none());
+        for bad in [
+            json!({"a": {"part": "p", "kind": "face", "id": 1}}),
+            json!({"build": "b", "a": {"part": "p", "kind": "solid", "id": 1}}),
+            json!({"build": "b", "a": {"part": "p", "kind": "face", "id": 1.5}}),
+            json!({"build": "b", "a": {"part": "p", "kind": "face", "id": 1}, "b": {"kind": "face"}}),
+        ] {
+            assert_eq!(
+                clean_request(&bad).unwrap_err(),
+                "Invalid measurement request."
+            );
+        }
+    }
+
+    #[test]
+    fn the_build_id_comes_from_the_map() {
+        let d = tempfile::tempdir().unwrap();
+        assert_eq!(read_build_id(d.path()), None);
+        std::fs::write(d.path().join("model.map.json"), r#"{"build":"nothex"}"#).unwrap();
+        assert_eq!(read_build_id(d.path()), None);
+        let id = "0123456789abcdef0123456789abcdef";
+        std::fs::write(
+            d.path().join("model.map.json"),
+            format!(r#"{{"build":"{id}"}}"#),
+        )
+        .unwrap();
+        assert_eq!(read_build_id(d.path()).as_deref(), Some(id));
+    }
+
+    #[test]
+    fn the_hub_keeps_one_service_per_model() {
+        let hub = MeasureHub::default();
+        let a1 = hub.service(Path::new("/a"), Path::new("python3"));
+        let a2 = hub.service(Path::new("/a"), Path::new("python3"));
+        assert!(Arc::ptr_eq(&a1, &a2));
+        let b = hub.service(Path::new("/b"), Path::new("python3"));
+        assert!(!Arc::ptr_eq(&a1, &b));
+        assert_eq!(hub.services.lock().unwrap().len(), 1);
     }
 }
