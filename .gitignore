@@ -41,3 +41,8 @@ design/
 
 # Webseite, eigenes Git-Repo, nur lokal
 website/
+
+# Rust port (rust/): its decision log is tracked, build output is not
+!rust/DECISIONS.md
+rust/target/
+rust/audit.jsonl

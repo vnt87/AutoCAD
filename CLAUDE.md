@@ -36,6 +36,8 @@ Details in `app/README.md`.
 - CLI: `soma build`, `component` (add, list, update, unlink, relink, remove), `export`, `fcstd`, `glb`, `serve` (measuring service, `measure.py`), `mcp` and `app` (external agents), `anim` (`anim.py`, `animrun.py`), `analyze` (`analysis.py`, FEM in `fem.py`, CalculiX via `ccx.py`, E84), `drawing` (`drawing.py`, `drawrun.py`, E76), `dxfview` (E80), `render` (via the app, opens the model headless when no window has it), `env` (`env.py`, `.soma/env` and `requirements.txt`, E67).
 - `python/scripts/`: `setup_env.ps1` (development environment from `python/requirements-base.txt`), `fetch_ccx.py` (CalculiX), `build_runtime.py` (standalone base environment for the installation packages).
 
+**`rust/`** the port to Rust and GPUI (in progress, ADR-001 to ADR-008 in `rust/DECISIONS.md`, plan in `rust/ROADMAP.md`, state in `rust/MAP.md`, open problems in `rust/ISSUES.md`): `app/` the GPUI shell, `crates/shared-rs` (`app/src/shared/`, ported with rust-anything), `crates/soma-core` (logic of `app/src/main/`), `viewer/` (three.js in a webview). `cargo test --workspace` in `rust/`; CI in `.github/workflows/rust.yml`. The Electron app stays as reference until the maintainer decides otherwise.
+
 **`design/`** UI drafts, local only (in `.gitignore`, in the Git history up to `v0.8.0`), open in a browser, arrow keys to page
 - `startseite-entwurf.html` (implemented): start page with Recent first, New model and Open next to the title, compact agents, update label next to the version.
 - `ui-entwurf-2.html` "Aufgeräumt" (E62): reference for layout, colors and texts. Image 6 is the parameter panel (E74).
