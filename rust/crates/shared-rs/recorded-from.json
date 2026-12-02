@@ -1,0 +1,69 @@
+{
+  "unit": "app/src/shared/",
+  "files": 9,
+  "fingerprint": "d48b72e0dcf7dd49",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 4180,
+  "cases_hash": "e164c87ca537c8b5",
+  "coverage": {
+    "lines": 542,
+    "reached": 418,
+    "files": [
+      {
+        "file": "app/src/shared/editable.ts",
+        "lines": 49,
+        "reached": 49,
+        "missed": ""
+      },
+      {
+        "file": "app/src/shared/help.ts",
+        "lines": 34,
+        "reached": 32,
+        "missed": "28-29"
+      },
+      {
+        "file": "app/src/shared/settings.ts",
+        "lines": 200,
+        "reached": 153,
+        "missed": "85-89, 151-156, 174-189, 193-212"
+      },
+      {
+        "file": "app/src/shared/skillname.ts",
+        "lines": 16,
+        "reached": 15,
+        "missed": "17"
+      },
+      {
+        "file": "app/src/shared/somaai.ts",
+        "lines": 74,
+        "reached": 71,
+        "missed": "53-54, 56"
+      },
+      {
+        "file": "app/src/shared/units.ts",
+        "lines": 123,
+        "reached": 54,
+        "missed": "39-59, 61-108"
+      },
+      {
+        "file": "app/src/shared/version.ts",
+        "lines": 17,
+        "reached": 15,
+        "missed": "19-20"
+      },
+      {
+        "file": "app/src/shared/voice.ts",
+        "lines": 29,
+        "reached": 29,
+        "missed": ""
+      }
+    ]
+  },
+  "generated": 4180,
+  "dropped": 0,
+  "inapplicable": 0
+}

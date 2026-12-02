@@ -1,0 +1,524 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../../..",
+  "unit": "app/src/shared/",
+  "language": "ts",
+  "kind": "napi",
+  "crate_name": "soma-shared-rs",
+  "exports": [
+    {
+      "name": "readOnlyReason",
+      "file": "app/src/shared/editable.ts",
+      "line": 5,
+      "params": [
+        {
+          "name": "rel",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fileOpBlockReason",
+      "file": "app/src/shared/editable.ts",
+      "line": 21,
+      "params": [
+        {
+          "name": "rel",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "op",
+          "ts_type": "'create' | 'rename' | 'delete'",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "affectsBuild",
+      "file": "app/src/shared/editable.ts",
+      "line": 43,
+      "params": [
+        {
+          "name": "rel",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "affectsAnimation",
+      "file": "app/src/shared/editable.ts",
+      "line": 51,
+      "params": [
+        {
+          "name": "rel",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "helpSections",
+      "file": "app/src/shared/help.ts",
+      "line": 23,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "HelpSection[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "helpImages",
+      "file": "app/src/shared/help.ts",
+      "line": 37,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "navPreset",
+      "file": "app/src/shared/settings.ts",
+      "line": 110,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "('soma' | 'solidworks' | 'fusion' | 'onshape' | 'creo' | 'rhino')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "navAction",
+      "file": "app/src/shared/settings.ts",
+      "line": 113,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "('soma' | 'solidworks' | 'fusion' | 'onshape' | 'creo' | 'rhino')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "button",
+          "ts_type": "('left' | 'middle' | 'right')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "mod",
+          "ts_type": "('' | 'shift' | 'ctrl')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "('rotate' | 'pan' | 'zoom') | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "navLegend",
+      "file": "app/src/shared/settings.ts",
+      "line": 122,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "('soma' | 'solidworks' | 'fusion' | 'onshape' | 'creo' | 'rhino')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "{ action: ('rotate' | 'pan' | 'zoom'); label: string; how: string }[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "skillIdFrom",
+      "file": "app/src/shared/skillname.ts",
+      "line": 8,
+      "params": [
+        {
+          "name": "title",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "uniqueSkillId",
+      "file": "app/src/shared/skillname.ts",
+      "line": 15,
+      "params": [
+        {
+          "name": "base",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "taken",
+          "ts_type": "Set<string>",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "accountProvider",
+      "file": "app/src/shared/somaai.ts",
+      "line": 35,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isRecommendedModel",
+      "file": "app/src/shared/somaai.ts",
+      "line": 47,
+      "params": [
+        {
+          "name": "id",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "chooseCopilotDefault",
+      "file": "app/src/shared/somaai.ts",
+      "line": 50,
+      "params": [
+        {
+          "name": "credential",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "saved",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "accountLabel",
+      "file": "app/src/shared/somaai.ts",
+      "line": 84,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "AiAccount",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isDisplayUnits",
+      "file": "app/src/shared/units.ts",
+      "line": 14,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is ('mm' | 'in')",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "lengthScale",
+      "file": "app/src/shared/units.ts",
+      "line": 25,
+      "params": [
+        {
+          "name": "unit",
+          "ts_type": "string | null | undefined",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "number | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "inchDigits",
+      "file": "app/src/shared/units.ts",
+      "line": 28,
+      "params": [
+        {
+          "name": "mmDigits",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "shownQty",
+      "file": "app/src/shared/units.ts",
+      "line": 124,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "unit",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "units",
+          "ts_type": "('mm' | 'in')",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "digits",
+          "ts_type": "number",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "{ v: number; unit: string; digits: number }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "fromShownQty",
+      "file": "app/src/shared/units.ts",
+      "line": 129,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "number",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "unit",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "units",
+          "ts_type": "('mm' | 'in')",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "parseVersion",
+      "file": "app/src/shared/version.ts",
+      "line": 10,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "[number, number, number] | null",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isNewerVersion",
+      "file": "app/src/shared/version.ts",
+      "line": 16,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        },
+        {
+          "name": "than",
+          "ts_type": "unknown",
+          "optional": true,
+          "rest": false
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    },
+    {
+      "name": "isVoiceLanguage",
+      "file": "app/src/shared/voice.ts",
+      "line": 30,
+      "params": [
+        {
+          "name": "v",
+          "ts_type": "unknown",
+          "optional": false,
+          "rest": false
+        }
+      ],
+      "returns": "v is string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "openTabTitle",
+      "file": "app/src/shared/settings.ts",
+      "line": 84,
+      "reason": "uses `KNOWN_AGENTS`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "cleanSettings",
+      "file": "app/src/shared/settings.ts",
+      "line": 173,
+      "reason": "uses `AppSettings`, which mentions `Mausrad`, a class or library type"
+    },
+    {
+      "name": "applyPatch",
+      "file": "app/src/shared/settings.ts",
+      "line": 192,
+      "reason": "uses `AppSettings`, which mentions `Mausrad`, a class or library type"
+    },
+    {
+      "name": "isEffort",
+      "file": "app/src/shared/somaai.ts",
+      "line": 72,
+      "reason": "uses `EFFORT_LEVELS`, a type the bridge cannot see through: a class or library type crosses as a plain JSON object"
+    },
+    {
+      "name": "evalNumber",
+      "file": "app/src/shared/units.ts",
+      "line": 38,
+      "reason": "checks `instanceof`: class identity does not survive the bridge"
+    }
+  ],
+  "end_state": "scaffold"
+}
