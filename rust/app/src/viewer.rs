@@ -60,6 +60,8 @@ pub enum ViewerMessage {
     Markup(bool),
     /// For the self test: draw one stroke and send the PNG at once.
     MarkupDemo,
+    /// The model's name, the heading of the structure tree in the viewer.
+    Title(String),
 }
 
 impl ViewerMessage {
@@ -93,6 +95,7 @@ impl ViewerMessage {
             Self::Stats => json!({"type": "stats"}),
             Self::Markup(on) => json!({"type": "markup", "on": on}),
             Self::MarkupDemo => json!({"type": "markup_demo"}),
+            Self::Title(name) => json!({"type": "title", "name": name}),
         }
     }
 
@@ -114,6 +117,8 @@ pub enum ViewerEvent {
     /// The marked-up view as PNG bytes.
     MarkupPng(Vec<u8>),
     Pick(Option<String>),
+    /// Text the viewer wants in the chat input (the explode card's order for the agent).
+    Insert(String),
     Error(String),
 }
 
@@ -137,6 +142,7 @@ impl ViewerEvent {
             }
             "stats" => Self::Stats(v["stats"].clone()),
             "markup_png" => Self::MarkupPng(decode_data_url(v["data"].as_str()?)?),
+            "insert" => Self::Insert(v["text"].as_str()?.to_string()),
             "pick" => Self::Pick(v["name"].as_str().map(String::from)),
             "error" => Self::Error(v["message"].as_str().unwrap_or("unknown error").to_string()),
             _ => return None,
@@ -316,6 +322,10 @@ mod tests {
             (Some("section"), Some("z"), Some(0.5))
         );
         assert_eq!(ViewerMessage::Explode(0.25).to_json()["amount"], 0.25);
+        assert_eq!(
+            ViewerMessage::Title("Bracket".into()).to_json(),
+            json!({"type": "title", "name": "Bracket"})
+        );
         assert_eq!(
             ViewerMessage::Visibility {
                 name: "base".into(),

@@ -11,12 +11,14 @@ use gpui_component::{
     ActiveTheme as _, Disableable as _, Sizable as _,
     button::{Button, ButtonVariants as _},
     input::{Input, InputEvent, InputState},
-    resizable::{h_resizable, resizable_panel},
     text::TextView,
 };
+mod agent;
 mod panels;
+mod params_panel;
+mod shell;
 
-use soma_core::chat::{ChatItem, ChatLog, ToolState};
+use soma_core::chat::{ChatItem, ChatLog};
 use soma_core::files::{FileNode, list_files, write_project_text};
 use soma_core::git::{Commit, GitRepo};
 use soma_core::openlock::{OPEN_ELSEWHERE, OpenLock};
@@ -47,6 +49,9 @@ gpui::actions!(
         Quit
     ]
 );
+
+/// A model opened at start while the port is developed; empty means the start page. `SOMA_DEFAULT_MODEL=<path>` sets one for a run.
+const DEFAULT_MODEL: &str = "";
 
 /// The version of SOMA this port follows (the Electron app's version number).
 const SOMA_VERSION: &str = "1.1.0";
@@ -105,12 +110,8 @@ pub struct SomaApp {
     terminal_focus: FocusHandle,
     status: SharedString,
     selftest_log: Option<PathBuf>,
-    display: serde_json::Value,
     /// Parts of the loaded model and whether each is shown.
     parts: Vec<(String, bool)>,
-    /// Section: on, axis (0 x, 1 y, 2 z), position 0 to 1, flipped.
-    section: (bool, usize, f64, bool),
-    explode: f64,
     building: bool,
     chat: ChatLog,
     chat_input: Entity<InputState>,
@@ -133,6 +134,27 @@ pub struct SomaApp {
     root_focus: FocusHandle,
     ai: Option<Arc<PiClient>>,
     ai_starting: bool,
+    /// The side panel next to the rail, the code column, the agent column and an open top-bar menu (shell.rs).
+    side: Option<shell::Side>,
+    code_open: bool,
+    code_view: shell::CodeView,
+    agent_open: bool,
+    /// Text from the viewer for the chat input; applied in `render`, which has the window.
+    pending_insert: Option<String>,
+    /// Build pill: automatic builds on source changes, how long the last build took, whether it failed.
+    auto_build: bool,
+    last_build_secs: Option<f32>,
+    build_failed: bool,
+    /// Newest build input already built (or seen at open) and the one a change is waiting on (debounce).
+    watch_seen: f64,
+    watch_pending: f64,
+    watch_ticks: u32,
+    /// A message shows in the top bar for a few seconds, then the save state comes back.
+    status_at: std::time::Instant,
+    status_shown: bool,
+    menu: Option<shell::TopMenu>,
+    /// The Parameters panel's own state (params_panel.rs).
+    params: params_panel::ParamsUi,
 }
 
 impl SomaApp {
@@ -188,10 +210,22 @@ impl SomaApp {
             root_focus: cx.focus_handle(),
             ai: None,
             ai_starting: false,
-            display: serde_json::json!({"edges": true, "wireframe": false, "transparent": false, "axes": false}),
+            side: Some(shell::Side::Files),
+            code_open: false,
+            code_view: shell::CodeView::Code,
+            agent_open: true,
+            pending_insert: None,
+            auto_build: true,
+            last_build_secs: None,
+            build_failed: false,
+            watch_seen: 0.0,
+            watch_pending: 0.0,
+            watch_ticks: 0,
+            status_at: std::time::Instant::now(),
+            status_shown: false,
+            menu: None,
+            params: Default::default(),
             parts: Vec::new(),
-            section: (false, 2, 0.5, false),
-            explode: 0.0,
             ws,
         };
         app.projects = app.ws.list_projects();
@@ -203,6 +237,15 @@ impl SomaApp {
             .find(|p| projects::is_model_file(&p.to_string_lossy()))
         {
             app.open_model_file(&file, window, cx);
+        } else if std::env::var_os("SOMA_SELFTEST").is_none() {
+            // Development default: open this model at start instead of showing the start page (`SOMA_DEFAULT_MODEL`
+            // overrides the path, an empty value turns it off). Nothing is written to the file unless it is saved.
+            let path = std::env::var_os("SOMA_DEFAULT_MODEL")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(DEFAULT_MODEL));
+            if !path.as_os_str().is_empty() && path.is_file() {
+                app.open_model_file(&path, window, cx);
+            }
         }
         // The viewer's answers arrive from another thread: look at them ten times a second
         cx.spawn(async move |this, cx| {
@@ -214,6 +257,7 @@ impl SomaApp {
                     .update(cx, |this, cx| {
                         this.poll_viewer(cx);
                         this.poll_ai(cx);
+                        this.poll_sources(cx);
                     })
                     .is_err()
                 {
@@ -239,7 +283,12 @@ impl SomaApp {
             app.new_model(window, cx);
             cx.spawn(async move |_, cx| {
                 cx.background_executor()
-                    .timer(std::time::Duration::from_secs(8))
+                    .timer(std::time::Duration::from_secs(
+                        std::env::var("SOMA_SELFTEST_SECS")
+                            .ok()
+                            .and_then(|s| s.parse().ok())
+                            .unwrap_or(8),
+                    ))
                     .await;
                 let _ = cx.update(|cx| cx.quit());
             })
@@ -287,6 +336,10 @@ impl SomaApp {
                     }
                 }
                 viewer::ViewerEvent::Loaded { parts, size } => {
+                    if let Some(m) = &self.model {
+                        let name = m.name.clone();
+                        v.send(cx, &viewer::ViewerMessage::Title(name));
+                    }
                     self.status = format!(
                         "Viewer: {} part(s), {:.1} x {:.1} x {:.1} mm",
                         parts.len(),
@@ -296,8 +349,6 @@ impl SomaApp {
                     )
                     .into();
                     self.parts = parts.into_iter().map(|p| (p, true)).collect();
-                    self.section = (false, 2, 0.5, false);
-                    self.explode = 0.0;
                     // Development self test: exercise the tools and ask for the viewer's state
                     if self.selftest_log.is_some() {
                         if let Some(first) = self.parts.first().map(|p| p.0.clone()) {
@@ -349,6 +400,12 @@ impl SomaApp {
                     cx.notify();
                 }
                 viewer::ViewerEvent::Pick(None) => {}
+                // "Send order to agent" of the explode card: put the text into the chat input
+                viewer::ViewerEvent::Insert(text) => {
+                    self.pending_insert = Some(text);
+                    self.agent_open = true;
+                    cx.notify();
+                }
                 viewer::ViewerEvent::Error(e) => {
                     self.status = format!("Viewer: {e}").into();
                     cx.notify();
@@ -364,6 +421,8 @@ impl SomaApp {
             return;
         }
         let (dir, id) = (m.dir.clone(), m.id.clone());
+        // what this build sees of the sources: a change during the run is newer and builds again
+        let seen_at_start = soma_core::build::newest_build_input(&dir);
         self.building = true;
         self.say("Building...", cx);
         let minutes =
@@ -400,6 +459,11 @@ impl SomaApp {
                 this.building = false;
                 let secs = started.elapsed().as_secs_f32();
                 let ok = r.ok && soma_core::build::valid_build(&dir).is_some();
+                this.build_failed = !ok;
+                this.watch_seen = seen_at_start;
+                if ok {
+                    this.last_build_secs = Some(secs);
+                }
                 if ok {
                     if let Some(v) = &this.viewer {
                         v.open_model(cx, &dir);
@@ -421,215 +485,60 @@ impl SomaApp {
         .detach();
     }
 
+    /// Once a second: a source file changed (the agent or the person) and auto build is on, build after it settled.
+    /// Also lets a message in the top bar expire.
+    fn poll_sources(&mut self, cx: &mut Context<Self>) {
+        self.params_tick(cx);
+        if self.status_shown && self.status_at.elapsed() > std::time::Duration::from_secs(6) {
+            self.status_shown = false;
+            cx.notify();
+        }
+        self.watch_ticks = self.watch_ticks.wrapping_add(1);
+        if self.watch_ticks % 10 != 0 || !self.auto_build || self.building {
+            return;
+        }
+        let Some(m) = &self.model else { return };
+        let newest = soma_core::build::newest_build_input(&m.dir);
+        if newest <= self.watch_seen {
+            self.watch_pending = 0.0;
+        } else if newest == self.watch_pending {
+            self.watch_pending = 0.0;
+            self.build(cx);
+        } else {
+            // changed since the last look: wait one more second, an agent often writes several files
+            self.watch_pending = newest;
+        }
+    }
+
+    /// Forgets the agent process, its conversation and open menus (the process stops when its last handle goes).
+    fn drop_agent(&mut self) {
+        self.ai = None;
+        self.ai_starting = false;
+        self.chat = ChatLog::default();
+        self.sessions = None;
+        self.models = None;
+    }
+
+    /// Opening a model brings back its last conversation, as the Electron app does. Quiet when SOMA AI cannot start here.
+    fn resume_last_chat(&mut self, cx: &mut Context<Self>) {
+        let Some(m) = &self.model else { return };
+        let dir = m.dir.clone();
+        if self.ai.is_some() || self.ai_launch(&dir).is_err() {
+            return;
+        }
+        let ai_dir = self.ws.dirs.user_data.join("somaai");
+        let newest = soma_core::somaai::list_sessions(&ai_dir, &dir)
+            .into_iter()
+            .max_by(|a, b| a.modified.total_cmp(&b.modified));
+        if let Some(s) = newest {
+            self.pick_session(s.path, cx);
+        }
+    }
+
     fn view(&mut self, msg: viewer::ViewerMessage, cx: &mut Context<Self>) {
         if let Some(v) = &self.viewer {
             v.send(cx, &msg);
         }
-    }
-
-    fn toggle_display(&mut self, key: &str, cx: &mut Context<Self>) {
-        let on = !self.display[key].as_bool().unwrap_or(false);
-        self.display[key] = serde_json::Value::Bool(on);
-        let change = serde_json::json!({ key: on });
-        self.view(viewer::ViewerMessage::Display(change), cx);
-        cx.notify();
-    }
-
-    fn send_section(&mut self, cx: &mut Context<Self>) {
-        let (enabled, axis, offset, flip) = self.section;
-        let axis = ["x", "y", "z"][axis].to_string();
-        self.view(
-            viewer::ViewerMessage::Section {
-                enabled,
-                axis,
-                offset,
-                flip,
-            },
-            cx,
-        );
-        cx.notify();
-    }
-
-    fn set_explode(&mut self, amount: f64, cx: &mut Context<Self>) {
-        self.explode = amount.clamp(0.0, 1.0);
-        self.view(viewer::ViewerMessage::Explode(self.explode), cx);
-        cx.notify();
-    }
-
-    /// Parts to switch on and off, section plane, explode.
-    fn tools_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let mut col = div().flex().flex_col().gap_1().p_1().text_xs();
-        let mut parts = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .child(div().text_color(muted).child("Parts"));
-        for (i, (name, shown)) in self.parts.iter().cloned().enumerate() {
-            parts = parts.child(
-                Button::new(("part", i))
-                    .small()
-                    .label(name.clone())
-                    .when(shown, |b| b.primary())
-                    .when(!shown, |b| b.ghost())
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        if let Some(p) = this.parts.get_mut(i) {
-                            p.1 = !p.1;
-                            let msg = viewer::ViewerMessage::Visibility {
-                                name: p.0.clone(),
-                                visible: p.1,
-                            };
-                            this.view(msg, cx);
-                            cx.notify();
-                        }
-                    })),
-            );
-        }
-        let (on, axis, offset, flip) = self.section;
-        let mut section = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .items_center()
-            .child(div().text_color(muted).child("Section"));
-        section = section.child(
-            Button::new("section-on")
-                .small()
-                .label(if on { "On" } else { "Off" })
-                .when(on, |b| b.primary())
-                .when(!on, |b| b.ghost())
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.section.0 = !this.section.0;
-                    this.send_section(cx);
-                })),
-        );
-        for (i, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-            section = section.child(
-                Button::new(("axis", i))
-                    .small()
-                    .label(name)
-                    .when(axis == i, |b| b.primary())
-                    .when(axis != i, |b| b.ghost())
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.section.1 = i;
-                        this.send_section(cx);
-                    })),
-            );
-        }
-        section = section
-            .child(
-                Button::new("sec-minus")
-                    .small()
-                    .ghost()
-                    .label("-")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.section.2 = (this.section.2 - 0.1).clamp(0.0, 1.0);
-                        this.send_section(cx);
-                    })),
-            )
-            .child(div().child(format!("{:.0}%", offset * 100.0)))
-            .child(
-                Button::new("sec-plus")
-                    .small()
-                    .ghost()
-                    .label("+")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.section.2 = (this.section.2 + 0.1).clamp(0.0, 1.0);
-                        this.send_section(cx);
-                    })),
-            )
-            .child(
-                Button::new("sec-flip")
-                    .small()
-                    .ghost()
-                    .label(if flip { "Flipped" } else { "Flip" })
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.section.3 = !this.section.3;
-                        this.send_section(cx);
-                    })),
-            );
-        let mut explode = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .items_center()
-            .child(div().text_color(muted).child("Explode"));
-        for (i, a) in [0.0, 0.25, 0.5, 1.0].into_iter().enumerate() {
-            let active = (self.explode - a).abs() < 1e-9;
-            explode = explode.child(
-                Button::new(("explode", i))
-                    .small()
-                    .label(format!("{:.0}%", a * 100.0))
-                    .when(active, |b| b.primary())
-                    .when(!active, |b| b.ghost())
-                    .on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| this.set_explode(a, cx)),
-                    ),
-            );
-        }
-        col = col.child(parts).child(section).child(explode);
-        col.into_any_element()
-    }
-
-    fn viewer_toolbar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut bar = div().flex().flex_wrap().gap_1().p_1();
-        for (i, (label, name)) in [
-            ("Fit", ""),
-            ("Front", "front"),
-            ("Top", "top"),
-            ("Right", "right"),
-            ("Iso", "iso"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            bar = bar.child(
-                Button::new(("view", i))
-                    .ghost()
-                    .small()
-                    .label(label)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        let msg = if name.is_empty() {
-                            viewer::ViewerMessage::Fit
-                        } else {
-                            viewer::ViewerMessage::View(name.into())
-                        };
-                        this.view(msg, cx);
-                    })),
-            );
-        }
-        bar = bar.child(
-            Button::new("markup")
-                .small()
-                .ghost()
-                .label("Markup")
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.view(viewer::ViewerMessage::Markup(true), cx)
-                })),
-        );
-        for (i, (label, key)) in [
-            ("Edges", "edges"),
-            ("Wire", "wireframe"),
-            ("See-through", "transparent"),
-            ("Axes", "axes"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let on = self.display[key].as_bool().unwrap_or(false);
-            bar =
-                bar.child(
-                    Button::new(("display", i))
-                        .small()
-                        .label(label)
-                        .when(on, |b| b.primary())
-                        .when(!on, |b| b.ghost())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.toggle_display(key, cx)
-                        })),
-                );
-        }
-        bar.into_any_element()
     }
 
     /// How SOMA AI starts for the open model, or why it cannot. pi and its permission extension come from the
@@ -878,225 +787,6 @@ impl SomaApp {
             });
         })
         .detach();
-    }
-
-    fn chat_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let mut list = div()
-            .id("chat-list")
-            .flex()
-            .flex_col()
-            .gap_1()
-            .flex_1()
-            .overflow_y_scroll()
-            .p_1()
-            .text_sm();
-        if self.chat.items.is_empty() {
-            list = list.child(
-                div()
-                    .text_color(muted)
-                    .child("SOMA AI works in the folder of the open model."),
-            );
-        }
-        for item in &self.chat.items {
-            list = list.child(match item {
-                ChatItem::User(t) => div().flex().justify_end().child(
-                    div()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .bg(cx.theme().accent)
-                        .child(t.clone()),
-                ),
-                ChatItem::Assistant(t) => div().child(t.clone()),
-                ChatItem::Tool {
-                    name,
-                    state,
-                    detail,
-                    ..
-                } => div().text_xs().text_color(muted).child(format!(
-                    "{} {name}{}",
-                    match state {
-                        ToolState::Running => "...",
-                        ToolState::Done => "ok",
-                        ToolState::Failed => "failed",
-                    },
-                    if detail.is_empty() {
-                        String::new()
-                    } else {
-                        format!(
-                            ": {}",
-                            detail
-                                .lines()
-                                .next()
-                                .unwrap_or("")
-                                .chars()
-                                .take(80)
-                                .collect::<String>()
-                        )
-                    }
-                )),
-                ChatItem::Notice(t) => div().text_xs().text_color(muted).child(t.clone()),
-                ChatItem::Question {
-                    id,
-                    method,
-                    title,
-                    options,
-                } => {
-                    let mut card = div()
-                        .flex()
-                        .flex_col()
-                        .gap_1()
-                        .px_2()
-                        .py_1()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(cx.theme().border)
-                        .child(title.clone());
-                    let mut buttons = div().flex().flex_wrap().gap_1();
-                    for (i, o) in options.iter().enumerate() {
-                        let (id, method, label) = (id.clone(), method.clone(), o.clone());
-                        buttons = buttons.child(
-                            Button::new((SharedString::from(format!("q-{id}")), i))
-                                .small()
-                                .label(o.clone())
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.answer_question(&id, &method, &label, cx)
-                                })),
-                        );
-                    }
-                    card.child(buttons)
-                }
-            });
-        }
-        let status = if self.ai_starting {
-            "Starting ..."
-        } else if self.chat.running {
-            "Working ..."
-        } else {
-            ""
-        };
-        div()
-            .flex()
-            .flex_col()
-            .h(px(260.))
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(
-                div().px_2().py_1().text_xs().text_color(muted).child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .items_center()
-                        .child(format!("SOMA AI {status}"))
-                        .child(
-                            Button::new("ai-history")
-                                .ghost()
-                                .small()
-                                .label("Earlier")
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    if this.sessions.is_some() {
-                                        this.sessions = None;
-                                        cx.notify();
-                                    } else {
-                                        this.open_sessions(cx);
-                                    }
-                                })),
-                        )
-                        .child(
-                            Button::new("ai-model")
-                                .ghost()
-                                .small()
-                                .label("Model")
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    if this.models.is_some() {
-                                        this.models = None;
-                                        cx.notify();
-                                    } else {
-                                        this.open_model_menu(cx);
-                                    }
-                                })),
-                        ),
-                ),
-            )
-            .child(if let Some(list) = &self.sessions {
-                let mut menu = div()
-                    .id("session-menu")
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .p_1();
-                if list.is_empty() {
-                    menu = menu.child(
-                        div()
-                            .text_xs()
-                            .text_color(muted)
-                            .child("No earlier conversations in this model."),
-                    );
-                }
-                for (i, s) in list.iter().enumerate() {
-                    let path = s.path.clone();
-                    let label = format!(
-                        "{} ({} messages)",
-                        if s.title.is_empty() {
-                            "Conversation"
-                        } else {
-                            &s.title
-                        },
-                        s.messages
-                    );
-                    menu = menu.child(
-                        Button::new(("session", i))
-                            .small()
-                            .ghost()
-                            .label(label)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.pick_session(path.clone(), cx)
-                            })),
-                    );
-                }
-                menu.into_any_element()
-            } else {
-                match &self.models {
-                    Some(list) => {
-                        let mut menu = div()
-                            .id("model-menu")
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .flex_1()
-                            .overflow_y_scroll()
-                            .p_1();
-                        if list.is_empty() {
-                            menu = menu.child(
-                                div()
-                                    .text_xs()
-                                    .text_color(muted)
-                                    .child("No models: sign in first (Settings > SOMA AI)."),
-                            );
-                        }
-                        for (i, (p, id, name)) in list.iter().enumerate() {
-                            let (p, id) = (p.clone(), id.clone());
-                            menu = menu.child(
-                                Button::new(("model", i))
-                                    .small()
-                                    .ghost()
-                                    .label(format!("{name} ({p})"))
-                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                        this.pick_model(&p, &id, cx)
-                                    })),
-                            );
-                        }
-                        menu
-                    }
-                    None => list,
-                }
-                .into_any_element()
-            })
-            .child(div().p_1().child(Input::new(&self.chat_input)))
-            .into_any_element()
     }
 
     fn lock(&self) -> OpenLock {
@@ -1552,6 +1242,8 @@ impl SomaApp {
 
     fn say(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
         self.status = text.into();
+        self.status_at = std::time::Instant::now();
+        self.status_shown = true;
         cx.notify();
     }
 
@@ -1610,6 +1302,8 @@ impl SomaApp {
         if !dir.exists() {
             return self.say("The folder of this model is missing.", cx);
         }
+        // SOMA AI works in the folder of the open model: the process of the previous model must not live on
+        self.drop_agent();
         let git = GitRepo::new(&dir);
         git.ensure_ignored();
         let (name, problems) = self.ws.inspect_project(id);
@@ -1638,6 +1332,16 @@ impl SomaApp {
             }
         }
         self.open_file("model.py", window, cx);
+        // A model that was never built here (a freshly opened .soma has no `.soma/model.glb`) would show the viewer's demo
+        // cube as if it were the model: build it now.
+        if self.model.as_ref().is_some_and(|m| {
+            !m.dir.join(".soma/model.glb").exists() || soma_core::build::build_is_stale(&m.dir)
+        }) {
+            self.build(cx);
+        } else if let Some(m) = &self.model {
+            self.watch_seen = soma_core::build::newest_build_input(&m.dir);
+        }
+        self.resume_last_chat(cx);
     }
 
     fn open_file(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1738,6 +1442,7 @@ impl SomaApp {
     fn close_model(&mut self, cx: &mut Context<Self>) {
         self.terminal = None;
         self.model = None;
+        self.drop_agent();
         self.projects = self.ws.list_projects();
         self.say("Ready", cx);
     }
@@ -1754,124 +1459,6 @@ impl SomaApp {
                 Self::rows(&n.children, expanded, depth + 1, out);
             }
         }
-    }
-
-    fn left_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let mut col = div()
-            .flex()
-            .flex_col()
-            .size_full()
-            .p_2()
-            .gap_1()
-            .overflow_hidden();
-        match &self.model {
-            None => {
-                col = col
-                    .child(
-                        div().flex().gap_2().child(
-                            Button::new("new")
-                                .primary()
-                                .small()
-                                .label("New model")
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.new_model(window, cx)
-                                })),
-                        ),
-                    )
-                    .children(self.tutorial_card(cx))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_2()
-                            .child(
-                                Button::new("openfile")
-                                    .small()
-                                    .label("Open file ...")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                        this.open_file_dialog(window, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("openfolder")
-                                    .small()
-                                    .label("Open folder ...")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                        this.open_folder_dialog(window, cx)
-                                    })),
-                            ),
-                    )
-                    .child(div().text_color(muted).text_xs().child("Recent"));
-                for (i, p) in self.projects.iter().enumerate() {
-                    let id = p.id.clone();
-                    col = col.child(
-                        Button::new(("recent", i))
-                            .ghost()
-                            .small()
-                            .label(if p.missing {
-                                format!("{} (missing)", p.name)
-                            } else {
-                                p.name.clone()
-                            })
-                            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                this.open_model(&id, window, cx)
-                            })),
-                    );
-                }
-            }
-            Some(m) => {
-                col = col.child(
-                    div()
-                        .flex()
-                        .justify_between()
-                        .items_center()
-                        .child(div().child(m.name.clone()))
-                        .child(
-                            Button::new("close")
-                                .ghost()
-                                .small()
-                                .label("Close")
-                                .on_click(
-                                    cx.listener(|this, _: &ClickEvent, _, cx| this.close_model(cx)),
-                                ),
-                        ),
-                );
-                let mut rows = Vec::new();
-                Self::rows(&m.tree, &m.expanded, 0, &mut rows);
-                let current = m.file.clone();
-                for (i, (depth, n)) in rows.into_iter().enumerate() {
-                    let path = n.path.clone();
-                    let marker = if n.dir {
-                        if m.expanded.contains(&n.path) {
-                            "v "
-                        } else {
-                            "> "
-                        }
-                    } else {
-                        "  "
-                    };
-                    let selected = current.as_deref() == Some(n.path.as_str());
-                    let row = div()
-                        .id(("file", i))
-                        .pl(px(8. * depth as f32))
-                        .px_1()
-                        .rounded_sm()
-                        .cursor_pointer()
-                        .text_sm()
-                        .when(selected, |d| d.bg(cx.theme().accent))
-                        .child(format!("{marker}{}", n.name))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            if n.dir {
-                                this.toggle_dir(&path, cx)
-                            } else {
-                                this.open_file(&path, window, cx)
-                            }
-                        }));
-                    col = col.child(row);
-                }
-            }
-        }
-        col.into_any_element()
     }
 
     fn center_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -2494,167 +2081,27 @@ impl SomaApp {
             Err(e) => self.say(e, cx),
         }
     }
-
-    fn bottom_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let mut versions = div()
-            .flex()
-            .gap_3()
-            .text_xs()
-            .text_color(muted)
-            .overflow_hidden();
-        if let Some(m) = &self.model {
-            versions = versions.child(div().child("Versions"));
-            for (i, c) in m.versions.iter().rev().take(6).enumerate() {
-                let hash = c.hash.clone();
-                versions = versions.child(
-                    Button::new(("version", i))
-                        .ghost()
-                        .small()
-                        .label(format!("{} {}", c.short, c.subject))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            this.restore_version(hash.clone(), window, cx)
-                        })),
-                );
-            }
-        }
-        div()
-            .flex()
-            .flex_col()
-            .px_2()
-            .py_1()
-            .gap_1()
-            .border_t_1()
-            .border_color(cx.theme().border)
-            .child(versions)
-            .child(
-                div()
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .child(div().text_xs().child(self.status.clone()))
-                    .child(
-                        div()
-                            .flex()
-                            .gap_1()
-                            .child(
-                                Button::new("page-anim")
-                                    .ghost()
-                                    .small()
-                                    .label("Animations")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.show_page(panels::Page::Animations, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("page-drawings")
-                                    .ghost()
-                                    .small()
-                                    .label("Drawings")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.show_page(panels::Page::Drawings, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("page-components")
-                                    .ghost()
-                                    .small()
-                                    .label("Components")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.show_page(panels::Page::Components, cx)
-                                    })),
-                            )
-                            .child(
-                                Button::new("page-skills")
-                                    .ghost()
-                                    .small()
-                                    .label("Skills")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.settings_open = false;
-                                        this.page = if this.page == Some(panels::Page::Skills) {
-                                            None
-                                        } else {
-                                            Some(panels::Page::Skills)
-                                        };
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("page-help")
-                                    .ghost()
-                                    .small()
-                                    .label("Help")
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.settings_open = false;
-                                        this.page = if this.page == Some(panels::Page::Help) {
-                                            None
-                                        } else {
-                                            Some(panels::Page::Help)
-                                        };
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                Button::new("settings")
-                                    .ghost()
-                                    .small()
-                                    .label(if self.settings_open {
-                                        "Close settings"
-                                    } else {
-                                        "Settings"
-                                    })
-                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                        this.settings_open = !this.settings_open;
-                                        this.page = None;
-                                        cx.notify();
-                                    })),
-                            ),
-                    ),
-            )
-            .into_any_element()
-    }
 }
 
 impl Render for SomaApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let left = self.left_panel(cx);
-        let center = if self.settings_open {
-            self.settings_panel(cx)
-        } else {
-            match self.page {
-                Some(panels::Page::Help) => self.help_panel(window, cx),
-                Some(panels::Page::Skills) => self.skills_panel(cx),
-                Some(panels::Page::Animations) => self.anim_panel(cx),
-                Some(panels::Page::Drawings) => self.drawings_panel(cx),
-                Some(panels::Page::Components) => self.components_panel(cx),
-                None => self.center_panel(window, cx),
-            }
-        };
-        let toolbar = self.viewer_toolbar(cx);
-        let tools = self.tools_panel(cx);
-        let chat = self.chat_panel(cx);
-        let viewer = match &self.viewer {
-            Some(v) => div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(toolbar)
-                .child(tools)
-                .child(div().flex_1().child(v.view.clone()))
-                .child(chat)
-                .into_any_element(),
-            None => div()
-                .child("The viewer could not start on this system.")
-                .into_any_element(),
-        };
-        let bottom = self.bottom_bar(cx);
+        if let Some(text) = self.pending_insert.take() {
+            let cur = self.chat_input.read(cx).value().to_string();
+            let next = if cur.is_empty() {
+                text
+            } else {
+                format!("{cur}\n{text}")
+            };
+            self.chat_input
+                .update(cx, |s, cx| s.set_value(next, window, cx));
+        }
         let decision = self.decision_bar(cx);
         let tour = self.tour_card(cx);
         // Narrow windows (phones, split screens) show one area at a time with a tab bar
         let compact = window.viewport_size().width < px(800.);
         if let Some(v) = &self.viewer {
-            // a native webview is not part of the element tree: hide it when its tab is not shown
-            let visible = !compact || self.compact_tab == 2;
+            // a native webview is not part of the element tree: hide it when its area is not shown or something is drawn over it
+            let visible = (!compact || self.compact_tab == 2) && !self.overlay_open();
             v.view.update(cx, |wv, _| {
                 if wv.visible() != visible {
                     if visible { wv.show() } else { wv.hide() }
@@ -2662,47 +2109,11 @@ impl Render for SomaApp {
             });
         }
         let body = if compact {
-            let mut tabs = div()
-                .flex()
-                .gap_1()
-                .p_1()
-                .border_b_1()
-                .border_color(cx.theme().border);
-            for (i, label) in ["Files", "Editor", "Viewer and chat"]
-                .into_iter()
-                .enumerate()
-            {
-                tabs = tabs.child(
-                    Button::new(("compact-tab", i))
-                        .small()
-                        .label(label)
-                        .when(self.compact_tab == i, |b| b.primary())
-                        .when(self.compact_tab != i, |b| b.ghost())
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.compact_tab = i;
-                            cx.notify();
-                        })),
-                );
-            }
-            let shown = match self.compact_tab {
-                0 => left,
-                1 => center,
-                _ => viewer,
-            };
-            div()
-                .size_full()
-                .flex()
-                .flex_col()
-                .child(tabs)
-                .child(div().flex_1().overflow_hidden().child(shown))
-                .into_any_element()
+            self.compact_body(window, cx)
         } else {
-            h_resizable("main")
-                .child(resizable_panel().size(px(240.)).child(left))
-                .child(resizable_panel().child(center))
-                .child(resizable_panel().size(px(380.)).child(viewer))
-                .into_any_element()
+            self.body(window, cx)
         };
+        let overlay = self.overlays(cx);
         div()
             .id("root")
             .track_focus(&self.root_focus)
@@ -2739,9 +2150,8 @@ impl Render for SomaApp {
                 cx.notify();
             }))
             .on_action(cx.listener(|this, _: &ShowSkills, _, cx| {
-                this.settings_open = false;
-                this.page = Some(panels::Page::Skills);
-                cx.notify();
+                this.side = None;
+                this.toggle_side(shell::Side::Skills, cx);
             }))
             .on_action(cx.listener(|this, _: &ToggleSettings, _, cx| {
                 this.settings_open = !this.settings_open;
@@ -2752,10 +2162,11 @@ impl Render for SomaApp {
             .size_full()
             .bg(cx.theme().background)
             .text_color(cx.theme().foreground)
-            .child(div().flex_1().overflow_hidden().child(body))
+            .relative()
+            .child(div().flex_1().min_h_0().overflow_hidden().child(body))
             .children(decision)
             .children(tour)
-            .child(bottom)
+            .children(overlay)
     }
 }
 
