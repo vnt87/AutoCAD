@@ -31,6 +31,7 @@ pub mod settings;
 pub mod skills;
 pub mod somaai;
 pub mod storage;
+pub mod units;
 pub mod updates;
 pub mod workspace;
 pub mod zipio;
