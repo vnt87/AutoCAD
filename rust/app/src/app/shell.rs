@@ -26,6 +26,7 @@ pub enum Side {
     Analysis,
     Anim,
     Skills,
+    Components,
 }
 
 /// What the column next to the side panel shows: the code of the open file, or the drawings document.
@@ -41,6 +42,8 @@ pub enum CodeView {
 pub enum TopMenu {
     Doc,
     Export,
+    /// A question of `import.rs` (replace an exported file, insert a model as a component).
+    Files,
 }
 
 /// Save shortcut as shown on the button.
@@ -110,8 +113,14 @@ impl SomaApp {
         self.settings_open = false;
         self.page = None;
         self.side = if self.side == Some(s) { None } else { Some(s) };
-        if matches!(self.side, Some(Side::Anim | Side::Skills)) {
+        if matches!(self.side, Some(Side::Anim | Side::Skills | Side::Components)) {
             self.refresh_lists();
+        }
+        if self.side == Some(Side::Analysis) {
+            self.analysis_refresh();
+        }
+        if self.side == Some(Side::Anim) {
+            self.anim_refresh();
         }
         cx.notify();
     }
@@ -161,7 +170,8 @@ impl SomaApp {
                 .into_any_element();
         };
         // Save state: a message of the last few seconds wins, then unsaved changes, else when the newest version was made
-        let dirty = m.file.is_some() && m.base.as_deref() != Some(self.editor.read(cx).value().as_ref());
+        let dirty =
+            m.file.is_some() && m.base.as_deref() != Some(self.editor.read(cx).value().as_ref());
         let (state_dot, state_text) = if self.status_shown {
             (TX3, self.status.to_string())
         } else if dirty {
@@ -183,7 +193,13 @@ impl SomaApp {
             .max_w(px(420.))
             .text_size(px(12.))
             .text_color(c(TX2))
-            .child(div().size(px(7.)).flex_none().rounded_full().bg(c(state_dot)))
+            .child(
+                div()
+                    .size(px(7.))
+                    .flex_none()
+                    .rounded_full()
+                    .bg(c(state_dot)),
+            )
             .child(div().truncate().child(state_text));
         bar = bar
             .child(
@@ -361,11 +377,8 @@ impl SomaApp {
                 btn("import")
                     .child(icon("import", 15.))
                     .child("Import")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.say(
-                            "Import is not ported yet (files go into inputs/ by hand).",
-                            cx,
-                        )
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.import_clicked(window, cx)
                     })),
             )
             .child(
@@ -539,7 +552,7 @@ impl SomaApp {
     }
 
     /// Header of a side panel: bold title, optional count, and the close button.
-    fn side_header(&self, title: &str, cx: &mut Context<Self>) -> gpui::Div {
+    pub(super) fn side_header(&self, title: &str, cx: &mut Context<Self>) -> gpui::Div {
         div()
             .h(px(40.))
             .flex_none()
@@ -565,7 +578,7 @@ impl SomaApp {
             )))
     }
 
-    fn placeholder_panel(&self, title: &str, text: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn placeholder_panel(&self, title: &str, text: &str, cx: &mut Context<Self>) -> AnyElement {
         div()
             .size_full()
             .flex()
@@ -649,7 +662,7 @@ impl SomaApp {
             .flex_col()
             .child(self.side_header("Files", cx).child(
                 small_ibtn("files-components", "pkg").on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| this.show_page(panels::Page::Components, cx),
+                    |this, _: &ClickEvent, _, cx| this.toggle_side(Side::Components, cx),
                 )),
             ))
             .child(list)
@@ -666,16 +679,13 @@ impl SomaApp {
         let inner = match side {
             Side::Files => self.files_side(cx),
             Side::Params => self.params_panel(window, cx),
-            Side::Analysis => self.placeholder_panel(
-                "Analyses",
-                "Strength, wall thickness, overhang and clearance results of the agent. Not ported yet.",
-                cx,
-            ),
+            Side::Analysis => self.analysis_panel(cx),
             Side::Anim => div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(self.side_header("Animations", cx))
+                .child(self.anim_player(cx))
                 .child(div().id("anim-scroll").flex_1().overflow_y_scroll().child(self.anim_panel(cx)))
                 .into_any_element(),
             Side::Skills => div()
@@ -683,7 +693,14 @@ impl SomaApp {
                 .flex()
                 .flex_col()
                 .child(self.side_header("Skills", cx))
-                .child(div().id("skills-scroll").flex_1().overflow_y_scroll().child(self.skills_panel(cx)))
+                .child(div().id("skills-scroll").flex_1().overflow_y_scroll().child(self.skills_side(window, cx)))
+                .into_any_element(),
+            Side::Components => div()
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(self.side_header("Components", cx))
+                .child(div().id("components-scroll").flex_1().overflow_y_scroll().child(self.components_side(window, cx)))
                 .into_any_element(),
         };
         div()
@@ -702,7 +719,7 @@ impl SomaApp {
     fn code_column(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let inner = match self.code_view {
             CodeView::Code => self.center_panel(window, cx),
-            CodeView::Drawings => self.drawings_panel(cx),
+            CodeView::Drawings => self.drawings_view(window, cx),
         };
         div()
             .w(px(EDITOR_W))
@@ -750,7 +767,7 @@ impl SomaApp {
             .items_center()
             .justify_between()
             .relative();
-        for (i, v) in m.versions.iter().rev().enumerate() {
+        for (i, v) in m.versions.iter().enumerate() {
             let hash = v.hash.clone();
             let newest = i + 1 == n;
             row = row.child(
@@ -769,7 +786,8 @@ impl SomaApp {
                             .when(!newest, |d| d.hover(|d| d.bg(c(VIO)))),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.restore_version(hash.clone(), window, cx)
+                        let _ = window;
+                        this.preview_version(hash.clone(), cx)
                     })),
             );
         }
@@ -1011,24 +1029,10 @@ impl SomaApp {
                 }
             }
             TopMenu::Export => {
-                panel = panel
-                    .right(px(130.))
-                    .child(
-                        entry("m-zip".into(), "Export as ZIP ...").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
-                                this.menu = None;
-                                this.export_clicked(true, window, cx)
-                            },
-                        )),
-                    )
-                    .child(
-                        entry("m-step".into(), "Export as STEP ...").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
-                                this.menu = None;
-                                this.export_clicked(false, window, cx)
-                            },
-                        )),
-                    );
+                panel = self.export_menu(panel.right(px(130.)), cx);
+            }
+            TopMenu::Files => {
+                panel = self.files_dialog(panel.left(px(RAIL_W + 40.)), cx);
             }
         }
         Some(
@@ -1076,10 +1080,10 @@ impl SomaApp {
         } else if let Some(p) = self.page {
             let panel = match p {
                 panels::Page::Help => self.help_panel(window, cx),
-                panels::Page::Components => self.components_panel(cx),
-                panels::Page::Skills => self.skills_panel(cx),
+                panels::Page::Components => self.components_side(window, cx),
+                panels::Page::Skills => self.skills_side(window, cx),
                 panels::Page::Animations => self.anim_panel(cx),
-                panels::Page::Drawings => self.drawings_panel(cx),
+                panels::Page::Drawings => self.drawings_view(window, cx),
             };
             div()
                 .size_full()

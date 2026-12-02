@@ -11,10 +11,9 @@ use super::shell::CodeView;
 use super::*;
 use crate::icons::icon;
 use crate::theme::{
-    ACC, ACC_TX, ERR, LINE, LINE2, S1, S2, S3, TERM, TX, TX2, TX3, WARN, acc_line, acc_tint, c,
-    ca,
+    ACC, ACC_TX, ERR, LINE, LINE2, S1, S2, S3, TERM, TX, TX2, TX3, WARN, acc_line, acc_tint, c, ca,
 };
-use gpui::{ElementId, FontWeight, Focusable as _};
+use gpui::{ElementId, Focusable as _, FontWeight};
 use gpui_component::input::Position;
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
 use soma_core::params::{
@@ -72,7 +71,12 @@ fn mtime(p: &std::path::Path) -> Option<SystemTime> {
 }
 
 /// A button of the panel (`.btn.sm`): `accent` for the main action.
-fn chip(id: impl Into<ElementId>, name: &str, label: &str, accent: bool) -> gpui::Stateful<gpui::Div> {
+fn chip(
+    id: impl Into<ElementId>,
+    name: &str,
+    label: &str,
+    accent: bool,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .h(px(26.))
@@ -91,14 +95,22 @@ fn chip(id: impl Into<ElementId>, name: &str, label: &str, accent: bool) -> gpui
                 .text_color(c(ACC_TX))
         })
         .when(!accent, |d| {
-            d.border_color(c(LINE2)).bg(c(S2)).text_color(c(TX)).hover(|d| d.bg(c(S3)))
+            d.border_color(c(LINE2))
+                .bg(c(S2))
+                .text_color(c(TX))
+                .hover(|d| d.bg(c(S3)))
         })
         .child(icon(name, 14.))
         .child(label.to_string())
 }
 
 /// A small icon button without a frame (`.ibtn.s`).
-fn ghost(id: impl Into<ElementId>, name: &str, size: f32, box_px: f32) -> gpui::Stateful<gpui::Div> {
+fn ghost(
+    id: impl Into<ElementId>,
+    name: &str,
+    size: f32,
+    box_px: f32,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .size(px(box_px))
@@ -167,7 +179,8 @@ impl SomaApp {
     }
 
     fn params_current(&self, p: &ParamDef) -> ParamValue {
-        self.params_user_value(p).unwrap_or_else(|| p.default.clone())
+        self.params_user_value(p)
+            .unwrap_or_else(|| p.default.clone())
     }
 
     /// What a field shows for the value: the number with a point and no thousands separator, so it reads back the same.
@@ -287,7 +300,8 @@ impl SomaApp {
 
     /// Escape in a field: the value as it is.
     fn params_revert(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if let (Some(p), Some(input)) = (self.params_def(name), self.params.inputs.get(name).cloned())
+        if let (Some(p), Some(input)) =
+            (self.params_def(name), self.params.inputs.get(name).cloned())
         {
             let shown = self.params_field_text(&p);
             input.update(cx, |s, cx| s.set_value(shown, window, cx));
@@ -318,7 +332,13 @@ impl SomaApp {
         cx.notify();
     }
 
-    fn params_slider_moved(&mut self, name: &str, v: f64, window: &mut Window, cx: &mut Context<Self>) {
+    fn params_slider_moved(
+        &mut self,
+        name: &str,
+        v: f64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(p) = self.params_def(name) else {
             return;
         };
@@ -387,7 +407,14 @@ impl SomaApp {
                     return;
                 };
                 let n = self.params_defs().len();
-                log(self, format!("listed {n}, LENGTH={} source_user={}", shown_value(&l, &l.value), l.user));
+                log(
+                    self,
+                    format!(
+                        "listed {n}, LENGTH={} source_user={}",
+                        shown_value(&l, &l.value),
+                        l.user
+                    ),
+                );
                 let bad = parse_number_input(&l, "abc").err().unwrap_or_default();
                 log(self, format!("bad input: {bad}"));
                 let calc = parse_number_input(&l, "2 in + 30");
@@ -402,7 +429,13 @@ impl SomaApp {
                 let file = std::fs::read_to_string(dir.join("parameters.json")).unwrap_or_default();
                 log(
                     self,
-                    format!("after change LENGTH={} source_user={} file_has_80={} default={}", shown_value(&l, &l.value), l.user, file.contains("\"LENGTH\": 80"), shown_value(&l, &l.default)),
+                    format!(
+                        "after change LENGTH={} source_user={} file_has_80={} default={}",
+                        shown_value(&l, &l.value),
+                        l.user,
+                        file.contains("\"LENGTH\": 80"),
+                        shown_value(&l, &l.default)
+                    ),
                 );
                 self.params_reset_all(cx);
                 self.params.selftest = 2;
@@ -413,7 +446,12 @@ impl SomaApp {
                 };
                 log(
                     self,
-                    format!("after reset LENGTH={} source_user={} file_exists={}", shown_value(&l, &l.value), l.user, dir.join("parameters.json").exists()),
+                    format!(
+                        "after reset LENGTH={} source_user={} file_exists={}",
+                        shown_value(&l, &l.value),
+                        l.user,
+                        dir.join("parameters.json").exists()
+                    ),
                 );
                 self.params.selftest = 3;
             }
@@ -421,7 +459,13 @@ impl SomaApp {
         }
     }
 
-    fn params_open_code(&mut self, file: &str, line: u64, window: &mut Window, cx: &mut Context<Self>) {
+    fn params_open_code(
+        &mut self,
+        file: &str,
+        line: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_file(file, window, cx);
         self.code_open = true;
         self.code_view = CodeView::Code;
@@ -447,17 +491,21 @@ impl SomaApp {
             None => {
                 let input = cx.new(|cx| InputState::new(window, cx));
                 let name = p.name.clone();
-                cx.subscribe_in(&input, window, move |this, _, ev: &InputEvent, window, cx| {
-                    match ev {
-                        InputEvent::PressEnter { .. } => {
-                            this.params_apply(&name, window, cx);
-                            window.focus(&this.root_focus);
+                cx.subscribe_in(
+                    &input,
+                    window,
+                    move |this, _, ev: &InputEvent, window, cx| {
+                        match ev {
+                            InputEvent::PressEnter { .. } => {
+                                this.params_apply(&name, window, cx);
+                                window.focus(&this.root_focus);
+                            }
+                            // leaving the field takes the value, as the field's change event does in the Electron app
+                            InputEvent::Blur => this.params_apply(&name, window, cx),
+                            _ => {}
                         }
-                        // leaving the field takes the value, as the field's change event does in the Electron app
-                        InputEvent::Blur => this.params_apply(&name, window, cx),
-                        _ => {}
-                    }
-                })
+                    },
+                )
                 .detach();
                 self.params.inputs.insert(p.name.clone(), input.clone());
                 input
@@ -511,7 +559,11 @@ impl SomaApp {
 
     // ---- Drawing ------------------------------------------------------------------------------------------------------
 
-    pub(super) fn params_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn params_panel(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.params_reload();
         let defs = self.params_defs();
         // fields of parameters that are gone are dropped
@@ -545,7 +597,13 @@ impl SomaApp {
             .border_color(c(LINE))
             .bg(c(S1))
             .child(div().font_weight(FontWeight::SEMIBOLD).child("Parameters"))
-            .child(div().ml(px(6.)).text_size(px(12.)).text_color(c(TX3)).child(count))
+            .child(
+                div()
+                    .ml(px(6.))
+                    .text_size(px(12.))
+                    .text_color(c(TX3))
+                    .child(count),
+            )
             .child(div().flex_1())
             .child(
                 ghost("pm-info", "info", 15., 26.)
@@ -687,7 +745,12 @@ impl SomaApp {
         } else {
             0
         };
-        let mut panel = div().size_full().flex().flex_col().child(header).child(list);
+        let mut panel = div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .child(header)
+            .child(list);
         if n > 0 {
             panel = panel.child(
                 div()
@@ -705,11 +768,9 @@ impl SomaApp {
                     .child(div().size(px(7.)).rounded_full().bg(c(ACC)))
                     .child(div().child(format!("{n} changed")))
                     .child(div().flex_1())
-                    .child(
-                        chip("pm-reset-all", "reset", "Reset all", false).on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| this.params_reset_all(cx),
-                        )),
-                    ),
+                    .child(chip("pm-reset-all", "reset", "Reset all", false).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.params_reset_all(cx)),
+                    )),
             );
         }
         panel.into_any_element()
@@ -851,7 +912,11 @@ impl SomaApp {
         )
     }
 
-    fn params_orphans(&self, entries: Vec<(String, ParamValue)>, cx: &mut Context<Self>) -> gpui::Div {
+    fn params_orphans(
+        &self,
+        entries: Vec<(String, ParamValue)>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let mut box_ = div()
             .mt(px(6.))
             .flex()
@@ -888,18 +953,25 @@ impl SomaApp {
                     .child(div().font_family("IBM Plex Mono").child(name))
                     .child(div().text_color(c(TX3)).child(shown))
                     .child(div().flex_1())
-                    .child(chip(("pm-orphan", i), "x", "Remove", false).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.params_write(vec![(key.clone(), None)], None, cx)
-                        },
-                    ))),
+                    .child(
+                        chip(("pm-orphan", i), "x", "Remove", false).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                this.params_write(vec![(key.clone(), None)], None, cx)
+                            },
+                        )),
+                    ),
             );
         }
         box_
     }
 
     /// One parameter: marker for a changed value, label with the name in the code and the range, the control, reset.
-    fn params_row(&mut self, p: &ParamDef, idx: usize, cx: &mut Context<Self>) -> gpui::Stateful<gpui::Div> {
+    fn params_row(
+        &mut self,
+        p: &ParamDef,
+        idx: usize,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
         let raw = self
             .params
             .values
@@ -927,7 +999,12 @@ impl SomaApp {
             .overflow_hidden()
             .whitespace_nowrap()
             .cursor_pointer()
-            .child(div().overflow_hidden().text_ellipsis().child(p.label.clone()))
+            .child(
+                div()
+                    .overflow_hidden()
+                    .text_ellipsis()
+                    .child(p.label.clone()),
+            )
             .child(
                 div()
                     .flex()
@@ -936,7 +1013,12 @@ impl SomaApp {
                     .text_size(px(10.5))
                     .font_family("IBM Plex Mono")
                     .text_color(c(TX3))
-                    .child(div().overflow_hidden().text_ellipsis().child(p.name.clone()))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(p.name.clone()),
+                    )
                     .when(!range.is_empty(), |d| {
                         d.child(
                             div()
@@ -1094,13 +1176,12 @@ impl SomaApp {
                     )
                     .child(div().text_color(c(TX3)).child(icon("down", 12.)))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.params.choice_open = if this.params.choice_open.as_deref()
-                            == Some(name.as_str())
-                        {
-                            None
-                        } else {
-                            Some(name.clone())
-                        };
+                        this.params.choice_open =
+                            if this.params.choice_open.as_deref() == Some(name.as_str()) {
+                                None
+                            } else {
+                                Some(name.clone())
+                            };
                         cx.notify();
                     })),
             ),
@@ -1111,11 +1192,18 @@ impl SomaApp {
                 let is_int = p.kind == ParamKind::Int;
                 let is_text = p.kind == ParamKind::Text;
                 let stepper = |dir: i32, n: String, label: &'static str, cx: &mut Context<Self>| {
-                    ghost((label, idx), if dir > 0 { "plus" } else { "minus" }, 12., 22.)
-                        .rounded(px(0.))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    ghost(
+                        (label, idx),
+                        if dir > 0 { "plus" } else { "minus" },
+                        12.,
+                        22.,
+                    )
+                    .rounded(px(0.))
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
                             this.params_nudge(&n, dir, window, cx)
-                        }))
+                        },
+                    ))
                 };
                 let key_name = p.name.clone();
                 let mut b = div()
@@ -1146,11 +1234,12 @@ impl SomaApp {
                     b = b.child(stepper(-1, name.clone(), "pm-minus", cx));
                 }
                 b = b.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .child(Input::new(&input).appearance(false).bordered(false).h_full()),
+                    div().flex_1().min_w_0().h_full().child(
+                        Input::new(&input)
+                            .appearance(false)
+                            .bordered(false)
+                            .h_full(),
+                    ),
                 );
                 if is_int {
                     b = b.child(stepper(1, name.clone(), "pm-plus", cx));
@@ -1173,7 +1262,13 @@ impl SomaApp {
     /// The options of a choice, under its row.
     fn params_choices(&self, p: &ParamDef, v: &ParamValue, cx: &mut Context<Self>) -> gpui::Div {
         let mut box_ = div().flex().flex_col().px(px(8.)).pb(px(8.));
-        for (i, (value, label)) in p.options.clone().unwrap_or_default().into_iter().enumerate() {
+        for (i, (value, label)) in p
+            .options
+            .clone()
+            .unwrap_or_default()
+            .into_iter()
+            .enumerate()
+        {
             let on = &value == v;
             let name = p.name.clone();
             box_ = box_.child(

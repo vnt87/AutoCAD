@@ -62,6 +62,46 @@ pub enum ViewerMessage {
     MarkupDemo,
     /// The model's name, the heading of the structure tree in the viewer.
     Title(String),
+    /// Load a GLB from the preview root (an older version or a file of the project, see `Viewer::set_preview_root`).
+    LoadPreview(String),
+    /// What the viewer shows from now on: `source` is what measuring sends back (`"live"`, `{preview}`, `{file, key}`),
+    /// `map_url` the `model.map.json` of that state (build id, part facts, mesh or not).
+    Source {
+        source: Value,
+        map_url: String,
+    },
+    /// The answer to a request of the viewer (`Ext` with a `rid`), e.g. a measurement.
+    Reply {
+        rid: u64,
+        response: Value,
+    },
+    /// The build error card; `None` takes it away.
+    BuildError(Option<Value>),
+    /// The banner of a preview of an older version (`"preview"`) or of a file in the viewer (`"file"`); `None` hides it.
+    Banner {
+        kind: String,
+        info: Option<Value>,
+    },
+    /// A message sent as it is (the self test's `measure_demo`, `extras_state`).
+    Raw(Value),
+    /// How the viewer writes lengths: decimals and `"mm"` or `"in"`.
+    Units {
+        decimals: u32,
+        units: String,
+    },
+    /// A message of the animation and analysis overlays (`anim_*`, `result_*`, see `rust/viewer/src/anim.ts`), built by
+    /// `app/anim_panel.rs` and `app/analysis_panel.rs`.
+    Overlay(Value),
+}
+
+/// A project file of the open model as the viewer's address.
+pub fn model_url(rel: &str) -> String {
+    format!("{}/model/{rel}", base_url())
+}
+
+/// A file of the preview root as the viewer's address.
+pub fn preview_url(rel: &str) -> String {
+    format!("{}/preview/{rel}", base_url())
 }
 
 impl ViewerMessage {
@@ -96,6 +136,20 @@ impl ViewerMessage {
             Self::Markup(on) => json!({"type": "markup", "on": on}),
             Self::MarkupDemo => json!({"type": "markup_demo"}),
             Self::Title(name) => json!({"type": "title", "name": name}),
+            Self::LoadPreview(rel) => json!({"type": "load", "url": preview_url(rel)}),
+            Self::Source { source, map_url } => {
+                json!({"type": "source", "source": source, "mapUrl": map_url})
+            }
+            Self::Reply { rid, response } => {
+                json!({"type": "ext_reply", "rid": rid, "response": response})
+            }
+            Self::BuildError(e) => json!({"type": "build_error", "error": e}),
+            Self::Banner { kind, info } => json!({"type": "banner", "kind": kind, "info": info}),
+            Self::Raw(v) => v.clone(),
+            Self::Units { decimals, units } => {
+                json!({"type": "units", "decimals": decimals, "units": units})
+            }
+            Self::Overlay(v) => v.clone(),
         }
     }
 
@@ -119,6 +173,11 @@ pub enum ViewerEvent {
     Pick(Option<String>),
     /// Text the viewer wants in the chat input (the explode card's order for the agent).
     Insert(String),
+    /// A request of the viewer's own cards and tools (measuring, opening code, the banners' buttons): the whole
+    /// message, `{type: "ext", op, rid?, ...}`. Handled in `app/viewer_ext.rs`.
+    Ext(Value),
+    /// State or error of the animation and analysis overlays (`anim_*`, `result_*`), the whole JSON as the viewer sent it.
+    Overlay(Value),
     Error(String),
 }
 
@@ -143,7 +202,12 @@ impl ViewerEvent {
             "stats" => Self::Stats(v["stats"].clone()),
             "markup_png" => Self::MarkupPng(decode_data_url(v["data"].as_str()?)?),
             "insert" => Self::Insert(v["text"].as_str()?.to_string()),
+            "ext" => {
+                v["op"].as_str()?;
+                Self::Ext(v)
+            }
             "pick" => Self::Pick(v["name"].as_str().map(String::from)),
+            t if t.starts_with("anim_") || t.starts_with("result_") => Self::Overlay(v.clone()),
             "error" => Self::Error(v["message"].as_str().unwrap_or("unknown error").to_string()),
             _ => return None,
         })
@@ -184,7 +248,27 @@ fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'stati
 
 /// Answers a request of the viewer: the page, the script, or a file of the open model.
 pub fn serve(project: &Option<PathBuf>, path: &str) -> Response<Cow<'static, [u8]>> {
+    serve_in(project, &None, path)
+}
+
+/// Like `serve`, and `/preview/<rel>` answers files of the preview root (an older version or a file of the project that
+/// was converted for the viewer), with the same `resolve_inside` care as the model folder.
+pub fn serve_in(
+    project: &Option<PathBuf>,
+    previews: &Option<PathBuf>,
+    path: &str,
+) -> Response<Cow<'static, [u8]>> {
     match path {
+        p if p.starts_with("/preview/") => {
+            let rel = p.trim_start_matches("/preview/").replace("%20", " ");
+            let file = previews
+                .as_ref()
+                .and_then(|root| resolve_inside(root, &rel).ok());
+            match file.and_then(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
+                Some((f, bytes)) => respond(StatusCode::OK, mime(&f), bytes),
+                None => respond(StatusCode::NOT_FOUND, "text/plain", b"not found".to_vec()),
+            }
+        }
         "/" | "/index.html" => respond(StatusCode::OK, "text/html", INDEX.as_bytes().to_vec()),
         "/viewer.js" => respond(
             StatusCode::OK,
@@ -208,6 +292,8 @@ pub fn serve(project: &Option<PathBuf>, path: &str) -> Response<Cow<'static, [u8
 pub struct Viewer {
     pub view: Entity<WebView>,
     project: Arc<Mutex<Option<PathBuf>>>,
+    /// The folder `/preview/` serves from: the previews of the open model.
+    previews: Arc<Mutex<Option<PathBuf>>>,
     inbox: Arc<Mutex<Vec<String>>>,
 }
 
@@ -215,11 +301,13 @@ impl Viewer {
     pub fn new(window: &mut Window, cx: &mut App) -> Option<Self> {
         let project: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let (p, i) = (project.clone(), inbox.clone());
+        let previews: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+        let (p, i, pv) = (project.clone(), inbox.clone(), previews.clone());
         let wv = WebViewBuilder::new()
             .with_custom_protocol("soma".into(), move |_, req| {
                 let root = p.lock().map(|g| g.clone()).unwrap_or(None);
-                serve(&root, req.uri().path())
+                let prev = pv.lock().map(|g| g.clone()).unwrap_or(None);
+                serve_in(&root, &prev, req.uri().path())
             })
             .with_ipc_handler(move |req| {
                 if let Ok(mut q) = i.lock() {
@@ -232,8 +320,16 @@ impl Viewer {
         Some(Self {
             view: cx.new(|cx| WebView::new(wv, window, cx)),
             project,
+            previews,
             inbox,
         })
+    }
+
+    /// Where `/preview/<rel>` reads from (`None`: nothing is served there).
+    pub fn set_preview_root(&self, root: Option<PathBuf>) {
+        if let Ok(mut p) = self.previews.lock() {
+            *p = root;
+        }
     }
 
     pub fn send(&self, cx: &App, msg: &ViewerMessage) {
@@ -302,6 +398,22 @@ mod tests {
             ViewerMessage::Markup(true).to_json(),
             json!({"type": "markup", "on": true})
         );
+    }
+
+    #[test]
+    fn overlay_messages_pass_through_both_ways() {
+        let m = ViewerMessage::Overlay(json!({"type": "anim_seek", "t": 1.5}));
+        assert_eq!(m.to_json(), json!({"type": "anim_seek", "t": 1.5}));
+        assert!(m.script().contains("anim_seek"));
+        let ev = ViewerEvent::parse(r#"{"type":"anim_state","t":2,"playing":true}"#);
+        assert_eq!(
+            ev,
+            Some(ViewerEvent::Overlay(json!({"type": "anim_state", "t": 2, "playing": true})))
+        );
+        assert!(matches!(
+            ViewerEvent::parse(r#"{"type":"result_error","message":"x"}"#),
+            Some(ViewerEvent::Overlay(_))
+        ));
     }
 
     #[test]
@@ -383,5 +495,77 @@ mod tests {
             serve(&None, "/model/.soma/model.glb").status(),
             StatusCode::NOT_FOUND
         );
+    }
+}
+
+#[cfg(test)]
+mod feature_tests {
+    use super::*;
+
+    #[test]
+    fn messages_of_the_cards_and_previews() {
+        assert_eq!(
+            ViewerMessage::LoadPreview("abc1234/model.glb".into()).to_json()["url"],
+            format!("{}/preview/abc1234/model.glb", base_url())
+        );
+        let src = ViewerMessage::Source {
+            source: json!({"preview": "abc1234"}),
+            map_url: preview_url("abc1234/model.map.json"),
+        }
+        .to_json();
+        assert_eq!(src["type"], "source");
+        assert_eq!(src["source"]["preview"], "abc1234");
+        assert!(src["mapUrl"].as_str().unwrap().ends_with("/preview/abc1234/model.map.json"));
+        assert_eq!(
+            ViewerMessage::Reply { rid: 7, response: json!({"ok": true}) }.to_json(),
+            json!({"type": "ext_reply", "rid": 7, "response": {"ok": true}})
+        );
+        assert_eq!(
+            ViewerMessage::BuildError(None).to_json(),
+            json!({"type": "build_error", "error": null})
+        );
+        assert_eq!(
+            ViewerMessage::BuildError(Some(json!({"message": "boom"}))).to_json()["error"]["message"],
+            "boom"
+        );
+        let b = ViewerMessage::Banner { kind: "file".into(), info: Some(json!({"title": "a.step"})) }.to_json();
+        assert_eq!((b["kind"].as_str(), b["info"]["title"].as_str()), (Some("file"), Some("a.step")));
+        assert_eq!(ViewerMessage::Raw(json!({"type": "measure_demo"})).to_json(), json!({"type": "measure_demo"}));
+        assert_eq!(
+            ViewerMessage::Units { decimals: 2, units: "in".into() }.to_json(),
+            json!({"type": "units", "decimals": 2, "units": "in"})
+        );
+        // every message is a valid JS expression in the delivering script
+        assert!(ViewerMessage::BuildError(None).script().starts_with("window.soma&&window.soma.receive({"));
+    }
+
+    #[test]
+    fn requests_of_the_viewer_arrive_whole() {
+        let t = r#"{"type":"ext","op":"measure_query","rid":3,"source":"live"}"#;
+        match ViewerEvent::parse(t) {
+            Some(ViewerEvent::Ext(v)) => {
+                assert_eq!((v["op"].as_str(), v["rid"].as_u64()), (Some("measure_query"), Some(3)));
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(ViewerEvent::parse(r#"{"type":"ext"}"#), None, "no op, no request");
+    }
+
+    #[test]
+    fn the_preview_root_is_served_and_stays_inside() {
+        let d = std::env::temp_dir().join(format!("soma-serve-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("abc1234")).unwrap();
+        std::fs::write(d.join("abc1234/model.glb"), b"glb").unwrap();
+        let secret = d.parent().unwrap().join(format!("soma-serve-secret-{}.txt", std::process::id()));
+        std::fs::write(&secret, b"secret").unwrap();
+        let root = Some(d.clone());
+        let ok = serve_in(&None, &root, "/preview/abc1234/model.glb");
+        assert_eq!(ok.status(), StatusCode::OK);
+        assert_eq!(ok.body().as_ref(), b"glb");
+        let name = secret.file_name().unwrap().to_string_lossy().into_owned();
+        assert_eq!(serve_in(&None, &root, &format!("/preview/../{name}")).status(), StatusCode::NOT_FOUND);
+        assert_eq!(serve_in(&None, &None, "/preview/abc1234/model.glb").status(), StatusCode::NOT_FOUND);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&secret);
     }
 }

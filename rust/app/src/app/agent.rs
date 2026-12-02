@@ -177,9 +177,13 @@ impl SomaApp {
             self.conversation(window, cx)
         };
 
-        let model_label: SharedString = soma_core::aiauth::default_model(&self.ws.dirs.user_data.join("somaai"))
-            .map_or_else(|| "Model".to_string(), |(_, id)| id)
-            .into();
+        let model_label: SharedString =
+            soma_core::aiauth::default_model(&self.ws.dirs.user_data.join("somaai"))
+                .map_or_else(|| "Model".to_string(), |(_, id)| id)
+                .into();
+        let images_row = self.composer_images_row(cx);
+        let effort_menu = self.composer_effort_menu(cx);
+        let composer_btns = self.composer_buttons(cx);
         let composer = div().flex_none().p(px(12.)).child(
             div()
                 .rounded(px(10.))
@@ -188,6 +192,7 @@ impl SomaApp {
                 .bg(c(TERM))
                 .flex()
                 .flex_col()
+                .children(images_row)
                 .child(
                     div().px(px(8.)).pt(px(6.)).child(
                         Input::new(&self.chat_input)
@@ -227,6 +232,7 @@ impl SomaApp {
                                     }
                                 })),
                         )
+                        .child(composer_btns)
                         .child(div().flex_1())
                         .child(
                             div()
@@ -254,6 +260,7 @@ impl SomaApp {
             .child(tab)
             .child(permissions)
             .child(body)
+            .children(effort_menu)
             .child(composer)
             .into_any_element()
     }

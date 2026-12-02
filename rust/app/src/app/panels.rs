@@ -21,17 +21,17 @@ pub enum Page {
 #[derive(Default)]
 pub struct Jobs {
     anim: Coalescer,
-    drawings: Coalescer,
+    pub(super) drawings: Coalescer,
     /// The lists as the last look at the project found them (rendering must not read files every frame).
     anims: AnimList,
-    drawing_list: DrawingList,
-    components: Vec<serde_json::Value>,
-    components_error: Option<String>,
-    notes: std::collections::BTreeMap<&'static str, String>,
+    pub(super) drawing_list: DrawingList,
+    pub(super) components: Vec<serde_json::Value>,
+    pub(super) components_error: Option<String>,
+    pub(super) notes: std::collections::BTreeMap<&'static str, String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Anim,
     Drawing,
 }
@@ -46,7 +46,7 @@ impl Kind {
 }
 
 impl SomaApp {
-    fn skill_dirs(&self) -> SkillDirs {
+    pub(super) fn skill_dirs(&self) -> SkillDirs {
         SkillDirs {
             bundled: platform::skills_dir(),
             user: self.ws.dirs.user_skills(),
@@ -199,7 +199,7 @@ impl SomaApp {
 
     /// Switches a skill of the open model to another level: the copy in `.soma/skills/` (a differing copy goes into the
     /// backup first), `project.json`, and the section in AGENTS.md.
-    fn set_skill_mode(&mut self, id: &str, mode: SkillMode, cx: &mut Context<Self>) {
+    pub(super) fn set_skill_mode(&mut self, id: &str, mode: SkillMode, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
         let (mid, dir) = (m.id.clone(), m.dir.clone());
         let dirs = self.skill_dirs();
@@ -295,7 +295,7 @@ impl SomaApp {
 
     // ---- animations and drawings: the same machinery ----
 
-    fn request_build(&mut self, kind: Kind, file: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn request_build(&mut self, kind: Kind, file: Option<String>, cx: &mut Context<Self>) {
         let co = if kind == Kind::Anim {
             &mut self.jobs.anim
         } else {
@@ -738,7 +738,7 @@ impl SomaApp {
         col.into_any_element()
     }
 
-    fn insert_dialog(&mut self, copy: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn insert_dialog(&mut self, copy: bool, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: true,
@@ -811,7 +811,7 @@ impl SomaApp {
         }
     }
 
-    fn update_components(&mut self, name: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn update_components(&mut self, name: Option<String>, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
         let python = soma_core::paths::python_exe(None);
         let (todo, changed) = components::plan_update(&python, &m.dir, name.as_deref());
@@ -858,7 +858,7 @@ impl SomaApp {
         self.say(text, cx);
     }
 
-    fn relink_dialog(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn relink_dialog(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: true,

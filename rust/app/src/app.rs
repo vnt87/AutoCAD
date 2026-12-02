@@ -14,9 +14,20 @@ use gpui_component::{
     text::TextView,
 };
 mod agent;
+mod analysis_panel;
+mod anim_panel;
+mod aisettings;
+mod components_panel;
+mod composer;
+mod drawings_view;
+mod external_bridge;
+mod import;
 mod panels;
 mod params_panel;
+mod settings_pages;
 mod shell;
+mod skills_panel;
+mod viewer_ext;
 
 use soma_core::chat::{ChatItem, ChatLog};
 use soma_core::files::{FileNode, list_files, write_project_text};
@@ -155,6 +166,14 @@ pub struct SomaApp {
     menu: Option<shell::TopMenu>,
     /// The Parameters panel's own state (params_panel.rs).
     params: params_panel::ParamsUi,
+    /// Import, export and the Drawings, Skills and Components panels (import.rs and its siblings).
+    files: import::FilesUi,
+    /// The Analysis panel's and the animation player's own state (analysis_panel.rs, anim_panel.rs).
+    ana: analysis_panel::AnaUi,
+    anim_ui: anim_panel::AnimUi,
+    /// The chat composer's pictures and effort (composer.rs) and the Settings window's state (settings_pages.rs).
+    composer: composer::ComposerUi,
+    settings_ui: settings_pages::SettingsUi,
 }
 
 impl SomaApp {
@@ -225,6 +244,11 @@ impl SomaApp {
             status_shown: false,
             menu: None,
             params: Default::default(),
+            files: Default::default(),
+            ana: Default::default(),
+            anim_ui: Default::default(),
+            composer: Default::default(),
+            settings_ui: Default::default(),
             parts: Vec::new(),
             ws,
         };
@@ -258,6 +282,7 @@ impl SomaApp {
                         this.poll_viewer(cx);
                         this.poll_ai(cx);
                         this.poll_sources(cx);
+                        this.poll_overlays(cx);
                     })
                     .is_err()
                 {
@@ -299,6 +324,11 @@ impl SomaApp {
 
     /// Handles what the viewer reported (ready, loaded, picked, errors).
     fn poll_viewer(&mut self, cx: &mut Context<Self>) {
+        self.viewer_ext_tick(cx);
+        self.selftest_files(cx);
+        if self.model.is_some() && self.code_open && self.code_view == shell::CodeView::Drawings {
+            self.drawings_sync(cx);
+        }
         let Some(v) = &self.viewer else { return };
         for ev in v.drain() {
             if let Some(log) = &self.selftest_log {
@@ -406,6 +436,9 @@ impl SomaApp {
                     self.agent_open = true;
                     cx.notify();
                 }
+                // requests of the viewer's cards (measuring, code, banners): handled by viewer_ext.rs on the next tick
+                viewer::ViewerEvent::Ext(msg) => viewer_ext::queue(msg),
+                viewer::ViewerEvent::Overlay(v) => analysis_panel::queue(v),
                 viewer::ViewerEvent::Error(e) => {
                     self.status = format!("Viewer: {e}").into();
                     cx.notify();
@@ -465,8 +498,11 @@ impl SomaApp {
                     this.last_build_secs = Some(secs);
                 }
                 if ok {
-                    if let Some(v) = &this.viewer {
-                        v.open_model(cx, &dir);
+                    // a preview or a file in the viewer stays until the person goes back (viewer_ext.rs)
+                    if !this.viewer_shows_other() {
+                        if let Some(v) = &this.viewer {
+                            v.open_model(cx, &dir);
+                        }
                     }
                     this.say(format!("Built in {secs:.1} s"), cx);
                 } else {
@@ -480,6 +516,7 @@ impl SomaApp {
                     this.say(format!("The build failed ({secs:.1} s): {why}"), cx);
                 }
                 let _ = &id;
+                this.viewer_build_state(cx);
             });
         })
         .detach();
@@ -489,6 +526,8 @@ impl SomaApp {
     /// Also lets a message in the top bar expire.
     fn poll_sources(&mut self, cx: &mut Context<Self>) {
         self.params_tick(cx);
+        self.settings_tick(cx);
+        self.composer_tick(cx);
         if self.status_shown && self.status_at.elapsed() > std::time::Duration::from_secs(6) {
             self.status_shown = false;
             cx.notify();
@@ -587,7 +626,7 @@ impl SomaApp {
     /// Sends the text of the chat field to SOMA AI. pi starts on the first message and runs until the model is left.
     fn send_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.chat_input.read(cx).value().trim().to_string();
-        if text.is_empty() {
+        if text.is_empty() && self.composer.images.is_empty() {
             return;
         }
         self.chat_input
@@ -598,7 +637,14 @@ impl SomaApp {
             ));
             return cx.notify();
         };
-        self.chat.push_user(&text);
+        // pictures travel with this message only (base64 inside the prompt command, never as paths)
+        let images = std::mem::take(&mut self.composer.images);
+        let shown = match (text.is_empty(), images.len()) {
+            (_, 0) => text.clone(),
+            (true, n) => format!("({n} picture{})", if n == 1 { "" } else { "s" }),
+            (false, n) => format!("{text} ({n} picture{})", if n == 1 { "" } else { "s" }),
+        };
+        self.chat.push_user(&shown);
         let dir = m.dir.clone();
         let existing = self.ai.clone();
         if existing.is_none() && self.ai_starting {
@@ -630,7 +676,8 @@ impl SomaApp {
                         }
                         _ => return Err("SOMA AI is not available.".to_string()),
                     };
-                    let r = client.command(&serde_json::json!({"type": "prompt", "message": msg}));
+                    let cmd = soma_core::somaai_ext::prompt_command(&msg, &images)?;
+                    let r = client.command(&cmd);
                     if r.ok {
                         Ok(client)
                     } else {
@@ -1345,6 +1392,10 @@ impl SomaApp {
     }
 
     fn open_file(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) {
+        // STEP, FreeCAD and mesh files are looked at in the viewer, not read as text
+        if soma_core::previews::is_viewable_file(rel) {
+            return self.view_project_file(rel, cx);
+        }
         let Some(m) = &mut self.model else { return };
         match std::fs::read_to_string(m.dir.join(rel)) {
             Ok(text) => {
@@ -1650,8 +1701,9 @@ impl SomaApp {
         cx.notify();
     }
 
-    /// Settings page: the values of `settings.json`, changed one click at a time.
-    fn settings_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// The first, single-page settings view; replaced by the tabs of `settings_pages.rs` and kept only for reference.
+    #[allow(dead_code)]
+    fn settings_panel_legacy(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let state = soma_core::settings::read_settings(&self.ws.dirs);
         let s = state.settings;
         let muted = cx.theme().muted_foreground;
@@ -1814,6 +1866,7 @@ impl SomaApp {
         col.into_any_element()
     }
 
+    #[allow(dead_code)]
     /// SOMA AI: the saved sign-ins, an API key to save, the effort for new conversations.
     fn ai_settings(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use soma_core::aiauth;
