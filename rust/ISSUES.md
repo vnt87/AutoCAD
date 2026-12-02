@@ -77,3 +77,15 @@ Added: the chat now shows permission questions of pi's guard extension and other
 
 ## I-023: Real Python environment now available (resolves most of I-006)
 `uv` created a Python 3.12 environment with `python/requirements-base.txt` and `pip install -e python` (recipe in `HANDOFF.md`). With it: the first build of a new model works from the shell (box with lid, GLB loaded in the viewer), the measuring client was verified against the real `soma serve` (ignored test `real_soma_measures_a_built_model`), and the markup PNG captured the real model. Still open that this unblocks: face and edge picking and the measure tool in the viewer, STEP/mesh preview, animation and drawing builds, analysis. Handoff for the next agent: `rust/HANDOFF.md`.
+
+## I-024: Visual parity pass (shell skeleton and viewer overlay)
+Rebuilt the window to the Electron skeleton: top bar, rail, side panel, code column, History strip, agent column, start page (`app/src/app/shell.rs`, `agent.rs`, tokens in `theme.rs`, icons generated from `icons.ts` by `scripts/gen-icons.mjs`). The viewer's overlay (floating toolbar, 3D view cube, icon stack, structure tree, section and explode cards, markup) is now the Electron code bundled into `viewer/` (`viewer/src/main.ts`, `viewer.css` extracted from `style.css`); the Rust shell's own Fit/View/Display/Section/Explode buttons are gone. Checked: build, tests, self test, and the viewer in a browser page. Not checked: how any of it looks inside the GPUI window (waiting for the user's screenshot). Open:
+- IBM Plex Sans and Mono are not bundled (no font files in the repo; fonts need a download, so the system font is used).
+- Parameters and Analysis side panels are placeholders; Import button only reports that it is not ported.
+- No "Saved" indicator and no Auto-build toggle in the top bar (the file watcher is not ported).
+- Viewer: Measure is shown but disabled (needs HANDOFF 4A), no selection card, build-error card, preview banner, analysis and animation bars; part context menus and tree components are not wired.
+- Top-bar menus hide the webview while open (a native webview draws over GPUI); a snapshot-in-place of the viewer would avoid the blank flash.
+- `three-mesh-bvh` was added to `viewer/package.json`; the viewer build aliases `three` into `viewer/node_modules` because the reused files live in `app/`.
+
+## I-025: Opening a model that was never built showed the viewer's demo scene
+Found when `snes-itx-case.soma` opened as three demo boxes marked "Built 3 parts": a freshly opened `.soma` has no `.soma/model.glb`, and the shell only loaded the demo. Fixed: `open_model` now builds when the GLB is missing. Not re-checked with the real SNES case (the maintainer reverted the default to the new-model box until parity is higher; `SOMA_DEFAULT_MODEL=<path>` opens one at start for a run). The agent panel also shows no earlier conversation for that model (the chat history list is not loaded on open).
