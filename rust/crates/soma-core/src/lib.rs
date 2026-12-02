@@ -1,0 +1,36 @@
+//! Main-process logic of SOMA, ported from `app/src/main/` (see `rust/MAP.md`).
+
+// The verified port of `app/src/shared/` (`crates/shared-rs`, 4180/4180 recorded cases), compiled in here from the same
+// files without its napi bindings, so this crate builds for every target without Node.
+#[allow(dead_code)]
+#[path = "../../shared-rs/src/js.rs"]
+pub mod js;
+#[allow(dead_code)]
+#[path = "../../shared-rs/src/port.rs"]
+pub mod shared;
+
+pub mod agents;
+pub mod aiauth;
+pub mod animations;
+pub mod build;
+pub mod chat;
+pub mod coalesce;
+pub mod components;
+pub mod drawings;
+pub mod files;
+pub mod fsutil;
+pub mod git;
+pub mod js_number;
+pub mod measure;
+pub mod openlock;
+pub mod packages;
+pub mod params;
+pub mod paths;
+pub mod projects;
+pub mod settings;
+pub mod skills;
+pub mod somaai;
+pub mod storage;
+pub mod updates;
+pub mod workspace;
+pub mod zipio;
