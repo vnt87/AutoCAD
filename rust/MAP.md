@@ -8,7 +8,7 @@ A session claims a unit here before starting (`claimed by <session> <date>`) and
 
 | Unit | Source | State |
 | --- | --- | --- |
-| shared | `app/src/shared/` (settings, units, editable, help, skillname, version, somaai, voice) | done 2026-12-03: `rust/crates/shared-rs`, 23 functions, diff 4180/4180, gate passed. Kept in TS by the bridge, still to port by hand: `evalNumber`, `cleanSettings`, `applyPatch`, `openTabTitle`, `isEffort` and the constant tables |
+| shared | `app/src/shared/` (settings, units, editable, help, skillname, version, somaai, voice) | done 2026-12-03: `rust/crates/shared-rs`, 23 functions, diff 4180/4180, gate passed. Kept in TS by the bridge; `evalNumber` is ported by hand in `soma-core::units`, still to port: `cleanSettings`, `applyPatch`, `openTabTitle`, `isEffort` and the constant tables |
 | preload contract | `app/src/preload/`, `app/src/shared/types.ts` | open (becomes Rust types, no bridge) |
 
 ## Wave 1: main-process logic

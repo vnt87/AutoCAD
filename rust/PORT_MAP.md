@@ -1,6 +1,6 @@
 # Port map: AutoCAD
 
-1 of 7 units have a Rust port; no original changed since it was recorded.
+1 of 10 units have a Rust port; no original changed since it was recorded.
 
 ## Ports
 
@@ -17,11 +17,14 @@ In the order `analyze` suggests.
 | `app/src/renderer/` | caution | 15962 | 108 | 0 |
 | `app/src/main/` | caution | 6901 | 249 | 0 |
 | `app/scripts/` | caution | 56 | 1 | 95 |
+| `rust/scripts/` | ready | 16 | 0 | 74 |
 | `app/src/preload/` | ready | 219 | 0 | 85 |
-| `rust/viewer/src/main.js` | ready | 252 | 0 | 78 |
+| `rust/viewer/src/dom.ts` | ready | 143 | 0 | 95 |
+| `rust/viewer/scripts/` | ready | 27 | 0 | 91 |
+| `rust/viewer/src/main.ts` | ready | 250 | 0 | 58 |
 | `app/resources/somaai/` | blocked | 697 | 23 | 0 |
 
-1 of these unit has no port on purpose (1 blocked, 0 kept in the original), so 5 units are left to port:
+1 of these unit has no port on purpose (1 blocked, 0 kept in the original), so 8 units are left to port:
 
 - `app/resources/somaai/`: blocked, Uses dynamic code (eval, code built at runtime or computed imports)
 

@@ -233,19 +233,18 @@ before rendering).
 ### I. Tests to add
 - A screenshot test needs a window capture that works (I-013); until then rely on `SOMA_SELFTEST`. Extend it for every new viewer or
   shell feature the way markup was done (a `*_demo` message that exercises the feature without a mouse, then check the result).
-- Port more Electron suites' scenarios: `params.mjs` (params panel UI is NOT built: `ParamInfo` list from `build.json`, inputs,
-  `write_user_params` exists), `versions.mjs` (preview), `folder.mjs`, `settings.mjs`.
+- Port more Electron suites' scenarios: `params.mjs` (the panel is built, I-026; its logic is tested in soma-core, clicking it is
+  not), `versions.mjs` (preview), `folder.mjs`, `settings.mjs`.
 - Record more of `main/` against the original once `npm install` works in `app/` (I-010): `rust-anything record` per module.
 
 ### J. Known gaps and risks to keep in view (details in ISSUES.md)
-The parameters panel is not built (data layer is). The `shared` unit's five kept-in-TS functions (`evalNumber`, `openTabTitle`,
-`isEffort`, parts of settings) are not ported: `evalNumber` is needed by number fields in the params panel (port it from
-`app/src/shared/units.ts`, lines 38 to 120, with tests from the original's behavior; it parses arithmetic and units like `1.5 in`).
+The parameters panel is built (`app/src/app/params_panel.rs`, I-026) but nobody has seen it in a window. `evalNumber` is ported
+(`soma-core::units`). The `shared` unit's other kept-in-TS functions (`openTabTitle`, `isEffort`, parts of settings) are not.
 ZIP times are UTC (I-012). Git uses the system `git` (I-011). The warm Python process is not ported (I-015).
 
 ## 5. Suggested order for the next session
 1. Ask the user to run `cargo run -p soma-app` and tell what looks wrong; fix visible problems first (nobody has seen it).
-2. Parameters panel plus `evalNumber` (small, high value, data layer ready).
+2. (done: Parameters panel and `evalNumber`, look at it in a window.)
 3. A: exact measuring. 4. B: STEP/mesh preview and version preview. 5. C: animation playback. 6. E: sign-in.
 7. H: bundle Python and Node, sign, then Windows and Linux.
 After each step: `cargo fmt --all`, `cargo test --workspace`, the self test, update `ISSUES.md`, `ROADMAP.md` status table, `parity.md`,

@@ -51,7 +51,7 @@ Exit: open, edit, save and history for a project work without the viewer. Screen
 - Terminal: `alacritty_terminal` plus `portable-pty`, agent launch from `agents.ts` logic.
 - Code editor: `gpui-component` editor with Python highlighting, search, autocomplete (replaces CodeMirror).
 - Markdown, PDF (`pdfium-render`) and DXF views.
-- Parameter panel and skills panel.
+- Parameter panel (done, I-026) and skills panel.
 
 Exit: a user can run an agent in the terminal and edit `model.py` in the Rust app.
 
