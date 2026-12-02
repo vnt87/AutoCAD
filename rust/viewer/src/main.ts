@@ -12,8 +12,10 @@ import { Markup } from '../../../app/src/renderer/markup';
 import { SectionTool } from '../../../app/src/renderer/sectiontool';
 import { StructureTree } from '../../../app/src/renderer/tree';
 import { $, menus, toast } from '../../../app/src/renderer/ui';
-import { Viewer, type ViewName } from '../../../app/src/renderer/viewer';
+import { Viewer, type PickResult, type ViewName } from '../../../app/src/renderer/viewer';
 import { VIEWER_HTML } from './dom';
+import { installExtras } from './extras';
+import { installOverlays } from './anim';
 import css from './viewer.css';
 import extra from './viewer-extra.css';
 
@@ -71,7 +73,7 @@ const explodeTool = new ExplodeTool({
   busy,
   // The order text is for the agent's input, which the Rust shell owns: the viewer reports it, the shell decides
   insert: (text) => post({ type: 'insert', text }),
-  beforeOn: () => {},
+  beforeOn: () => extras.stopMeasure(), // measuring and exploding need the model alone: one at a time
   settled: () => sectionTool.refresh(), // the range of the section slider follows the moved parts
 });
 
@@ -104,11 +106,12 @@ $('btn-mark-send').addEventListener('click', () => void sendMarkup());
 
 let picked: string[] = [];
 const nameOf = (id: string) => viewer.partList().find((p) => p.id === id)?.name ?? id;
-function setPicked(ids: string[], primary: string | null): void {
+function setPicked(ids: string[], primary: string | null, pick: PickResult | null = null): void {
   picked = [...new Set(ids)];
   const main = primary && picked.includes(primary) ? primary : picked.at(-1) ?? null;
   viewer.setSelection(picked, main);
   tree.select(picked);
+  extras.selectionChanged(picked, main, main === primary ? pick : null);
   post({ type: 'pick', name: main ? nameOf(main) : null });
 }
 const tree = new StructureTree($('tree'), {
@@ -122,12 +125,21 @@ const tree = new StructureTree($('tree'), {
   setGhost: (ids, on) => viewer.setGhosted(ids, on),
   isGhost: (id) => viewer.isGhosted(id),
   showAll: () => viewer.showAll(),
-  context: () => {},
-  groupContext: () => {},
+  context: (id, x, y) => extras.partMenu(id, x, y),
+  groupContext: (ids, name, x, y) => extras.groupMenu(ids, name, x, y),
   updateComponents: () => {},
   resized: () => fitDock(),
 });
 tree.setTitle('Model');
+
+// Measure, selection card, context menus, build error card and banners (extras.ts)
+const extras = installExtras({
+  viewer, tree, post,
+  picked: () => picked,
+  setPicked: (ids, primary) => setPicked(ids, primary),
+  stopExplode: () => { if (explodeTool.isActive) explodeTool.setActive(false, false); },
+  markupActive: () => markup.active,
+});
 
 /** The tools in the middle make room for the tree and shrink to icons when it gets tight (as renderer/main.ts fitDock). */
 function fitDock(): void {
@@ -140,11 +152,12 @@ function fitDock(): void {
 new ResizeObserver(() => fitDock()).observe($('viewer'));
 
 viewer.onPick = (r, mods) => {
-  if (!(mods.shift || mods.ctrl)) { setPicked(r ? [r.partId] : [], r?.partId ?? null); return; }
+  if (!(mods.shift || mods.ctrl)) { setPicked(r ? [r.partId] : [], r?.partId ?? null, r); return; }
   if (!r) return;
   if (mods.ctrl && picked.includes(r.partId)) { const rest = picked.filter((x) => x !== r.partId); setPicked(rest, rest.at(-1) ?? null); return; }
-  setPicked([...picked, r.partId], r.partId);
+  setPicked([...picked, r.partId], r.partId, r);
 };
+viewer.onContext = (id, x, y) => extras.contextAt(id, x, y);
 viewer.onBox = (ids, add) => setPicked(add ? [...picked, ...ids] : ids, ids.at(-1) ?? null);
 
 // ---- loading ------------------------------------------------------------------------------------------------------
@@ -155,6 +168,7 @@ function afterLoad(label: string): void {
   picked = picked.filter((id) => rows.some((r) => r.id === id));
   tree.set(rows, picked);
   fitDock();
+  extras.afterLoad();
   // The extent of the whole model from the parts' boxes in the assembled position
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
   const box = viewer.explodeParts();
@@ -166,6 +180,7 @@ function afterLoad(label: string): void {
 async function loadGlb(glb: ArrayBuffer, label: string): Promise<void> {
   await viewer.load(glb);
   afterLoad(label);
+  overlays.modelChanged();
 }
 
 async function load(url: string): Promise<void> {
@@ -263,6 +278,13 @@ function stats() {
   };
 }
 
+// Animation playback and analysis results (anim.ts): they end explode and section first, both need the assembled position
+const overlays = installOverlays({
+  viewer, mount: $('viewer'), post,
+  beforeOn: () => { if (explodeTool.isActive) explodeTool.setActive(false, false); if (sectionTool.state().active) sectionTool.setActive(false); },
+  fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); },
+});
+
 type Message = { type: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const soma = {
   receive(m: Message): void {
@@ -288,10 +310,13 @@ const soma = {
       case 'section': applySection(m.section ?? {}); break;
       case 'explode': void applyExplode(m.amount); break;
       case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
-      default: post({ type: 'error', message: `unknown message ${m.type}` });
+      default: if (!overlays.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
   stats,
+  measure: extras.measure, // what the reused measure tool calls (extras.ts)
+  extras: () => extras.state(),
+  overlays: () => overlays.state(),
 };
 (window as unknown as { soma: typeof soma }).soma = soma;
 

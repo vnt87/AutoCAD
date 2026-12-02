@@ -1,0 +1,7 @@
+/* What the animation and result bars of the Rust viewer add to the Electron styles (.float, .tbar, .tgl, .sel are in viewer.css). */
+.rs-tip { position:absolute; left:0; top:0; z-index:4; pointer-events:none; padding:3px 9px 4px 8px; border-radius:6px; background:rgba(24,27,31,.95); border:1px solid var(--line2); }
+.rs-tip-v { display:flex; align-items:center; gap:6px; font:600 12.5px var(--mono); color:var(--tx); }
+.rs-tip-dot { width:8px; height:8px; border-radius:50%; flex-shrink:0; box-shadow:0 0 0 1px rgba(255,255,255,.22); }
+.rs-tip-n { padding-left:14px; max-width:220px; overflow:hidden; text-overflow:ellipsis; font-size:11px; color:var(--tx3); }
+.tbar .nm { font-size:12.5px; color:var(--tx); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.tbar .grow { flex:1; }

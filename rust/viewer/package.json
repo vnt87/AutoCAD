@@ -5,7 +5,8 @@
   "description": "The three.js viewer that runs in the webview of the Rust app (ADR-008)",
   "scripts": {
     "build": "esbuild src/main.ts --bundle --minify --format=iife --loader:.css=text --alias:three=./node_modules/three --alias:three-mesh-bvh=./node_modules/three-mesh-bvh --outfile=dist/viewer.js",
-    "css": "node scripts/extract-css.mjs"
+    "css": "node scripts/extract-css.mjs",
+    "cards-css": "node scripts/extract-cards-css.mjs"
   },
   "dependencies": {
     "three": "^0.180.0",
