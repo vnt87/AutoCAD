@@ -1,0 +1,377 @@
+//! The 3D viewer: the existing three.js viewer in a `wry` webview inside the window (ADR-008).
+//!
+//! Rust and the viewer talk through typed messages. To the viewer: `ViewerMessage`, delivered as
+//! `window.soma.receive(json)`. From the viewer: JSON through `window.ipc.postMessage`, collected in an inbox the app
+//! reads. The page, the script and the model files are served by the custom protocol `soma`, so everything is one
+//! origin and the project folder is only reachable through `resolve_inside`.
+
+use gpui::{App, AppContext as _, Entity, Window};
+use gpui_component::webview::WebView;
+use gpui_component::wry::WebViewBuilder;
+use gpui_component::wry::http::{Response, StatusCode};
+use serde_json::{Value, json};
+use soma_core::paths::resolve_inside;
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+
+const VIEWER_JS: &str = include_str!("../../viewer/dist/viewer.js");
+const INDEX: &str = "<!doctype html><meta charset=utf-8><title>SOMA viewer</title><body><script src=\"/viewer.js\"></script></body>";
+
+/// Windows (WebView2) maps a custom protocol to `http://<name>.localhost`, elsewhere it is `<name>://localhost`.
+pub fn base_url() -> &'static str {
+    if cfg!(windows) {
+        "http://soma.localhost"
+    } else {
+        "soma://localhost"
+    }
+}
+
+/// What the app tells the viewer.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ViewerMessage {
+    /// Load a GLB from a project file (path relative to the model folder).
+    LoadModel(String),
+    Demo,
+    Fit,
+    /// Display options; only the given ones change.
+    Display(Value),
+    Navigation {
+        bindings: Value,
+        invert_zoom: bool,
+    },
+    View(String),
+    /// Section plane: axis "x", "y" or "z", `offset` 0 to 1 through the model, `flip` the side that is cut away.
+    Section {
+        enabled: bool,
+        axis: String,
+        offset: f64,
+        flip: bool,
+    },
+    /// Explode the parts, 0 to 1.
+    Explode(f64),
+    Visibility {
+        name: String,
+        visible: bool,
+    },
+    /// Ask the viewer for its state (tests).
+    Stats,
+    /// Markup mode on or off: the person draws on the view.
+    Markup(bool),
+    /// For the self test: draw one stroke and send the PNG at once.
+    MarkupDemo,
+}
+
+impl ViewerMessage {
+    pub fn to_json(&self) -> Value {
+        match self {
+            Self::LoadModel(rel) => {
+                json!({"type": "load", "url": format!("{}/model/{rel}", base_url())})
+            }
+            Self::Demo => json!({"type": "demo"}),
+            Self::Fit => json!({"type": "fit"}),
+            Self::Display(d) => json!({"type": "display", "display": d}),
+            Self::Navigation {
+                bindings,
+                invert_zoom,
+            } => {
+                json!({"type": "navigation", "bindings": bindings, "invertZoom": invert_zoom})
+            }
+            Self::View(name) => json!({"type": "view", "name": name}),
+            Self::Section {
+                enabled,
+                axis,
+                offset,
+                flip,
+            } => {
+                json!({"type": "section", "section": {"enabled": enabled, "axis": axis, "offset": offset, "flip": flip}})
+            }
+            Self::Explode(a) => json!({"type": "explode", "amount": a}),
+            Self::Visibility { name, visible } => {
+                json!({"type": "visibility", "name": name, "visible": visible})
+            }
+            Self::Stats => json!({"type": "stats"}),
+            Self::Markup(on) => json!({"type": "markup", "on": on}),
+            Self::MarkupDemo => json!({"type": "markup_demo"}),
+        }
+    }
+
+    /// The script that delivers the message. The JSON is a valid JS expression.
+    pub fn script(&self) -> String {
+        format!("window.soma&&window.soma.receive({})", self.to_json())
+    }
+}
+
+/// What the viewer tells the app.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ViewerEvent {
+    Ready,
+    Loaded {
+        parts: Vec<String>,
+        size: [f64; 3],
+    },
+    Stats(Value),
+    /// The marked-up view as PNG bytes.
+    MarkupPng(Vec<u8>),
+    Pick(Option<String>),
+    Error(String),
+}
+
+impl ViewerEvent {
+    pub fn parse(text: &str) -> Option<Self> {
+        let v: Value = serde_json::from_str(text).ok()?;
+        Some(match v["type"].as_str()? {
+            "ready" => Self::Ready,
+            "loaded" => {
+                let s = v["size"].as_array()?;
+                let n = |i: usize| s.get(i).and_then(Value::as_f64).unwrap_or(0.0);
+                let parts = v["parts"].as_array().map_or_else(Vec::new, |a| {
+                    a.iter()
+                        .filter_map(|p| p.as_str().map(String::from))
+                        .collect()
+                });
+                Self::Loaded {
+                    parts,
+                    size: [n(0), n(1), n(2)],
+                }
+            }
+            "stats" => Self::Stats(v["stats"].clone()),
+            "markup_png" => Self::MarkupPng(decode_data_url(v["data"].as_str()?)?),
+            "pick" => Self::Pick(v["name"].as_str().map(String::from)),
+            "error" => Self::Error(v["message"].as_str().unwrap_or("unknown error").to_string()),
+            _ => return None,
+        })
+    }
+}
+
+/// The bytes of `data:image/png;base64,....`
+pub fn decode_data_url(url: &str) -> Option<Vec<u8>> {
+    use base64::Engine as _;
+    let b64 = url.strip_prefix("data:image/png;base64,")?;
+    base64::engine::general_purpose::STANDARD.decode(b64).ok()
+}
+
+fn mime(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("glb") => "model/gltf-binary",
+        Some("gltf") => "model/gltf+json",
+        Some("json") => "application/json",
+        Some("png") => "image/png",
+        Some("js") => "text/javascript",
+        Some("html") => "text/html",
+        _ => "application/octet-stream",
+    }
+}
+
+fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'static, [u8]>> {
+    Response::builder()
+        .status(status)
+        .header("Content-Type", mime)
+        .body(Cow::Owned(body))
+        .expect("response")
+}
+
+/// Answers a request of the viewer: the page, the script, or a file of the open model.
+pub fn serve(project: &Option<PathBuf>, path: &str) -> Response<Cow<'static, [u8]>> {
+    match path {
+        "/" | "/index.html" => respond(StatusCode::OK, "text/html", INDEX.as_bytes().to_vec()),
+        "/viewer.js" => respond(
+            StatusCode::OK,
+            "text/javascript",
+            VIEWER_JS.as_bytes().to_vec(),
+        ),
+        p if p.starts_with("/model/") => {
+            let rel = p.trim_start_matches("/model/").replace("%20", " ");
+            let file = project
+                .as_ref()
+                .and_then(|root| resolve_inside(root, &rel).ok());
+            match file.and_then(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
+                Some((f, bytes)) => respond(StatusCode::OK, mime(&f), bytes),
+                None => respond(StatusCode::NOT_FOUND, "text/plain", b"not found".to_vec()),
+            }
+        }
+        _ => respond(StatusCode::NOT_FOUND, "text/plain", b"not found".to_vec()),
+    }
+}
+
+pub struct Viewer {
+    pub view: Entity<WebView>,
+    project: Arc<Mutex<Option<PathBuf>>>,
+    inbox: Arc<Mutex<Vec<String>>>,
+}
+
+impl Viewer {
+    pub fn new(window: &mut Window, cx: &mut App) -> Option<Self> {
+        let project: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+        let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+        let (p, i) = (project.clone(), inbox.clone());
+        let wv = WebViewBuilder::new()
+            .with_custom_protocol("soma".into(), move |_, req| {
+                let root = p.lock().map(|g| g.clone()).unwrap_or(None);
+                serve(&root, req.uri().path())
+            })
+            .with_ipc_handler(move |req| {
+                if let Ok(mut q) = i.lock() {
+                    q.push(req.into_body());
+                }
+            })
+            .with_url(format!("{}/", base_url()))
+            .build_as_child(window)
+            .ok()?;
+        Some(Self {
+            view: cx.new(|cx| WebView::new(wv, window, cx)),
+            project,
+            inbox,
+        })
+    }
+
+    pub fn send(&self, cx: &App, msg: &ViewerMessage) {
+        let _ = self.view.read(cx).raw().evaluate_script(&msg.script());
+    }
+
+    /// Points the viewer at a model folder and loads its `.soma/model.glb`, or the demo when there is none yet.
+    pub fn open_model(&self, cx: &App, dir: &Path) {
+        if let Ok(mut p) = self.project.lock() {
+            *p = Some(dir.to_path_buf());
+        }
+        let glb = ".soma/model.glb";
+        self.send(
+            cx,
+            &if dir.join(glb).exists() {
+                ViewerMessage::LoadModel(glb.into())
+            } else {
+                ViewerMessage::Demo
+            },
+        );
+    }
+
+    pub fn drain(&self) -> Vec<ViewerEvent> {
+        let Ok(mut q) = self.inbox.lock() else {
+            return Vec::new();
+        };
+        q.drain(..).filter_map(|t| ViewerEvent::parse(&t)).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_are_valid_json_for_the_viewer() {
+        assert_eq!(ViewerMessage::Fit.to_json(), json!({"type": "fit"}));
+        let m = ViewerMessage::LoadModel(".soma/model.glb".into());
+        assert_eq!(
+            m.to_json()["url"],
+            format!("{}/model/.soma/model.glb", base_url())
+        );
+        assert!(m.script().starts_with("window.soma&&window.soma.receive({"));
+        let n = ViewerMessage::Navigation {
+            bindings: json!([{"mod": "", "button": "left", "action": "rotate"}]),
+            invert_zoom: true,
+        };
+        assert_eq!(n.to_json()["invertZoom"], true);
+    }
+
+    #[test]
+    fn markup_png_arrives_as_bytes() {
+        assert_eq!(
+            decode_data_url("data:image/png;base64,iVBORw0="),
+            Some(vec![0x89, 0x50, 0x4e, 0x47, 0x0d])
+        );
+        assert_eq!(decode_data_url("data:text/plain;base64,AAAA"), None);
+        assert_eq!(decode_data_url("data:image/png;base64,***"), None);
+        let ev =
+            ViewerEvent::parse(r#"{"type":"markup_png","data":"data:image/png;base64,iVBORw0="}"#);
+        assert_eq!(
+            ev,
+            Some(ViewerEvent::MarkupPng(vec![0x89, 0x50, 0x4e, 0x47, 0x0d]))
+        );
+        assert_eq!(
+            ViewerMessage::Markup(true).to_json(),
+            json!({"type": "markup", "on": true})
+        );
+    }
+
+    #[test]
+    fn tool_messages() {
+        let s = ViewerMessage::Section {
+            enabled: true,
+            axis: "z".into(),
+            offset: 0.5,
+            flip: false,
+        }
+        .to_json();
+        assert_eq!(
+            (
+                s["type"].as_str(),
+                s["section"]["axis"].as_str(),
+                s["section"]["offset"].as_f64()
+            ),
+            (Some("section"), Some("z"), Some(0.5))
+        );
+        assert_eq!(ViewerMessage::Explode(0.25).to_json()["amount"], 0.25);
+        assert_eq!(
+            ViewerMessage::Visibility {
+                name: "base".into(),
+                visible: false
+            }
+            .to_json()["visible"],
+            false
+        );
+        assert_eq!(
+            ViewerEvent::parse(r#"{"type":"stats","stats":{"explode":0.5}}"#),
+            Some(ViewerEvent::Stats(json!({"explode": 0.5})))
+        );
+    }
+
+    #[test]
+    fn events_from_the_viewer() {
+        assert_eq!(
+            ViewerEvent::parse(r#"{"type":"ready"}"#),
+            Some(ViewerEvent::Ready)
+        );
+        assert_eq!(
+            ViewerEvent::parse(r#"{"type":"loaded","parts":["a","b"],"size":[1,2,3.5]}"#),
+            Some(ViewerEvent::Loaded {
+                parts: vec!["a".into(), "b".into()],
+                size: [1.0, 2.0, 3.5]
+            })
+        );
+        assert_eq!(
+            ViewerEvent::parse(r#"{"type":"pick","name":null}"#),
+            Some(ViewerEvent::Pick(None))
+        );
+        assert_eq!(ViewerEvent::parse("not json"), None);
+        assert_eq!(ViewerEvent::parse(r#"{"type":"other"}"#), None);
+    }
+
+    #[test]
+    fn serves_page_script_and_only_files_inside_the_model() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(d.path().join(".soma")).unwrap();
+        std::fs::write(d.path().join(".soma/model.glb"), b"glb").unwrap();
+        let root = Some(d.path().to_path_buf());
+        assert_eq!(serve(&root, "/").status(), StatusCode::OK);
+        assert_eq!(serve(&root, "/viewer.js").body().len(), VIEWER_JS.len());
+        let glb = serve(&root, "/model/.soma/model.glb");
+        assert_eq!(
+            (glb.status(), glb.body().as_ref()),
+            (StatusCode::OK, b"glb".as_ref())
+        );
+        assert_eq!(glb.headers()["Content-Type"], "model/gltf-binary");
+        assert_eq!(
+            serve(&root, "/model/../../etc/passwd").status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            serve(&None, "/model/.soma/model.glb").status(),
+            StatusCode::NOT_FOUND
+        );
+    }
+}
