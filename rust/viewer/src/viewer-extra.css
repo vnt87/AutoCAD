@@ -1,0 +1,4 @@
+/* What the Rust app adds to the Electron viewer's styles: the viewer is the whole page, not a column of the app. */
+html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); }
+#app { position:fixed; inset:0; display:block; }
+#viewer { position:absolute; inset:0; min-height:0; }

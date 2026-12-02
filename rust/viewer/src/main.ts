@@ -1,0 +1,299 @@
+// The viewer of the Rust app (ADR-008): the Electron app's viewer, view cube, tools and markup, reused from
+// app/src/renderer, in the webview. This file is the shim around them: it builds the page (dom.ts), wires the controls the
+// way app/src/renderer/main.ts does, and speaks the protocol of rust/app/src/viewer.rs. Rust talks to it through
+// `window.soma.receive(message)` ({type: ...}) and hears back through `window.ipc.postMessage(json)`.
+import * as THREE from 'three';
+import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
+import { NAV_PRESETS, type NavPreset, type Projection } from '../../../app/src/shared/settings';
+import { Busy } from '../../../app/src/renderer/busy';
+import { ExplodeTool } from '../../../app/src/renderer/explodetool';
+import { hydrateIcons } from '../../../app/src/renderer/icons';
+import { Markup } from '../../../app/src/renderer/markup';
+import { SectionTool } from '../../../app/src/renderer/sectiontool';
+import { StructureTree } from '../../../app/src/renderer/tree';
+import { $, menus, toast } from '../../../app/src/renderer/ui';
+import { Viewer, type ViewName } from '../../../app/src/renderer/viewer';
+import { VIEWER_HTML } from './dom';
+import css from './viewer.css';
+import extra from './viewer-extra.css';
+
+const post = (m: object): void => { try { (window as unknown as { ipc?: { postMessage(s: string): void } }).ipc?.postMessage(JSON.stringify(m)); } catch { /* no host: a plain browser page */ } };
+
+// The page: styles, then the markup of the Electron viewer
+for (const text of [css, extra]) document.head.append(Object.assign(document.createElement('style'), { textContent: text }));
+document.title = 'SOMA viewer';
+const mount = document.createElement('div');
+mount.id = 'app';
+mount.innerHTML = VIEWER_HTML;
+document.body.append(mount);
+hydrateIcons();
+
+const viewer = new Viewer($('viewer'));
+viewer.attachCube($('cube-view'));
+
+// ---- display, views and the Display menu (as in app/src/renderer/main.ts) -----------------------------------------
+
+function setAxes(on: boolean): void {
+  $('btn-axes').setAttribute('aria-pressed', String(on));
+  document.querySelector('[data-display="axes"]')?.setAttribute('aria-checked', String(on));
+  viewer.setAxes(on);
+}
+const setCheck = (key: string, on: boolean): void => document.querySelector(`[data-display="${key}"]`)?.setAttribute('aria-checked', String(on));
+$('btn-display').addEventListener('click', () => menus.toggle($('menu-display'), $('btn-display'), 'beside'));
+$('btn-axes').addEventListener('click', () => setAxes($('btn-axes').getAttribute('aria-pressed') !== 'true'));
+document.querySelectorAll<HTMLButtonElement>('[data-display]').forEach((b) => b.addEventListener('click', () => {
+  const on = b.getAttribute('aria-checked') !== 'true';
+  b.setAttribute('aria-checked', String(on));
+  if (b.dataset.display === 'edges') viewer.setEdges(on);
+  else if (b.dataset.display === 'wire') viewer.setWireframe(on);
+  else if (b.dataset.display === 'axes') setAxes(on);
+  else viewer.setGhost(on);
+}));
+document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach((b) => b.addEventListener('click', () => viewer.setView(b.dataset.view as ViewName)));
+
+// ---- tools ---------------------------------------------------------------------------------------------------------
+
+const busy = new Busy();
+const sectionTool = new SectionTool({
+  card: $('section-card'), button: $<HTMLButtonElement>('btn-section'), close: $<HTMLButtonElement>('btn-section-close'),
+  axes: $('section-axes'), label: $('section-label'), range: $<HTMLInputElement>('section-range'), value: $<HTMLInputElement>('section-value'), unit: $('section-unit'),
+  hint: $('section-hint'), flip: $<HTMLButtonElement>('btn-section-flip'), look: $<HTMLButtonElement>('btn-section-look'),
+}, { viewer });
+
+const explodeTool = new ExplodeTool({
+  card: $('explode-card'), button: $<HTMLButtonElement>('btn-explode'), close: $<HTMLButtonElement>('btn-explode-close'),
+  range: $<HTMLInputElement>('explode-range'), value: $('explode-value'), hint: $('explode-hint'),
+  trails: $<HTMLButtonElement>('btn-explode-trails'), fit: $<HTMLButtonElement>('btn-explode-fit'), viewerEl: $('viewer'),
+  back: $<HTMLButtonElement>('btn-explode-back'), play: $<HTMLButtonElement>('btn-explode-play'), next: $<HTMLButtonElement>('btn-explode-next'),
+  step: $('explode-step'), send: $<HTMLButtonElement>('btn-explode-agent'),
+}, {
+  viewer,
+  busy,
+  // The order text is for the agent's input, which the Rust shell owns: the viewer reports it, the shell decides
+  insert: (text) => post({ type: 'insert', text }),
+  beforeOn: () => {},
+  settled: () => sectionTool.refresh(), // the range of the section slider follows the moved parts
+});
+
+const markup = new Markup({
+  viewer: $('viewer'), layer: $('markup'), canvas: $<HTMLCanvasElement>('mark-canvas'), text: $<HTMLInputElement>('mark-text'),
+  hint: $('mark-hint'), tools: $('mark-tools'), undo: $<HTMLButtonElement>('btn-mark-undo'), del: $<HTMLButtonElement>('btn-mark-delete'),
+  blank: $<HTMLButtonElement>('btn-mark-blank'), grid: $<HTMLButtonElement>('btn-mark-grid'), colorBtn: $<HTMLButtonElement>('btn-mark-color'), colorSwatch: $('mark-color-sw'),
+  palette: $('menu-mark-color'), custom: $<HTMLInputElement>('mark-color-custom'),
+});
+
+function startMarkup(): void {
+  if (markup.active) return;
+  menus.close();
+  markup.open(viewer.partList().length ? viewer.snapshot() : null);
+}
+async function sendMarkup(): Promise<void> {
+  try {
+    const bytes = await markup.image();
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    post({ type: 'markup_png', data: `data:image/png;base64,${btoa(bin)}` });
+    markup.close();
+  } catch (e) { toast(String(e instanceof Error ? e.message : e), 'error'); }
+}
+$('btn-mark').addEventListener('click', () => startMarkup());
+$('btn-mark-cancel').addEventListener('click', () => markup.close());
+$('btn-mark-send').addEventListener('click', () => void sendMarkup());
+
+// ---- structure tree and selection ---------------------------------------------------------------------------------
+
+let picked: string[] = [];
+const nameOf = (id: string) => viewer.partList().find((p) => p.id === id)?.name ?? id;
+function setPicked(ids: string[], primary: string | null): void {
+  picked = [...new Set(ids)];
+  const main = primary && picked.includes(primary) ? primary : picked.at(-1) ?? null;
+  viewer.setSelection(picked, main);
+  tree.select(picked);
+  post({ type: 'pick', name: main ? nameOf(main) : null });
+}
+const tree = new StructureTree($('tree'), {
+  select: (s) => {
+    if (s.how === 'replace') setPicked([s.id], s.id);
+    else if (s.how === 'range') setPicked(s.ids, s.id);
+    else { const out = picked.includes(s.id); setPicked(out ? picked.filter((x) => x !== s.id) : [...picked, s.id], out ? null : s.id); }
+  },
+  setVisible: (ids, on) => viewer.setVisible(ids, on),
+  isVisible: (id) => viewer.isVisible(id),
+  setGhost: (ids, on) => viewer.setGhosted(ids, on),
+  isGhost: (id) => viewer.isGhosted(id),
+  showAll: () => viewer.showAll(),
+  context: () => {},
+  groupContext: () => {},
+  updateComponents: () => {},
+  resized: () => fitDock(),
+});
+tree.setTitle('Model');
+
+/** The tools in the middle make room for the tree and shrink to icons when it gets tight (as renderer/main.ts fitDock). */
+function fitDock(): void {
+  const dock = $('dock'), vtop = $('vtop');
+  $('tree-space').style.width = `${$('tree').offsetWidth}px`;
+  dock.classList.remove('compact');
+  const room = vtop.clientWidth - $('tree-space').offsetWidth - vtop.querySelector<HTMLElement>('.cubespace')!.offsetWidth - 3 * 12;
+  dock.classList.toggle('compact', dock.scrollWidth > room);
+}
+new ResizeObserver(() => fitDock()).observe($('viewer'));
+
+viewer.onPick = (r, mods) => {
+  if (!(mods.shift || mods.ctrl)) { setPicked(r ? [r.partId] : [], r?.partId ?? null); return; }
+  if (!r) return;
+  if (mods.ctrl && picked.includes(r.partId)) { const rest = picked.filter((x) => x !== r.partId); setPicked(rest, rest.at(-1) ?? null); return; }
+  setPicked([...picked, r.partId], r.partId);
+};
+viewer.onBox = (ids, add) => setPicked(add ? [...picked, ...ids] : ids, ids.at(-1) ?? null);
+
+// ---- loading ------------------------------------------------------------------------------------------------------
+
+/** The part rows of the tree and the names Rust knows (the tree shows ids, Rust speaks names). */
+function afterLoad(label: string): void {
+  const rows = viewer.partList();
+  picked = picked.filter((id) => rows.some((r) => r.id === id));
+  tree.set(rows, picked);
+  fitDock();
+  // The extent of the whole model from the parts' boxes in the assembled position
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  const box = viewer.explodeParts();
+  for (const p of box) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p.min[i]); hi[i] = Math.max(hi[i], p.max[i]); }
+  const size = box.length ? hi.map((h, i) => h - lo[i]) : [0, 0, 0];
+  post({ type: 'loaded', label, parts: rows.map((r) => r.name), size });
+}
+
+async function loadGlb(glb: ArrayBuffer, label: string): Promise<void> {
+  await viewer.load(glb);
+  afterLoad(label);
+}
+
+async function load(url: string): Promise<void> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`);
+    await loadGlb(await r.arrayBuffer(), url);
+  } catch (e) { post({ type: 'error', message: String(e instanceof Error ? e.message : e) }); }
+}
+
+/**
+ * A small demo so an empty project still shows something working. The viewer reads GLBs with the build's part metadata
+ * (`extras.soma`), so the demo is written as one with GLTFExporter and goes the same way in as a built model.
+ */
+async function demo(): Promise<void> {
+  const g = new THREE.Group();
+  const part = (i: number, name: string, role: string, w: number, d: number, h: number, x: number, y: number, z: number, color: number) => {
+    const grp = new THREE.Group();
+    grp.name = name;
+    grp.userData.soma = { partId: `${i}:${name}`, name, role, faces: [] };
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, d, h), new THREE.MeshStandardMaterial({ color, metalness: 0.1, roughness: 0.6 }));
+    mesh.name = name;
+    mesh.position.set(x, y, z);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 30), new THREE.LineBasicMaterial({ color: 0x202020 }));
+    edges.position.copy(mesh.position);
+    grp.add(mesh, edges);
+    g.add(grp);
+  };
+  part(0, 'base', 'part', 40, 30, 10, 0, 0, 5, 0xb8bcc4);
+  part(1, 'column', 'part', 10, 10, 20, 0, 0, 20, 0x9aa6c8);
+  part(2, 'cap', 'part', 40, 30, 4, 0, 0, 32, 0xc9a56a);
+  const glb = await new Promise<ArrayBuffer>((ok, fail) => new GLTFExporter().parse(g, (r) => ok(r as ArrayBuffer), fail, { binary: true }));
+  await loadGlb(glb, 'demo');
+}
+
+// ---- messages from Rust --------------------------------------------------------------------------------------------
+
+const presetOf = (bindings: unknown): NavPreset => {
+  const key = JSON.stringify(bindings);
+  const norm = (b: { mod: string; button: string; action: string }[]) => JSON.stringify(b.map(({ mod, button, action }) => ({ mod, button, action })));
+  return NAV_PRESETS.find((p) => norm(p.bindings) === key)?.id ?? 'soma';
+};
+
+/** Waits until `ok()` holds (the exploded view prepares in the background), at most `ms`. */
+const until = (ok: () => boolean, ms = 20000) => new Promise<boolean>((done) => {
+  const t0 = performance.now();
+  (function tick() { if (ok()) done(true); else if (performance.now() - t0 > ms) done(false); else setTimeout(tick, 50); })();
+});
+const fire = (el: HTMLInputElement, value: number) => { el.value = String(value); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+
+type Section = { enabled?: boolean; axis?: string; offset?: number; flip?: boolean };
+function applySection(s: Section): void {
+  if (s.enabled === false) { sectionTool.setActive(false); return; }
+  sectionTool.setActive(true);
+  if (s.axis && ['x', 'y', 'z'].includes(s.axis)) $(`section-axes`).querySelector<HTMLButtonElement>(`[data-axis="${s.axis}"]`)?.click();
+  if (s.flip !== undefined && sectionTool.state().flipped !== !!s.flip) $('btn-section-flip').click();
+  if (s.offset !== undefined) {
+    const r = $<HTMLInputElement>('section-range');
+    fire(r, Number(r.min) + Math.max(0, Math.min(1, s.offset)) * (Number(r.max) - Number(r.min)));
+  }
+}
+
+/** The amount Rust last asked for. The tool gets there after its background preparation, `explodeShown` is where it is now. */
+let wantedExplode = 0;
+async function applyExplode(amount: number): Promise<void> {
+  const a = Math.max(0, Math.min(1, Number(amount) || 0));
+  wantedExplode = a;
+  if (a === 0) { explodeTool.setActive(false); return; }
+  if (!explodeTool.isActive) explodeTool.setActive(true);
+  if (!(await until(() => !$('explode-card').hidden))) return;
+  fire($<HTMLInputElement>('explode-range'), Math.round(a * 100));
+}
+
+/** Markup without a mouse, for the self test: one stroke, sent at once. */
+async function markupDemo(): Promise<void> {
+  startMarkup();
+  const m = markup as unknown as { shapes: object[]; draw(): void };
+  m.shapes.push({ id: 1, tool: 'pen', color: '#f0524d', pts: [[-90, -40], [0, 40], [90, -20]], x: 120, y: 90, rot: 0, sx: 1, sy: 1 });
+  m.draw();
+  await sendMarkup();
+}
+
+function stats() {
+  const rows = viewer.partList();
+  const ex = viewer.explodeState();
+  const v = viewer.viewState();
+  const sec = sectionTool.state();
+  return {
+    markup: markup.active, markupStrokes: markup.state().shapes.length,
+    section: { enabled: sec.active, axis: sec.axis, offset: sec.range[1] > sec.range[0] && sec.shown !== null ? (sec.shown - sec.range[0]) / (sec.range[1] - sec.range[0]) : null, flip: sec.flipped },
+    explode: wantedExplode, explodeShown: explodeTool.state().shown, explodeActive: explodeTool.isActive,
+    parts: rows.map((r) => [r.name, viewer.isVisible(r.id), ex.offsets[r.id] ?? [0, 0, 0]]),
+    meshes: rows.length, camera: v.dir.map((d) => d * v.dist).map((c, i) => c + v.target[i]), edges: true,
+    projection: viewer.projection, selection: viewer.selectionIds, tree: tree.names(),
+  };
+}
+
+type Message = { type: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+const soma = {
+  receive(m: Message): void {
+    switch (m.type) {
+      case 'load': void load(m.url); break;
+      case 'demo': void demo(); break;
+      case 'fit': viewer.setView('fit'); break;
+      case 'view': viewer.setView(m.name as ViewName); break;
+      case 'title': tree.setTitle(String(m.name ?? 'Model')); break;
+      case 'display': {
+        const d = m.display ?? {};
+        if ('edges' in d) { viewer.setEdges(!!d.edges); setCheck('edges', !!d.edges); }
+        if ('wireframe' in d) { viewer.setWireframe(!!d.wireframe); setCheck('wire', !!d.wireframe); }
+        if ('transparent' in d) { viewer.setGhost(!!d.transparent); setCheck('ghost', !!d.transparent); }
+        if ('axes' in d) setAxes(!!d.axes);
+        if (d.projection) viewer.setProjection(d.projection as Projection);
+        break;
+      }
+      case 'navigation': viewer.setNavigation(m.preset && NAV_PRESETS.some((p) => p.id === m.preset) ? m.preset : presetOf(m.bindings), !!m.invertZoom); break;
+      case 'markup': if (m.on) startMarkup(); else markup.close(); break;
+      case 'markup_demo': void markupDemo(); break;
+      case 'stats': post({ type: 'stats', stats: stats() }); break;
+      case 'section': applySection(m.section ?? {}); break;
+      case 'explode': void applyExplode(m.amount); break;
+      case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
+      default: post({ type: 'error', message: `unknown message ${m.type}` });
+    }
+  },
+  stats,
+};
+(window as unknown as { soma: typeof soma }).soma = soma;
+
+window.addEventListener('error', (e) => post({ type: 'error', message: String(e.message) }));
+post({ type: 'ready' });
