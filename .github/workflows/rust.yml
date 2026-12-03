@@ -5,10 +5,18 @@ name: Rust
 
 on:
   pull_request:
-    paths: ['rust/**', '.github/workflows/rust.yml']
+    paths: ['rust/**', 'app/resources/**', 'python/scripts/build_runtime.py', '.github/workflows/rust.yml']
   push:
     branches: [main]
-    paths: ['rust/**', '.github/workflows/rust.yml']
+    paths: ['rust/**', 'app/resources/**', 'python/scripts/build_runtime.py', '.github/workflows/rust.yml']
+    tags: ['rust-v*']
+  # Manual run: with_python also bundles the standalone Python runtime (about 1.4 GB per system) into the packages.
+  workflow_dispatch:
+    inputs:
+      with_python:
+        description: 'Bundle the Python runtime into the packages'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -34,6 +42,20 @@ jobs:
         with:
           workspaces: rust
 
+      # The viewer bundle (viewer/dist/viewer.js) is compiled into the program with include_str!, so the shell build needs
+      # it. It is built here instead of trusting the checked-in copy, which can lag behind viewer/src.
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/viewer/package-lock.json
+
+      - name: Viewer bundle
+        working-directory: rust/viewer
+        run: |
+          npm ci
+          npm run build
+
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -56,3 +78,134 @@ jobs:
 
       - name: Shell tests
         run: cargo test -p soma-app
+
+  # Licenses of the Rust crates and the viewer's npm packages (rust/THIRD_PARTY_RUST.md is generated, never edited).
+  notices:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - name: THIRD_PARTY_RUST.md is current
+        run: python3 scripts/gen-third-party.py --check || { echo "run rust/scripts/gen-third-party.py and commit the result"; exit 1; }
+      - name: No crate without a license
+        run: "! grep -q 'UNKNOWN' THIRD_PARTY_RUST.md"
+
+  # soma-core is meant to build on Windows too (paths, processes, sockets). The shell is built natively on the runner above;
+  # this catches a unix-only call in the logic crates without a Windows machine for every pull request.
+  windows-core:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo check --target x86_64-pc-windows-gnu -p soma-core
+
+  # Installation packages, one per system (each needs its own binary and, with Python, its own wheels). Built on every run
+  # so that a broken script shows up in the pull request; only tags and manual runs keep the files as release material.
+  # macOS: SOMA.app, zip and dmg (ad-hoc unsigned unless the SOMA_CODESIGN_IDENTITY and SOMA_NOTARY_PROFILE secrets exist).
+  package:
+    needs: rust
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            glob: 'rust/target/package/SOMA-macos-*'
+          - os: ubuntu-22.04 # oldest glibc we want to support, as in dist.yml
+            glob: 'rust/target/package/soma-linux-*.tar.gz'
+          - os: windows-latest
+            glob: 'rust/target/package/soma-windows-*.zip'
+    runs-on: ${{ matrix.os }}
+    env:
+      SOMA_WITH_PYTHON: ${{ (inputs.with_python || startsWith(github.ref, 'refs/tags/')) && '1' || '' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/viewer/package-lock.json
+      - name: Viewer bundle
+        working-directory: rust/viewer
+        run: |
+          npm ci
+          npm run build
+
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-dev libxkbcommon-dev libwayland-dev libvulkan-dev libx11-xcb-dev \
+            libxcb-xkb-dev libfontconfig-dev libasound2-dev libwebkit2gtk-4.1-dev libgtk-3-dev libssl-dev \
+            libglu1-mesa libxft2 libxinerama1 libxcursor1
+      - name: Metal toolchain (macOS)
+        if: runner.os == 'macOS'
+        run: xcodebuild -downloadComponent MetalToolchain
+
+      # Same uv version as dist.yml: it decides which Python 3.12.x build_runtime.py gets.
+      - uses: astral-sh/setup-uv@v7
+        if: env.SOMA_WITH_PYTHON == '1'
+        with:
+          version: '0.12.22'
+      # The Linux runner has about 14 GB free and the 1.4 GB runtime is copied several times while packing.
+      - name: Free disk space (Linux, with Python)
+        if: runner.os == 'Linux' && env.SOMA_WITH_PYTHON == '1'
+        run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        env:
+          SOMA_CODESIGN_IDENTITY: ${{ secrets.SOMA_CODESIGN_IDENTITY }}
+          SOMA_NOTARY_PROFILE: ${{ secrets.SOMA_NOTARY_PROFILE }}
+        run: rust/scripts/package-macos.sh
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: rust/scripts/package-linux.sh
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ($env:SOMA_WITH_PYTHON -eq '1') { rust/scripts/package-windows.ps1 -WithPython } else { rust/scripts/package-windows.ps1 }
+
+      # A package that starts is the only test that matters, but the windows need a display; so check what can be checked
+      # without one: the program is there, links, and the resources it looks for next to itself are in the package.
+      - name: Check the package contents
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) root=rust/target/package/SOMA.app/Contents; bin="$root/MacOS/SOMA"; res="$root/Resources" ;;
+            Linux) root=rust/target/package/soma-linux; bin="$root/soma"; res="$root/resources" ;;
+            Windows) root=rust/target/package/soma-windows; bin="$root/soma.exe"; res="$root/resources" ;;
+          esac
+          test -f "$bin"
+          for d in template skills somaai help; do test -d "$res/$d" || { echo "missing $res/$d"; exit 1; }; done
+          test -f "$res/skill-history.br"
+          test -f "$res/THIRD_PARTY_NOTICES.md" || test -f "$root/THIRD_PARTY_NOTICES.md"
+          if [ "$SOMA_WITH_PYTHON" = "1" ]; then test -d "$res/python"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then ldd "$bin" | { ! grep 'not found'; }; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then otool -L "$bin" | head -20; fi
+          ls -lh rust/target/package
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soma-rust-${{ runner.os }}
+          path: ${{ matrix.glob }}
+          retention-days: 14
+          if-no-files-found: error

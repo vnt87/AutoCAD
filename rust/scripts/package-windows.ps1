@@ -9,6 +9,7 @@ $repo = Resolve-Path (Join-Path $here '..')
 $base = Join-Path $here 'target\package'
 $out = Join-Path $base 'soma-windows'
 if (Test-Path (Join-Path $here 'viewer\node_modules')) { Push-Location (Join-Path $here 'viewer'); npm run build | Out-Null; Pop-Location }
+try { python (Join-Path $here 'scripts\gen-third-party.py') | Out-Null } catch { Write-Host 'THIRD_PARTY_RUST.md not regenerated' }
 Push-Location $here; cargo build --release -p soma-app; if ($LASTEXITCODE) { throw 'cargo build failed' }; Pop-Location
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force (Join-Path $out 'resources') | Out-Null
@@ -16,6 +17,7 @@ Copy-Item (Join-Path $here 'target\release\soma-app.exe') (Join-Path $out 'soma.
 foreach ($d in 'template','skills','somaai','help') { Copy-Item -Recurse (Join-Path $repo "app\resources\$d") (Join-Path $out "resources\$d") }
 Copy-Item (Join-Path $repo 'app\resources\skill-history.br'), (Join-Path $repo 'app\resources\icon.ico') (Join-Path $out 'resources')
 Copy-Item (Join-Path $repo 'THIRD_PARTY_NOTICES.md'), (Join-Path $repo 'LICENSE') $out
+if (Test-Path (Join-Path $repo 'app\resources\fonts')) { Copy-Item -Recurse (Join-Path $repo 'app\resources\fonts') (Join-Path $out 'resources\fonts') }
 if (Test-Path (Join-Path $here 'THIRD_PARTY_RUST.md')) { Copy-Item (Join-Path $here 'THIRD_PARTY_RUST.md') $out }
 if ($WithPython) {
   uv run --no-project --python 3.12 python (Join-Path $repo 'python\scripts\build_runtime.py') --target (Join-Path $out 'resources\python')

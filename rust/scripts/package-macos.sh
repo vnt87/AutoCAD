@@ -22,12 +22,15 @@ else
   echo "viewer: node_modules missing, using the checked in dist/viewer.js"
 fi
 (cd "$here" && cargo build --release -p soma-app)
+python3 "$here/scripts/gen-third-party.py" >/dev/null 2>&1 || echo "THIRD_PARTY_RUST.md not regenerated (python3 missing?)"
 
 rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here/target/release/soma-app" "$app/Contents/MacOS/SOMA"
 for d in template skills somaai help; do cp -R "$repo/app/resources/$d" "$app/Contents/Resources/$d"; done
 cp "$repo/app/resources/skill-history.br" "$app/Contents/Resources/"
 cp "$repo/THIRD_PARTY_NOTICES.md" "$repo/LICENSE" "$app/Contents/Resources/"
+# IBM Plex (TTF/OTF + OFL text) only if someone added them: the repository has none (THIRD_PARTY_RUST.md, Fonts)
+[ -d "$repo/app/resources/fonts" ] && cp -R "$repo/app/resources/fonts" "$app/Contents/Resources/fonts"
 [ -f "$here/THIRD_PARTY_RUST.md" ] && cp "$here/THIRD_PARTY_RUST.md" "$app/Contents/Resources/"
 
 # icon.icns from the PNG (iconutil wants an iconset with the standard sizes)

@@ -11,11 +11,13 @@ out="$base/soma-linux"
 arch="$(uname -m)"
 if [ -d "$here/viewer/node_modules" ]; then (cd "$here/viewer" && npm run build >/dev/null); fi
 (cd "$here" && cargo build --release -p soma-app)
+python3 "$here/scripts/gen-third-party.py" >/dev/null 2>&1 || echo "THIRD_PARTY_RUST.md not regenerated"
 rm -rf "$out" && mkdir -p "$out/resources"
 cp "$here/target/release/soma-app" "$out/soma"
 for d in template skills somaai help; do cp -R "$repo/app/resources/$d" "$out/resources/$d"; done
 cp "$repo/app/resources/skill-history.br" "$repo/app/resources/icon.png" "$out/resources/"
 cp "$repo/THIRD_PARTY_NOTICES.md" "$repo/LICENSE" "$out/"
+[ -d "$repo/app/resources/fonts" ] && cp -R "$repo/app/resources/fonts" "$out/resources/fonts"
 [ -f "$here/THIRD_PARTY_RUST.md" ] && cp "$here/THIRD_PARTY_RUST.md" "$out/"
 if [ "${SOMA_WITH_PYTHON:-}" = "1" ]; then
   uv run --no-project --python 3.12 python "$repo/python/scripts/build_runtime.py" --target "$out/resources/python"
