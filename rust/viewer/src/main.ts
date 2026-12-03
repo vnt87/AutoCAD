@@ -16,6 +16,7 @@ import { Viewer, type PickResult, type ViewName } from '../../../app/src/rendere
 import { VIEWER_HTML } from './dom';
 import { installExtras } from './extras';
 import { installOverlays } from './anim';
+import { installRender } from './render';
 import css from './viewer.css';
 import extra from './viewer-extra.css';
 
@@ -285,6 +286,9 @@ const overlays = installOverlays({
   fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); },
 });
 
+// `soma render`: pictures from a hidden second viewer (render.ts)
+const renderJobs = installRender({ post, fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); } });
+
 type Message = { type: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const soma = {
   receive(m: Message): void {
@@ -310,7 +314,7 @@ const soma = {
       case 'section': applySection(m.section ?? {}); break;
       case 'explode': void applyExplode(m.amount); break;
       case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
-      default: if (!overlays.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
+      default: if (!renderJobs.handle(m) && !overlays.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
   stats,
