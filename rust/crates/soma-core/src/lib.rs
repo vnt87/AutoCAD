@@ -30,6 +30,7 @@ pub mod packages;
 pub mod params;
 pub mod paths;
 pub mod previews;
+pub mod render;
 pub mod projects;
 pub mod settings;
 pub mod skills;
