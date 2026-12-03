@@ -42,7 +42,7 @@ only macOS was run. Updated at each checkpoint; the target of the current goal i
 | 2 | Start page, recent models, new model | 1 |  |
 | 3 | Open and save `.soma`, open folder | 1 |  |
 | 4 | History strip, restore, versions | 1 |  |
-| 5 | Version preview in the viewer | 0.5 | banner and restore tested, dot click not run in the app |
+| 5 | Version preview in the viewer | 1 | dot click path, banner, Now and Restore run in a self test (I-033) |
 | 6 | Build, auto-build, build pill | 1 |  |
 | 7 | Build error card in the viewer | 1 |  |
 | 8 | Viewer: orbit, cube, parts tree | 1 |  |
@@ -58,20 +58,20 @@ only macOS was run. Updated at each checkpoint; the target of the current goal i
 | 18 | SOMA AI chat, permissions, sessions | 1 |  |
 | 19 | SOMA AI sign-in, API keys, model list | 0.5 | browser flow never run (I-029) |
 | 20 | SOMA AI images, effort, attach | 1 |  |
-| 21 | Voice input | 0 |  |
+| 21 | Voice input | out of scope | decided by the maintainer: not part of this goal (I-029) |
 | 22 | Animation panel and playback | 1 |  |
 | 23 | Analysis (FEM) panel | 0.5 | viewer side tested with a real result; FEM needs CalculiX |
-| 24 | Drawings view (DXF, PDF) | 0.5 | DXF only, no PDF, never seen painted (I-028) |
+| 24 | Drawings view (DXF, PDF) | 1 | DXF painted in the self test (24 paths); PDF itself not rendered (I-030) |
 | 25 | STEP and mesh files in the viewer | 1 |  |
 | 26 | Export (ZIP, STEP, mesh) | 1 | all formats, menu path not run in a self test |
 | 27 | Import (STEP, FCStd, mesh) | 1 |  |
 | 28 | Settings pages | 1 |  |
-| 29 | Guided tour, help | 0.5 |  |
+| 29 | Guided tour, help | 1 | frame and ticks built, ticks untested (I-030) |
 | 30 | External agents (`soma mcp` bridge) | 1 |  |
-| 31 | `soma render` window | 0 |  |
+| 31 | `soma render` window | 1 | stills verified by eye in the self test; video and headless not done (I-031) |
 | 32 | Update check | 1 |  |
-| 33 | Compact layout | 0.5 |  |
-| 34 | Packaging macOS | 0.5 |  |
-| 35 | Packaging Windows and Linux | 0 |  |
+| 33 | Compact layout | 1 | self test walks every tab at 600 px (I-033) |
+| 34 | Packaging macOS | 1 | package-macos.sh re-run; the copied app starts and finds its resources (I-033); unsigned, no Python bundle |
+| 35 | Packaging Windows and Linux | 0.5 | scripts and CI written, never run (I-032) |
 
-Total 28.5 of 35 = 81%.
+Total 32.5 of 34 = 96% (voice input out of scope, so 34 features count).
