@@ -125,7 +125,7 @@ impl SomaApp {
         cx.notify();
     }
 
-    fn top_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn top_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let has_model = self.model.is_some();
         let mut bar = div()
             .h(px(TOP_H))
@@ -137,6 +137,7 @@ impl SomaApp {
             .bg(c(S1))
             .border_b_1()
             .border_color(c(LINE))
+            .child(super::tour::track("topbar"))
             .child(
                 div()
                     .id("home")
@@ -669,14 +670,14 @@ impl SomaApp {
             .into_any_element()
     }
 
-    fn side_panel(
+    /// The content of a side panel without its fixed-width frame (the compact layout gives it the whole window).
+    pub(super) fn side_inner(
         &mut self,
         side: Side,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let _ = window;
-        let inner = match side {
+        match side {
             Side::Files => self.files_side(cx),
             Side::Params => self.params_panel(window, cx),
             Side::Analysis => self.analysis_panel(cx),
@@ -702,7 +703,16 @@ impl SomaApp {
                 .child(self.side_header("Components", cx))
                 .child(div().id("components-scroll").flex_1().overflow_y_scroll().child(self.components_side(window, cx)))
                 .into_any_element(),
-        };
+        }
+    }
+
+    pub(super) fn side_panel(
+        &mut self,
+        side: Side,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let inner = self.side_inner(side, window, cx);
         div()
             .w(px(SIDE_W))
             .flex_none()
@@ -712,6 +722,7 @@ impl SomaApp {
             .border_color(c(LINE))
             .overflow_hidden()
             .child(inner)
+            .child(super::tour::track("side"))
             .into_any_element()
     }
 
@@ -730,11 +741,12 @@ impl SomaApp {
             .border_color(c(LINE))
             .overflow_hidden()
             .child(inner)
+            .child(super::tour::track("code"))
             .into_any_element()
     }
 
     /// Version strip under the viewer: a dot per saved version, the newest at the right ("Now").
-    fn history_strip(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn history_strip(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let strip = div()
             .h(px(44.))
             .flex_none()
@@ -744,7 +756,8 @@ impl SomaApp {
             .px(px(18.))
             .bg(c(S1))
             .border_t_1()
-            .border_color(c(LINE));
+            .border_color(c(LINE))
+            .child(super::tour::track("history"));
         let Some(m) = &self.model else {
             return strip.into_any_element();
         };
@@ -760,7 +773,9 @@ impl SomaApp {
                 .rounded_full()
                 .bg(c(LINE2)),
         );
-        // oldest first, evenly spread; the line is the time axis
+        // oldest first (GitRepo::log order), evenly spread, then the live "Now" dot; the line is the time axis.
+        // The violet dot is the version being previewed, the orange "Now" dot is the model itself (as `versions.ts`).
+        let shown = super::viewer_ext::showing_version();
         let mut row = div()
             .w_full()
             .flex()
@@ -769,7 +784,7 @@ impl SomaApp {
             .relative();
         for (i, v) in m.versions.iter().enumerate() {
             let hash = v.hash.clone();
-            let newest = i + 1 == n;
+            let cur = shown.as_deref() == Some(v.hash.as_str());
             row = row.child(
                 div()
                     .id(("version", i))
@@ -780,10 +795,11 @@ impl SomaApp {
                     .cursor_pointer()
                     .child(
                         div()
-                            .size(px(if newest { 10. } else { 8. }))
+                            .size(px(if cur { 12. } else { 8. }))
                             .rounded_full()
-                            .bg(c(if newest { OK } else { TX3 }))
-                            .when(!newest, |d| d.hover(|d| d.bg(c(VIO)))),
+                            .bg(c(if cur { VIO } else { TX2 }))
+                            .when(cur, |d| d.border_2().border_color(ca(VIO, 0.35)))
+                            .when(!cur, |d| d.hover(|d| d.bg(c(VIO)))),
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         let _ = window;
@@ -791,6 +807,41 @@ impl SomaApp {
                     })),
             );
         }
+        let now_cur = shown.is_none();
+        row = row.child(
+            div()
+                .id("version-now")
+                .h(px(18.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .size(px(14.))
+                        .rounded_full()
+                        .bg(c(BG))
+                        .border_2()
+                        .border_color(c(if now_cur { ACC } else { TX3 }))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .size(px(5.))
+                                .rounded_full()
+                                .bg(c(if now_cur { ACC } else { TX3 })),
+                        ),
+                )
+                .child(
+                    div()
+                        .text_size(px(12.))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(c(if now_cur { ACC_TX } else { TX2 }))
+                        .child("Now"),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.viewer_back_to_model(cx))),
+        );
         dots = dots.child(row);
         strip
             .child(
@@ -810,19 +861,17 @@ impl SomaApp {
                     .gap(px(10.))
                     .text_size(px(12.))
                     .text_color(c(TX2))
-                    .child(
-                        div()
-                            .text_color(c(ACC_TX))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Now"),
-                    )
-                    .child(format!("{n} version{}", if n == 1 { "" } else { "s" })),
+                    .child(if n == 0 {
+                        String::new()
+                    } else {
+                        format!("{} versions", n + 1)
+                    }),
             )
             .into_any_element()
     }
 
     /// The start page, when no model is open.
-    fn start_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn start_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let mut recent = div().flex().flex_col().gap(px(2.)).w_full();
         for (i, p) in self.projects.iter().enumerate() {
             let id = p.id.clone();
@@ -931,6 +980,7 @@ impl SomaApp {
             .border_color(c(LINE))
             .overflow_hidden()
             .child(chat)
+            .child(super::tour::track("agent"))
             .into_any_element()
     }
 
@@ -1106,7 +1156,7 @@ impl SomaApp {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(div().flex_1().min_h_0().bg(c(BG)).child(main))
+                .child(div().flex_1().min_h_0().bg(c(BG)).child(main).child(super::tour::track("viewer")))
                 .child(history),
         );
         if self.agent_open {
@@ -1118,57 +1168,6 @@ impl SomaApp {
             .flex_col()
             .child(top)
             .child(row)
-            .into_any_element()
-    }
-
-    /// Compact windows: one area at a time (tabs), as in the Electron app's `compact.ts`.
-    pub(super) fn compact_body(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let mut tabs = div()
-            .flex()
-            .gap_1()
-            .p_1()
-            .border_b_1()
-            .border_color(c(LINE))
-            .bg(c(S1));
-        for (i, label) in ["Files", "Code", "Viewer", "Agent"].into_iter().enumerate() {
-            tabs = tabs.child(
-                Button::new(("compact-tab", i))
-                    .small()
-                    .label(label)
-                    .when(self.compact_tab == i, |b| b.primary())
-                    .when(self.compact_tab != i, |b| b.ghost())
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.compact_tab = i;
-                        cx.notify();
-                    })),
-            );
-        }
-        let shown: AnyElement = if self.model.is_none() {
-            self.start_page(cx)
-        } else if self.settings_open {
-            self.settings_panel(cx)
-        } else {
-            match self.compact_tab {
-                0 => self.files_side(cx),
-                1 => self.center_panel(window, cx),
-                2 => match &self.viewer {
-                    Some(v) => div().size_full().child(v.view.clone()).into_any_element(),
-                    None => div().into_any_element(),
-                },
-                _ => self.agent_panel(window, cx),
-            }
-        };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(self.top_bar(cx))
-            .child(tabs)
-            .child(div().flex_1().min_h_0().overflow_hidden().child(shown))
             .into_any_element()
     }
 

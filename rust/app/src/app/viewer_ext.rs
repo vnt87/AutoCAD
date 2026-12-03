@@ -48,6 +48,14 @@ fn state() -> std::sync::MutexGuard<'static, ExtState> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The hash of the version the viewer previews right now, if any (the history strip highlights its dot).
+pub(super) fn showing_version() -> Option<String> {
+    match &state().showing {
+        Showing::Version(h) => Some(h.clone()),
+        _ => None,
+    }
+}
+
 /// Called from `poll_viewer` for every `ViewerEvent::Ext`.
 pub(super) fn queue(msg: Value) {
     state().queue.push(msg);
@@ -72,7 +80,7 @@ pub(super) fn build_error_json(dir: &Path) -> Option<Value> {
 }
 
 /// "Preview of version 3 of 7": the banner's title and sub line.
-fn version_banner(versions: &[soma_core::git::Commit], hash: &str) -> Option<Value> {
+pub(super) fn version_banner(versions: &[soma_core::git::Commit], hash: &str) -> Option<Value> {
     let i = versions.iter().position(|c| c.hash == hash)?;
     let c = &versions[i];
     let who = if c.by_app { "SOMA" } else { c.author.as_str() };
@@ -133,7 +141,7 @@ impl SomaApp {
         Some(previews::model_previews(&self.ws.dirs.previews(), &m.id))
     }
 
-    fn ext_send(&self, cx: &mut Context<Self>, msg: viewer::ViewerMessage) {
+    pub(super) fn ext_send(&self, cx: &mut Context<Self>, msg: viewer::ViewerMessage) {
         if let Some(v) = &self.viewer {
             v.send(cx, &msg);
         }
@@ -170,7 +178,8 @@ impl SomaApp {
     /// STEP file of the project in the viewer and measure there; then read the cards and go back. Every step is logged
     /// by `poll_viewer` (it logs each event of the viewer).
     fn ext_selftest_after_load(&self, cx: &mut Context<Self>) {
-        if self.selftest_log.is_none() {
+        // the UI self tests (compact, history) drive the viewer themselves
+        if self.selftest_log.is_none() || std::env::var_os("SOMA_SELFTEST_UI").is_some() {
             return;
         }
         let (stage, showing) = {
@@ -294,6 +303,7 @@ impl SomaApp {
         for msg in queued {
             self.ext_op(&msg, cx);
         }
+        self.render_tick(cx);
     }
 
     fn ext_op(&mut self, msg: &Value, cx: &mut Context<Self>) {
@@ -313,6 +323,7 @@ impl SomaApp {
                     this.ext_open_code(&file, line, window, cx)
                 });
             }
+            "render_done" => self.render_done(msg),
             "back_to_model" => self.viewer_back_to_model(cx),
             "restore" => {
                 let showing = state().showing.clone();
@@ -340,7 +351,7 @@ impl SomaApp {
     }
 
     /// Runs `f` with the window (the editor and the restore need one; `poll_viewer` has none).
-    fn ext_with_window(
+    pub(super) fn ext_with_window(
         &mut self,
         cx: &mut Context<Self>,
         f: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
@@ -398,12 +409,9 @@ impl SomaApp {
 
     // ---- Preview of an older version ------------------------------------------------------------------------------
 
-    /// A click on a dot of the history: look at that version (read only). The newest one is the model itself.
+    /// A click on a dot of the history: look at that version (read only). The "Now" dot goes back to the model.
     pub(super) fn preview_version(&mut self, hash: String, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
-        if m.versions.last().is_some_and(|c| c.hash == hash) {
-            return self.viewer_back_to_model(cx);
-        }
         let (dir, id) = (m.dir.clone(), m.id.clone());
         let previews_dir = previews::model_previews(&self.ws.dirs.previews(), &id);
         let python = soma_core::paths::python_exe(None);

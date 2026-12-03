@@ -77,6 +77,17 @@ impl ExternalHost for AppHost {
     }
 }
 
+/// `soma render` and the render route of external agents: the picture is drawn by the window's viewer.
+fn render_route(host: &AppHost, body: &Value) -> (u16, Value) {
+    if let Some(e) = soma_core::somaai_external::same_model(host, body) {
+        return (409, json!({"ok": false, "error": e}));
+    }
+    let Some(dir) = host.model_dir() else {
+        return (409, json!({"ok": false, "error": "No model is open in this SOMA window."}));
+    };
+    soma_core::render::submit(std::path::Path::new(&dir), body, true)
+}
+
 impl SomaApp {
     /// Starts the service once, keeps the open model and the external switch current. Quiet in the self test.
     pub(super) fn bridge_tick(&mut self, _cx: &mut Context<Self>) {
@@ -99,6 +110,9 @@ impl SomaApp {
                 exe: exe.clone(),
             });
             let handler: Handler = Arc::new(move |route, body, _external| {
+                if route == "render" {
+                    return render_route(host.as_ref(), body);
+                }
                 handle_external(route, body, host.as_ref()).unwrap_or_else(|| {
                     (
                         501,

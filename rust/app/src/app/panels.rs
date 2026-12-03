@@ -97,7 +97,7 @@ impl SomaApp {
                     .flex_1()
                     .overflow_y_scroll()
                     .p_3()
-                    .child(TextView::markdown(("help-md", shown), text, window, cx)),
+                    .child(self.help_body(shown, text, window, cx)),
             )
             .into_any_element()
     }

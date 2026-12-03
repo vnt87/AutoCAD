@@ -17,16 +17,21 @@ mod agent;
 mod analysis_panel;
 mod anim_panel;
 mod aisettings;
+mod compact;
 mod components_panel;
 mod composer;
 mod drawings_view;
 mod external_bridge;
+mod help_images;
 mod import;
 mod panels;
 mod params_panel;
+mod render_job;
 mod settings_pages;
+mod selftest_history;
 mod shell;
 mod skills_panel;
+mod tour;
 mod viewer_ext;
 
 use soma_core::chat::{ChatItem, ChatLog};
@@ -223,7 +228,7 @@ impl SomaApp {
             settings_open: false,
             page: None,
             jobs: panels::Jobs::default(),
-            compact_tab: 1,
+            compact_tab: 2,
             tour: None,
             help_section: 0,
             root_focus: cx.focus_handle(),
@@ -325,7 +330,10 @@ impl SomaApp {
     /// Handles what the viewer reported (ready, loaded, picked, errors).
     fn poll_viewer(&mut self, cx: &mut Context<Self>) {
         self.viewer_ext_tick(cx);
+        self.tour_tick(cx);
         self.selftest_files(cx);
+        self.compact_selftest(cx);
+        self.history_selftest(cx);
         if self.model.is_some() && self.code_open && self.code_view == shell::CodeView::Drawings {
             self.drawings_sync(cx);
         }
@@ -405,7 +413,7 @@ impl SomaApp {
                     }
                     cx.notify();
                 }
-                viewer::ViewerEvent::Stats(_) => {}
+                viewer::ViewerEvent::Stats(st) => tour::note_stats(&st),
                 viewer::ViewerEvent::MarkupPng(png) => {
                     let Some(m) = &self.model else { continue };
                     let r = soma_core::files::save_feedback_image(
@@ -1251,40 +1259,9 @@ impl SomaApp {
         )
     }
 
-    /// One card of the tour: "Step n of m", title, text, Back, Skip, Next. (No frame around the part of the window yet.)
+    /// One card of the tour, with its frame and "Done" tick (tour.rs).
     fn tour_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let i = self.tour?;
-        let (title, text) = Self::TOUR[i.min(Self::TOUR.len() - 1)];
-        let last = i + 1 >= Self::TOUR.len();
-        Some(
-            div().flex().flex_col().gap_1().px_3().py_2().border_t_1().border_color(cx.theme().border).bg(cx.theme().accent)
-                .child(div().text_xs().text_color(cx.theme().muted_foreground).child(format!("Step {} of {}", i + 1, Self::TOUR.len())))
-                .child(div().text_sm().child(title))
-                .child(div().text_xs().child(text))
-                .child(
-                    div().flex().gap_1()
-                        .child(Button::new("tour-back").small().ghost().label("Back").when(i == 0, |b| b.disabled(true)).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.tour = this.tour.map(|i| i.saturating_sub(1));
-                            cx.notify();
-                        })))
-                        .child(Button::new("tour-skip").small().ghost().label("Skip").on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.tour = None;
-                            cx.notify();
-                        })))
-                        .child(Button::new("tour-next").small().primary().label(if last { "Finish" } else { "Next" }).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.tour = match this.tour {
-                                Some(i) if i + 1 < Self::TOUR.len() => Some(i + 1),
-                                _ => {
-                                    // finished: the start card does not come back
-                                    this.set_setting(serde_json::json!({"start": {"tutorialCard": false}}), cx);
-                                    None
-                                }
-                            };
-                            cx.notify();
-                        }))),
-                )
-                .into_any_element(),
-        )
+        self.tour_card_ui(cx)
     }
 
     fn say(&mut self, text: impl Into<SharedString>, cx: &mut Context<Self>) {
@@ -2150,6 +2127,7 @@ impl Render for SomaApp {
         }
         let decision = self.decision_bar(cx);
         let tour = self.tour_card(cx);
+        let tour_frame = self.tour_frame();
         // Narrow windows (phones, split screens) show one area at a time with a tab bar
         let compact = window.viewport_size().width < px(800.);
         if let Some(v) = &self.viewer {
@@ -2219,6 +2197,7 @@ impl Render for SomaApp {
             .child(div().flex_1().min_h_0().overflow_hidden().child(body))
             .children(decision)
             .children(tour)
+            .children(tour_frame)
             .children(overlay)
     }
 }

@@ -249,6 +249,12 @@ impl SomaApp {
             }
             2 => {
                 if !self.files.busy && self.status.contains("exported") {
+                    note(&format!(
+                        "drawing painted: {} paths, view {:?}, code_open {}",
+                        super::drawings_view::PAINTED_PATHS.load(std::sync::atomic::Ordering::Relaxed),
+                        self.code_view,
+                        self.code_open
+                    ));
                     note(&format!("export: {}", self.status));
                     self.files.selftest = 3;
                 } else if !self.files.busy && self.status.contains("failed") {

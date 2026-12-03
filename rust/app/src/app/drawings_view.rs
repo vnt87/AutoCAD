@@ -166,6 +166,9 @@ impl Default for DrawingsUi {
     }
 }
 
+/// Paths handed to the painter so far (read by the development self test to prove the view was really drawn).
+pub static PAINTED_PATHS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Paints the drawing into `bounds`. Curves stay curves, so every zoom is smooth.
 fn paint_dxf(window: &mut Window, bounds: Bounds<Pixels>, d: &DxfDrawing, v: &DxfView) {
     window.paint_quad(fill(bounds, rgb(BG)));
@@ -229,6 +232,7 @@ fn paint_dxf(window: &mut Window, bounds: Bounds<Pixels>, d: &DxfDrawing, v: &Dx
                 // a path that cannot be tessellated is left out, as the Electron view leaves out broken commands
                 if let Ok(path) = pb.build() {
                     window.paint_path(path, color);
+                    PAINTED_PATHS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 }
             }
         }
@@ -681,7 +685,35 @@ impl SomaApp {
             }
             m
         };
+        // The build also writes a picture of the sheet (`.soma/drawings/<id>.png`, the one the agent looks at). Without PDFium
+        // that is the PDF fallback: the same page as a still image, fitted to the area (no zoom or layers).
+        let picture = sheet["png"].as_str().and_then(|rel| {
+            let m = self.model.as_ref()?;
+            soma_core::paths::resolve_inside(&m.dir, rel)
+                .ok()
+                .filter(|p| p.is_file())
+        });
         if sheet["dxf"].as_str().is_none() {
+            if let Some(path) = picture {
+                return col
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .bg(rgb(0xffffff))
+                            .p(px(8.))
+                            .child(gpui::StyledImage::object_fit(gpui::img(path).size_full(), gpui::ObjectFit::Contain)),
+                    )
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .py(px(4.))
+                            .text_size(px(11.))
+                            .text_color(c(TX3))
+                            .child("Picture of the sheet (no DXF to draw). The PDF opens from the sheet's actions."),
+                    )
+                    .into_any_element();
+            }
             return col
                 .child(message(
                     "This sheet has no DXF to draw here. The PDF view needs PDFium, which this build does not ship, so the PDF opens in your PDF viewer.".into(),
