@@ -17,6 +17,7 @@ import { VIEWER_HTML } from './dom';
 import { installExtras } from './extras';
 import { installOverlays } from './anim';
 import { installRender } from './render';
+import { createViewerSafely, installTools } from './tools2';
 import css from './viewer.css';
 import extra from './viewer-extra.css';
 
@@ -31,7 +32,7 @@ mount.innerHTML = VIEWER_HTML;
 document.body.append(mount);
 hydrateIcons();
 
-const viewer = new Viewer($('viewer'));
+const viewer = createViewerSafely($('viewer'), () => new Viewer($('viewer')), post);
 viewer.attachCube($('cube-view'));
 
 // ---- display, views and the Display menu (as in app/src/renderer/main.ts) -----------------------------------------
@@ -113,6 +114,7 @@ function setPicked(ids: string[], primary: string | null, pick: PickResult | nul
   viewer.setSelection(picked, main);
   tree.select(picked);
   extras.selectionChanged(picked, main, main === primary ? pick : null);
+  tools.selectionChanged(picked);
   post({ type: 'pick', name: main ? nameOf(main) : null });
 }
 const tree = new StructureTree($('tree'), {
@@ -128,7 +130,7 @@ const tree = new StructureTree($('tree'), {
   showAll: () => viewer.showAll(),
   context: (id, x, y) => extras.partMenu(id, x, y),
   groupContext: (ids, name, x, y) => extras.groupMenu(ids, name, x, y),
-  updateComponents: () => {},
+  updateComponents: (name) => post({ type: 'ext', op: 'update_components', name }),
   resized: () => fitDock(),
 });
 tree.setTitle('Model');
@@ -286,6 +288,13 @@ const overlays = installOverlays({
   fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); },
 });
 
+// Tree components and F3, Export this part, the drawing in 3D, the video player (tools2.ts)
+const tools = installTools({
+  viewer, tree, section: sectionTool, post,
+  endOthers: () => { extras.stopMeasure(); if (explodeTool.isActive) explodeTool.setActive(false, false); if (sectionTool.state().active && !sectionTool.fromDrawing) sectionTool.setActive(false); overlays.handle({ type: 'anim_hide' }); overlays.handle({ type: 'result_hide' }); },
+  markupActive: () => markup.active,
+});
+
 // `soma render`: pictures from a hidden second viewer (render.ts)
 const renderJobs = installRender({ post, fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); } });
 
@@ -311,10 +320,24 @@ const soma = {
       case 'markup': if (m.on) startMarkup(); else markup.close(); break;
       case 'markup_demo': void markupDemo(); break;
       case 'stats': post({ type: 'stats', stats: stats() }); break;
+      // `screenshot` of an external agent: the 3D view as the person sees it (the shell adds the window's state)
+      case 'capture': {
+        try {
+          const c = viewer.snapshot();
+          let out = c;
+          if (c.width > 1600) { // a high-resolution screen gives more pixels than an agent needs, and it is slow to send
+            out = document.createElement('canvas');
+            out.width = 1600; out.height = Math.round(c.height * 1600 / c.width);
+            out.getContext('2d')!.drawImage(c, 0, 0, out.width, out.height);
+          }
+          post({ type: 'ext', op: 'capture_done', rid: m.rid, data: out.toDataURL('image/png'), width: out.width, height: out.height });
+        } catch (e) { post({ type: 'ext', op: 'capture_done', rid: m.rid, error: String(e instanceof Error ? e.message : e) }); }
+        break;
+      }
       case 'section': applySection(m.section ?? {}); break;
       case 'explode': void applyExplode(m.amount); break;
       case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
-      default: if (!renderJobs.handle(m) && !overlays.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
+      default: if (!renderJobs.handle(m) && !overlays.handle(m) && !tools.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
   stats,
@@ -323,6 +346,20 @@ const soma = {
   overlays: () => overlays.state(),
 };
 (window as unknown as { soma: typeof soma }).soma = soma;
+
+// Window shortcuts while the webview has the focus: GPUI never sees these keys, so they go to the app (shortcuts.rs, `key_from_viewer`).
+// F3 (the tree) is handled in tools2.ts. Not forwarded from a field: typing keeps its keys.
+window.addEventListener('keydown', (e) => {
+  if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable=true]')) return;
+  const mod = e.ctrlKey || e.metaKey;
+  let key = '';
+  if (e.key === 'F1' && !mod && !e.altKey) key = 'f1';
+  else if (mod && !e.altKey && ['1', '2', '3'].includes(e.key) && !e.shiftKey) key = `mod-${e.key}`;
+  else if (mod && !e.altKey && e.key.toLowerCase() === 's') key = e.shiftKey ? 'mod-shift-s' : 'mod-s';
+  if (!key) return;
+  e.preventDefault();
+  post({ type: 'ext', op: 'key', key });
+});
 
 window.addEventListener('error', (e) => post({ type: 'error', message: String(e.message) }));
 post({ type: 'ready' });

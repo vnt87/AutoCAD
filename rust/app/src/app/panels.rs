@@ -501,7 +501,8 @@ impl SomaApp {
                     ),
             );
         }
-        col.into_any_element()
+        let videos = self.videos_section(cx);
+        col.child(videos).into_any_element()
     }
 
     pub(super) fn drawings_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {

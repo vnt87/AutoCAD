@@ -458,6 +458,10 @@ pub trait ExternalHost {
     fn reveal(&self);
     /// Saves the model file (to `target`, a `.soma` path, or where it belongs).
     fn save(&self, target: Option<&str>) -> Result<Value, String>;
+    /// A picture of what the person sees. `Err((status, text))`. The default is "not available".
+    fn screenshot(&self) -> Result<Value, (u16, String)> {
+        Err((501, "Screenshots are not available in this window.".into()))
+    }
 }
 
 fn fail(status: u16, error: &str) -> Reply {
@@ -553,15 +557,32 @@ pub fn handle_external(route: &str, body: &Value, host: &dyn ExternalHost) -> Op
             if target.is_some_and(|t| !t.to_ascii_lowercase().ends_with(".soma")) {
                 return Some(fail(400, "A SOMA model is saved as a .soma file."));
             }
+            // `soma mcp` reads zipPath, warnings and cancelled at the top level (the original spreads the result)
             Some(match host.save(target.filter(|t| !t.is_empty())) {
-                Ok(v) => (200, json!({"ok": true, "result": v})),
+                Ok(v) => {
+                    let cancelled = v["cancelled"] == true;
+                    let mut o = v.as_object().cloned().unwrap_or_default();
+                    o.insert("ok".into(), json!(!cancelled));
+                    (200, Value::Object(o))
+                }
                 Err(e) => (500, json!({"ok": false, "error": e})),
             })
         }
-        "screenshot" => Some(fail(
-            501,
-            "Screenshots of the Rust app are not available yet. Use render for the model, or ask the person to look.",
-        )),
+        "screenshot" => {
+            if let Some(e) = same_model(host, body) {
+                return Some(fail(409, &e));
+            }
+            if host.headless() {
+                return Some(fail(
+                    409,
+                    "SOMA works on this model without a window (headless), so there is nothing to see. Use render for the model, or show to open the window for the user first.",
+                ));
+            }
+            Some(match host.screenshot() {
+                Ok(v) => (200, v),
+                Err((status, e)) => fail(status, &e),
+            })
+        }
         _ => None,
     }
 }
@@ -739,10 +760,19 @@ mod tests {
             409
         );
         assert_eq!(handle_external("show", &json!({}), &h).unwrap().0, 200);
+        // the default host cannot take pictures; the request must still name the model first
         assert_eq!(
             handle_external("screenshot", &json!({}), &h).unwrap().0,
+            409
+        );
+        assert_eq!(
+            handle_external("screenshot", &json!({"project": "/m/one"}), &h)
+                .unwrap()
+                .0,
             501
         );
+        let r = handle_external("save", &json!({"project": "/m/one"}), &h).unwrap();
+        assert_eq!((r.0, r.1["ok"].clone(), r.1["saved"].clone()), (200, json!(true), json!(true)));
         assert!(handle_external("render", &json!({}), &h).is_none());
     }
 

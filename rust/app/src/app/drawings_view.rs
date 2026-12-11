@@ -14,7 +14,7 @@ use gpui::{
     canvas, div, fill, point, px, rgb, AnyElement, Bounds, ClickEvent, ContentMask, Context,
     FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, ScrollWheelEvent,
-    StatefulInteractiveElement as _, Styled, Window,
+    StatefulInteractiveElement as _, Styled, Window, prelude::FluentBuilder as _,
 };
 use gpui_component::{
     button::{Button, ButtonVariants as _},
@@ -148,6 +148,8 @@ struct Loaded {
 /// State of the view.
 pub struct DrawingsUi {
     pub selected: Option<String>,
+    /// A DXF opened from the file tree (relative path): drawn instead of the selected sheet's until a sheet is picked.
+    pub free: Option<String>,
     loaded: Option<Loaded>,
     pub view: Rc<RefCell<DxfView>>,
     loading: bool,
@@ -158,6 +160,7 @@ impl Default for DrawingsUi {
     fn default() -> Self {
         Self {
             selected: None,
+            free: None,
             loaded: None,
             view: Rc::new(RefCell::new(DxfView::default())),
             loading: false,
@@ -170,7 +173,7 @@ impl Default for DrawingsUi {
 pub static PAINTED_PATHS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// Paints the drawing into `bounds`. Curves stay curves, so every zoom is smooth.
-fn paint_dxf(window: &mut Window, bounds: Bounds<Pixels>, d: &DxfDrawing, v: &DxfView) {
+pub(super) fn paint_dxf(window: &mut Window, bounds: Bounds<Pixels>, d: &DxfDrawing, v: &DxfView) {
     window.paint_quad(fill(bounds, rgb(BG)));
     let mask = ContentMask { bounds };
     window.with_content_mask(Some(mask), |window| {
@@ -240,6 +243,11 @@ fn paint_dxf(window: &mut Window, bounds: Bounds<Pixels>, d: &DxfDrawing, v: &Dx
 }
 
 impl DrawingsUi {
+    /// Forgets the drawing on screen so the next sync reads the (new) `free` file.
+    pub fn loaded_reset(&mut self) {
+        self.loaded = None;
+    }
+
     /// What is on screen: the drawing, or the reason there is none (`None`: not loaded yet).
     pub fn loading_flag(&self) -> bool {
         self.loading
@@ -254,6 +262,10 @@ impl SomaApp {
     /// The drawing file of the selected sheet: (relative path, absolute path).
     fn selected_dxf(&self) -> Option<(String, PathBuf)> {
         let m = self.model.as_ref()?;
+        if let Some(rel) = &self.files.drawings.free {
+            let abs = soma_core::paths::resolve_inside(&m.dir, rel).ok()?;
+            return Some((rel.clone(), abs));
+        }
         let id = self.files.drawings.selected.as_ref()?;
         let d = self
             .jobs
@@ -486,7 +498,8 @@ impl SomaApp {
                         this.files.drawings.loaded = None;
                         cx.notify();
                     })),
-            );
+            )
+            .child(self.drawings_mode_chips(cx));
         let sheet = sel
             .as_ref()
             .and_then(|s| {
@@ -497,6 +510,7 @@ impl SomaApp {
             .cloned();
         if let Some(d) = &sheet {
             let has_dxf = d["dxf"].as_str().is_some();
+            bar = bar.child(self.drawing_sheet_actions(d, cx));
             bar = bar
                 .child(
                     chip("dw-exp-dxf", "DXF ...", false)
@@ -560,6 +574,7 @@ impl SomaApp {
                     .on_click(cx.listener(
                         move |this, _: &ClickEvent, _, cx| {
                             this.files.drawings.selected = Some(id.clone());
+                            this.files.drawings.free = None;
                             this.files.drawings.loaded = None;
                             cx.notify();
                         },
@@ -591,9 +606,16 @@ impl SomaApp {
                         .child(meta),
                 );
             }
-            root = root.child(self.drawing_area(sheet.as_ref(), cx));
-            if let Some(d) = &sheet {
-                root = root.child(self.drawing_details(d, cx));
+            if super::drawings_ext::all_sheets() {
+                root = root.child(self.drawings_all_pages(&list.drawings, cx));
+            } else {
+                root = root.child(self.drawing_area(sheet.as_ref(), cx));
+                if let Some(d) = &sheet {
+                    if let Some(card) = self.drawing_card(d, cx) {
+                        root = root.child(card);
+                    }
+                    root = root.child(self.drawing_details(d, cx));
+                }
             }
         }
         // sheets that did not build
@@ -734,6 +756,9 @@ impl SomaApp {
                 let bbox = d.bbox;
                 let dd = d.clone();
                 let vv = view.clone();
+                // the hovered and the selected view or dimension of the sheet, in sheet mm (drawings_ext)
+                let (hov_box, sel_box) = super::drawings_ext::marks_for(sheet);
+                let origin = d.origin;
                 let area = canvas(
                     move |bounds, _, _| bounds,
                     move |_, bounds, window, _| {
@@ -743,10 +768,29 @@ impl SomaApp {
                             v.fit(dd.bbox);
                         }
                         paint_dxf(window, bounds, &dd, &v);
+                        if let Some(b) = hov_box {
+                            super::drawings_ext::paint_box(window, bounds, &v, origin, b, 0x9d7cf0);
+                        }
+                        if let Some(b) = sel_box {
+                            super::drawings_ext::paint_box(window, bounds, &v, origin, b, 0xf59f3a);
+                        }
                     },
                 )
                 .size_full();
                 let (v1, v2, v3, v4) = (view.clone(), view.clone(), view.clone(), view.clone());
+                // where on the sheet (mm) a pixel of the area is: the drawing's origin plus its relative point
+                let sheet_json = Some(sheet.clone());
+                let (sh_move, sh_up) = (sheet_json.clone(), sheet_json);
+                let (vm, vu) = (view.clone(), view.clone());
+                let at_sheet = move |v: &DxfView, pos: Point<Pixels>| {
+                    let o = v.bounds.origin;
+                    let (x, y) = v.to_model(
+                        f64::from(f32::from(pos.x - o.x)),
+                        f64::from(f32::from(pos.y - o.y)),
+                    );
+                    (x + origin[0], y + origin[1])
+                };
+                let (at_move, at_up) = (at_sheet.clone(), at_sheet);
                 let surface = div()
                     .id("dw-surface")
                     .flex_1()
@@ -772,7 +816,7 @@ impl SomaApp {
                             v.drag = Some((ev.position, cx0, cy0));
                         }),
                     )
-                    .on_mouse_move(cx.listener(move |_, ev: &MouseMoveEvent, _, cx| {
+                    .on_mouse_move(cx.listener(move |this, ev: &MouseMoveEvent, _, cx| {
                         let mut v = v3.borrow_mut();
                         if let (Some((from, cx0, cy0)), Some(_)) = (v.drag, ev.pressed_button) {
                             let s = v.scale;
@@ -780,12 +824,29 @@ impl SomaApp {
                             v.cy = cy0 + f64::from(f32::from(ev.position.y - from.y)) / s;
                             v.fitted = false;
                             cx.notify();
+                        } else if let Some(sh) = &sh_move {
+                            // hover: mark the view or dimension under the pointer
+                            let (x, y) = at_move(&vm.borrow(), ev.position);
+                            if this.drawing_hover(sh, x, y) {
+                                cx.notify();
+                            }
                         }
                     }))
                     .on_mouse_up(
                         MouseButton::Left,
-                        cx.listener(move |_, _: &MouseUpEvent, _, _| {
+                        cx.listener(move |this, ev: &MouseUpEvent, _, cx| {
+                            // a click (the pointer did not travel) selects, a drag only pans
+                            let moved = v4.borrow().drag.is_some_and(|(from, _, _)| {
+                                let (dx, dy) = (ev.position.x - from.x, ev.position.y - from.y);
+                                f32::from(dx).hypot(f32::from(dy)) > 4.0
+                            });
                             v4.borrow_mut().drag = None;
+                            if !moved {
+                                if let Some(sh) = &sh_up {
+                                    let (x, y) = at_up(&vu.borrow(), ev.position);
+                                    this.drawing_click(sh, x, y, cx);
+                                }
+                            }
                         }),
                     );
                 col = col.child(surface);
@@ -830,6 +891,13 @@ impl SomaApp {
                         let v = view.clone();
                         cx.listener(move |_, _: &ClickEvent, _, cx| {
                             v.borrow_mut().fit(bbox);
+                            cx.notify();
+                        })
+                    }))
+                    .child(tool_btn("dw-fitw", "fitw").on_click({
+                        let v = view.clone();
+                        cx.listener(move |_, _: &ClickEvent, _, cx| {
+                            super::drawings_ext::fit_width(&mut v.borrow_mut(), bbox);
                             cx.notify();
                         })
                     }));
@@ -916,7 +984,7 @@ impl SomaApp {
     }
 
     /// Views, dimensions and warnings of the sheet (the card of the Electron view), as short lists.
-    fn drawing_details(&mut self, d: &serde_json::Value, _cx: &mut Context<Self>) -> AnyElement {
+    fn drawing_details(&mut self, d: &serde_json::Value, cx: &mut Context<Self>) -> AnyElement {
         let mut col = div()
             .id("dw-details")
             .flex_none()
@@ -941,25 +1009,58 @@ impl SomaApp {
         let views = d["views"].as_array().cloned().unwrap_or_default();
         if !views.is_empty() {
             col = col.child(head("VIEWS"));
-            for v in &views {
+            for (vi, v) in views.iter().enumerate() {
                 let at = match (v["file"].as_str(), v["line"].as_i64()) {
                     (Some(f), Some(l)) => format!(" \u{b7} {f}:{l}"),
                     (Some(f), None) => format!(" \u{b7} {f}"),
                     _ => String::new(),
                 };
-                col = col.child(div().text_size(px(12.)).text_color(c(TX2)).child(format!(
-                    "{} \u{b7} {} \u{b7} {}{at}",
-                    v["name"].as_str().unwrap_or(""),
-                    v["kind"].as_str().unwrap_or("view"),
-                    v["scale"].as_str().unwrap_or("")
-                )));
+                // a click marks the view on the sheet and shows it in 3D (drawlink)
+                let sheet = d.clone();
+                let on = super::drawings_ext::selected().is_some_and(|m| {
+                    m.hit == super::drawings_ext::Hit::View(vi)
+                        && Some(m.sheet.as_str()) == d["id"].as_str()
+                });
+                col = col.child(
+                    div()
+                        .id(("dw-view-row", vi))
+                        .px(px(4.))
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|x| x.bg(c(S3)))
+                        .when(on, |x| x.bg(c(S3)))
+                        .text_size(px(12.))
+                        .text_color(c(TX2))
+                        .child(format!(
+                            "{} \u{b7} {} \u{b7} {}{at}",
+                            v["name"].as_str().unwrap_or(""),
+                            v["kind"].as_str().unwrap_or("view"),
+                            v["scale"].as_str().unwrap_or("")
+                        ))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            let m = super::drawings_ext::Marked {
+                                sheet: sheet["id"].as_str().unwrap_or("").to_string(),
+                                hit: super::drawings_ext::Hit::View(vi),
+                            };
+                            this.drawing_select(&sheet, Some(m), cx)
+                        })),
+                );
             }
         }
         let dims = d["dims"].as_array().cloned().unwrap_or_default();
         if !dims.is_empty() {
             col = col.child(head("DIMENSIONS"));
-            for dm in dims.iter().take(30) {
-                col = col.child(div().text_size(px(12.)).text_color(c(TX2)).child(format!(
+            for (di, dm) in dims.iter().enumerate().take(30) {
+                let sheet = d.clone();
+                col = col.child(div().id(("dw-dim-row", di)).px(px(4.)).rounded(px(4.)).cursor_pointer().hover(|x| x.bg(c(S3)))
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        let m = super::drawings_ext::Marked {
+                            sheet: sheet["id"].as_str().unwrap_or("").to_string(),
+                            hit: super::drawings_ext::Hit::Dim(di),
+                        };
+                        this.drawing_select(&sheet, Some(m), cx)
+                    }))
+                    .text_size(px(12.)).text_color(c(TX2)).child(format!(
                         "{}{}",
                         dm["text"]
                             .as_str()
@@ -976,12 +1077,24 @@ impl SomaApp {
         let warns = d["warnings"].as_array().cloned().unwrap_or_default();
         if !warns.is_empty() {
             col = col.child(head("WARNINGS"));
-            for w in &warns {
+            for (wi, w) in warns.iter().enumerate() {
+                // a warning with a place in the code opens it there
+                let at = w["file"].as_str().map(|f| (f.to_string(), w["line"].as_u64().unwrap_or(1).max(1)));
+                let has = at.is_some();
                 col = col.child(
                     div()
+                        .id(("dw-warn-row", wi))
+                        .px(px(4.))
+                        .rounded(px(4.))
+                        .when(has, |x| x.cursor_pointer().hover(|x| x.bg(c(S3))))
                         .text_size(px(12.))
                         .text_color(c(ACC_TX))
-                        .child(w["message"].as_str().unwrap_or("").to_string()),
+                        .child(w["message"].as_str().unwrap_or("").to_string())
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            if let Some((f, l)) = at.clone() {
+                                this.drawing_open_code(f, l, cx);
+                            }
+                        })),
                 );
             }
         }

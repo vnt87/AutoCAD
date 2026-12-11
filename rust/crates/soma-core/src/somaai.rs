@@ -94,6 +94,8 @@ pub struct PiClient {
     stderr_tail: Arc<Mutex<String>>,
     /// SOMA ends pi itself (model left, chat stopped): its exit is no error then.
     stopping: Arc<Mutex<bool>>,
+    /// pi's output ended (the reader thread saw the pipe close): the process is gone.
+    ended: Arc<Mutex<bool>>,
 }
 
 impl PiClient {
@@ -135,6 +137,8 @@ impl PiClient {
         let (tx, events) = channel();
         let stderr_tail = Arc::new(Mutex::new(String::new()));
         let stopping = Arc::new(Mutex::new(false));
+        let ended = Arc::new(Mutex::new(false));
+        let ended_w = ended.clone();
 
         let p = pending.clone();
         thread::spawn(move || {
@@ -173,6 +177,9 @@ impl PiClient {
                 }
             }
             // pi ended: whoever still waits gets an answer
+            if let Ok(mut e) = ended_w.lock() {
+                *e = true;
+            }
             if let Ok(mut map) = p.lock() {
                 for (_, s) in map.drain() {
                     let _ = s.send(AiResult::err("SOMA AI has stopped."));
@@ -205,6 +212,7 @@ impl PiClient {
             events: Mutex::new(events),
             stderr_tail,
             stopping,
+            ended,
         };
         let ready = client.request(json!({"type": "get_state"}), REQUEST_TIMEOUT);
         if !ready.ok {
@@ -371,6 +379,18 @@ impl PiClient {
         }
     }
 
+    /// How long each finished task of the open conversation took ("Worked for" in a reopened one): pi keeps only the
+    /// start of a message, the end is the time its session entry was written. `get_entries` is not a command of the
+    /// chat (`COMMANDS`), SOMA asks it itself. Empty when pi cannot say.
+    pub fn run_times(&self) -> Vec<(String, f64)> {
+        let r = self.request(json!({"type": "get_entries"}), REQUEST_TIMEOUT);
+        let Some(d) = r.data.filter(|_| r.ok) else {
+            return Vec::new();
+        };
+        let entries = d["entries"].as_array().cloned().unwrap_or_default();
+        run_durations(&entries, &d["leafId"])
+    }
+
     /// The messages of the open conversation (`get_messages`), for showing an earlier one.
     pub fn messages(&self) -> Result<Vec<Value>, String> {
         let r = self.command(&json!({"type": "get_messages"}));
@@ -406,6 +426,14 @@ impl PiClient {
         }
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+
+    /// pi's output ended without SOMA stopping it: the chat offers "Start SOMA AI again". Works on a shared handle
+    /// (the app holds the client in an `Arc`), unlike `exited_unexpectedly`.
+    pub fn crashed(&self) -> Option<String> {
+        let stopping = self.stopping.lock().map(|s| *s).unwrap_or(false);
+        let ended = self.ended.lock().map(|e| *e).unwrap_or(false);
+        (ended && !stopping).then(|| self.explain("SOMA AI stopped unexpectedly."))
     }
 
     /// The process ended by itself (not stopped by SOMA)?

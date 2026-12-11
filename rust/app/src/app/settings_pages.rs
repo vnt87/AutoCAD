@@ -666,11 +666,9 @@ impl SomaApp {
             .into_any_element()
     }
 
+    /// The skill library (skills_lib.rs): levels for new models, and the editor for your own skills.
     fn skills_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        div().flex().flex_col().gap_2()
-            .child(div().text_color(c(TX2)).child("Skills are rules and know-how the agent reads in every model: what to do, how to name parts, how to use soma. Each skill is off, on demand or always on."))
-            .child(div().child(Button::new("st-skills").small().primary().label("Open the Skills page").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.show_page(super::panels::Page::Skills, cx)))))
-            .into_any_element()
+        self.skills_tab_lib(cx)
     }
 
     fn shortcuts_tab(&mut self, s: &serde_json::Value) -> AnyElement {

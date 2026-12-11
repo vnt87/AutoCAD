@@ -197,14 +197,33 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
   const rBcs = el('button', { className: 'tgl', title: 'Show supports and loads of the load case' }, icon('target', 14, 1.9), 'Load case');
   rBcs.setAttribute('aria-pressed', 'true');
   const rClose = el('button', { className: 'ibtn s', title: 'Close the analysis and show the model', ariaLabel: 'Close the analysis' }, icon('x', 15, 2));
-  rBar.append(rName, el('span', { className: 'grow' }), rField, rDeform, rBcs, el('span', { className: 'vsep' }), rClose);
+  // Static shape: the solved deformation breathes from 0 to the full scale and back (the colors stay the solved case)
+  const rPlay = el('button', { className: 'tgl', title: 'Play the static deformation as a cycle. Colors and values stay the solved load case.' }, icon('play', 14, 1.9), 'Static shape');
+  rPlay.setAttribute('aria-pressed', 'false');
+  // Color scale: Auto, Min-max or a range of your own
+  const rScaleBtn = el('button', { className: 'tgl', title: 'Color scale: automatic, minimum to maximum, or your own limits' }, icon('sliders', 14, 1.9), 'Scale: Auto');
+  rScaleBtn.setAttribute('aria-expanded', 'false');
+  rBar.append(rName, el('span', { className: 'grow' }), rField, rDeform, rPlay, rScaleBtn, rBcs, el('span', { className: 'vsep' }), rClose);
+  const rLo = el('input', { type: 'number', className: 'rs-in', step: 'any', ariaLabel: 'Lowest value of the color scale' });
+  const rHi = el('input', { type: 'number', className: 'rs-in', step: 'any', ariaLabel: 'Highest value of the color scale' });
+  const rUnit = el('span', { className: 'rs-unit' });
+  const rCustom = el('div', { className: 'rs-custom', hidden: true }, rLo, el('span', { textContent: 'to' }), rHi, rUnit);
+  const rModes: Record<RangeMode, HTMLButtonElement> = {
+    auto: el('button', { className: 'rs-opt', textContent: 'Auto', title: 'The range the analysis suggests' }),
+    minmax: el('button', { className: 'rs-opt', textContent: 'Min\u2013max', title: 'From the smallest to the largest value in the model' }),
+    custom: el('button', { className: 'rs-opt', textContent: 'Custom', title: 'Type your own limits' }),
+  };
+  for (const [k, b] of Object.entries(rModes)) { b.dataset.range = k; b.setAttribute('role', 'radio'); }
+  const rScale = el('div', { className: 'float rs-scale', hidden: true, ariaLabel: 'Color scale' }, el('div', { className: 'rs-scale-h', textContent: 'Color scale' }), el('div', { className: 'rs-opts' }, rModes.auto, rModes.minmax, rModes.custom), rCustom);
+  rScale.setAttribute('role', 'dialog');
   const tipDot = el('span', { className: 'rs-tip-dot' });
   const tipVal = el('b');
   const tipName = el('div', { className: 'rs-tip-n' });
   const tip = el('div', { className: 'rs-tip', hidden: true }, el('div', { className: 'rs-tip-v' }, tipDot, tipVal), tipName);
-  mount.append(animBar, rBar, tip);
+  mount.append(animBar, rBar, rScale, tip);
 
-  let resultActive = false, resultId = '', rangeMode: 'auto' | 'minmax' = 'auto', units: 'mm' | 'in' = 'mm', rseq = 0, pinned: ResultProbe | null = null;
+  type RangeMode = 'auto' | 'minmax' | 'custom';
+  let resultActive = false, resultId = '', rangeMode: RangeMode = 'auto', custom: { key: string; range: [number, number] } | null = null, units: 'mm' | 'in' = 'mm', rseq = 0, pinned: ResultProbe | null = null;
   const qtyText = (v: number, unit: string, digits = 2): string => {
     let x = v, u = unit, dg = digits;
     if (units === 'in') {
@@ -213,6 +232,10 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
     }
     return `${(+x.toFixed(dg)).toLocaleString('en-US')}${u === '°' ? '°' : u ? ` ${u}` : ''}`;
   };
+  /** Limits are typed in the units shown (inches, psi) and kept in SOMA's (mm, MPa), as in the Electron legend. */
+  const toShown = (v: number, unit: string): number => (units === 'in' ? (unit === 'mm' ? v / MM_PER_INCH : unit === 'MPa' ? v * 145.0377377 : v) : v);
+  const fromShown = (v: number, unit: string): number => (units === 'in' ? (unit === 'mm' ? v * MM_PER_INCH : unit === 'MPa' ? v / 145.0377377 : v) : v);
+  const shownUnit = (unit: string): string => (units === 'in' ? (unit === 'mm' ? 'in' : unit === 'MPa' ? 'psi' : unit) : unit);
   const probeText = (p: ResultProbe): string => {
     const m = layer.view;
     if (!m) return '';
@@ -229,6 +252,7 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
     return {
       type: 'result_state', active: resultActive, id: resultId, field: layer.field, fields: (['value', 'stress', 'disp', 'press'] as ResultField[]).filter((f) => layer.available(f)),
       scale: layer.scale, autoScale: layer.autoScale, bcs: layer.bcsVisible, fem: layer.isFem, rangeMode, range: m ? m.range : null,
+      custom: custom ? custom.range : null, playing: shapePlaying, playScale: shapeScale, playTime: +shapeTime.toFixed(3),
       probe: pinned,
     };
   };
@@ -236,7 +260,7 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
   const paintLegend = () => {
     const m = layer.view;
     if (!m || !resultActive) { viewer.setPainter(null); return; }
-    const note = layer.deformNote();
+    const note = shapePlaying || shapeTime > 0 ? `Static shape cycle: 0\u2013${(+shapeScale.toPrecision(3)).toLocaleString('en-US')}\u00d7 deformation` : layer.deformNote();
     viewer.setPainter((g, w, h) => paintOverlay(g, w, h, { legend: m, legendNote: note }));
   };
   const renderRBar = () => {
@@ -252,18 +276,107 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
     rDeform.value = String(layer.scale);
     rBcs.setAttribute('aria-pressed', String(layer.bcsVisible));
     rName.textContent = layer.view?.title ?? '';
+    renderPlayBtn();
+    rScaleBtn.hidden = false;
   };
   const applyDisplay = () => {
     const f = layer.field;
-    layer.setDisplay(f, rangeMode === 'minmax' ? layer.dataRange(f) : null);
+    let range: [number, number] | null = null;
+    if (rangeMode === 'minmax') range = layer.dataRange(f);
+    else if (rangeMode === 'custom') {
+      // Starts from the automatic range of the shown quantity; another quantity or result starts again
+      const key = `${resultId}/${f}`;
+      if (custom?.key !== key) custom = { key, range: layer.autoRange(f).map((x) => +x.toPrecision(3)) as [number, number] };
+      range = custom.range;
+    }
+    layer.setDisplay(f, range);
     paintLegend();
     renderRBar();
+    renderScale();
     postResult();
   };
+  const renderScale = () => {
+    for (const [k, b] of Object.entries(rModes)) b.setAttribute('aria-checked', String(k === rangeMode));
+    rScaleBtn.replaceChildren(icon('sliders', 14, 1.9), `Scale: ${{ auto: 'Auto', minmax: 'Min\u2013max', custom: 'Custom' }[rangeMode]}`);
+    rCustom.hidden = rangeMode !== 'custom';
+    const unit = layer.view?.unit ?? '';
+    rUnit.textContent = shownUnit(unit);
+    if (custom && rangeMode === 'custom' && document.activeElement !== rLo && document.activeElement !== rHi) {
+      rLo.value = String(+toShown(custom.range[0], unit).toPrecision(4));
+      rHi.value = String(+toShown(custom.range[1], unit).toPrecision(4));
+      rLo.classList.remove('bad'); rHi.classList.remove('bad');
+    }
+  };
+  /** Own limits: valid when lowest is below highest, else the fields are marked and nothing changes. */
+  const setCustom = (lo: number, hi: number, shownUnits = true): boolean => {
+    const unit = layer.view?.unit ?? '';
+    const a = shownUnits ? fromShown(lo, unit) : lo, b = shownUnits ? fromShown(hi, unit) : hi;
+    const ok = Number.isFinite(a) && Number.isFinite(b) && a < b;
+    rLo.classList.toggle('bad', !ok); rHi.classList.toggle('bad', !ok);
+    if (!ok) return false;
+    custom = { key: `${resultId}/${layer.field}`, range: [a, b] };
+    rangeMode = 'custom';
+    layer.setDisplay(layer.field, custom.range);
+    paintLegend(); renderRBar(); renderScale(); postResult();
+    return true;
+  };
+
+  // ---- static shape: a four-second cycle of the deformation, colors and values stay the solved case ----
+  let shapePlaying = false, shapeTime = 0, shapeScale = 0, shapeLast = 0, shapeRaf = 0;
+  const shapeApply = () => {
+    const fraction = (1 + Math.cos((Math.PI * shapeTime) / 2)) / 2;
+    layer.setScale(shapeScale * fraction);
+    tip.hidden = true;
+    paintLegend();
+  };
+  const shapePause = () => {
+    if (!shapePlaying) return;
+    shapePlaying = false;
+    cancelAnimationFrame(shapeRaf);
+    renderPlayBtn();
+    postResult();
+  };
+  const renderPlayBtn = () => {
+    rPlay.replaceChildren(icon(shapePlaying ? 'pause' : 'play', 14, 1.9), 'Static shape');
+    rPlay.setAttribute('aria-pressed', String(shapePlaying));
+    rPlay.setAttribute('aria-label', shapePlaying ? 'Pause deformation' : 'Play deformation');
+    rPlay.hidden = !layer.isFem || layer.autoScale <= 0;
+  };
+  const shapePlay = () => {
+    if (shapePlaying || !resultActive || !layer.isFem || layer.autoScale <= 0) return;
+    if (!shapeScale) shapeScale = layer.autoScale;
+    shapePlaying = true;
+    shapeLast = performance.now();
+    tip.hidden = true;
+    renderPlayBtn();
+    postResult();
+    const tick = (now: number) => {
+      if (!shapePlaying) return;
+      shapeTime += (now - shapeLast) / 1000;
+      shapeLast = now;
+      shapeApply();
+      shapeRaf = requestAnimationFrame(tick);
+    };
+    shapeRaf = requestAnimationFrame(tick);
+  };
+  /** Sample the cycle at a time (hidden windows run no requestAnimationFrame, so the self test uses this). */
+  const shapeAt = (seconds: number) => {
+    if (!shapePlaying) return;
+    shapeTime = seconds;
+    shapeLast = performance.now();
+    shapeApply();
+    postResult();
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) shapePause(); });
   function resultOff(): void {
     if (!resultActive) return;
     rseq++;
     resultActive = false;
+    shapePause();
+    shapeTime = 0;
+    shapeScale = 0;
+    rScale.hidden = true;
+    rScaleBtn.setAttribute('aria-expanded', 'false');
     rBar.hidden = true;
     tip.hidden = true;
     pinned = null;
@@ -282,6 +395,9 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
       resultActive = true;
       resultId = id;
       pinned = null;
+      shapePause();
+      shapeTime = 0;
+      shapeScale = 0;
       rBar.hidden = false;
       rangeMode = 'auto';
       applyDisplay();
@@ -291,7 +407,17 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
     }
   }
   rField.addEventListener('change', () => { layer.setDisplay(rField.value as ResultField, null); rangeMode = 'auto'; applyDisplay(); });
-  rDeform.addEventListener('change', () => { layer.setScale(Number(rDeform.value)); tip.hidden = true; paintLegend(); postResult(); });
+  rDeform.addEventListener('change', () => { shapePause(); shapeTime = 0; shapeScale = Number(rDeform.value); layer.setScale(shapeScale); tip.hidden = true; paintLegend(); postResult(); });
+  rPlay.addEventListener('click', () => (shapePlaying ? shapePause() : shapePlay()));
+  rScaleBtn.addEventListener('click', () => {
+    rScale.hidden = !rScale.hidden;
+    rScaleBtn.setAttribute('aria-expanded', String(!rScale.hidden));
+    renderScale();
+  });
+  for (const [k, b] of Object.entries(rModes)) b.addEventListener('click', () => { rangeMode = k as RangeMode; applyDisplay(); });
+  const typed = () => { setCustom(rLo.valueAsNumber, rHi.valueAsNumber); };
+  rLo.addEventListener('input', typed);
+  rHi.addEventListener('input', typed);
   rBcs.addEventListener('click', () => { layer.setBcsVisible(!layer.bcsVisible); renderRBar(); postResult(); });
   rClose.addEventListener('click', () => resultOff());
   // The value under the pointer follows it as a small tip; a click keeps the spot for "Send to agent"
@@ -342,8 +468,16 @@ export function installOverlays(d: OverlayDeps): { handle(m: Message): boolean; 
         case 'result_show': void resultShow(String(m.url), String(m.id)); return true;
         case 'result_hide': resultOff(); return true;
         case 'result_field': layer.setDisplay(m.field as ResultField, null); rangeMode = 'auto'; applyDisplay(); return true;
-        case 'result_range': rangeMode = m.mode === 'minmax' ? 'minmax' : 'auto'; applyDisplay(); return true;
-        case 'result_scale': layer.setScale(Number(m.scale) || 0); paintLegend(); renderRBar(); postResult(); return true;
+        case 'result_range':
+          if (m.mode === 'custom') {
+            rangeMode = 'custom';
+            if (typeof m.lo === 'number' && typeof m.hi === 'number') { if (!setCustom(m.lo, m.hi, m.shown !== false)) applyDisplay(); } else applyDisplay();
+          } else { rangeMode = m.mode === 'minmax' ? 'minmax' : 'auto'; applyDisplay(); }
+          return true;
+        case 'result_play': if (m.on === false) shapePause(); else shapePlay(); return true;
+        case 'result_play_at': shapeAt(Number(m.t) || 0); return true;
+        case 'result_scale_menu': rScale.hidden = !m.on; rScaleBtn.setAttribute('aria-expanded', String(!!m.on)); renderScale(); return true;
+        case 'result_scale': shapePause(); shapeTime = 0; shapeScale = Number(m.scale) || 0; layer.setScale(shapeScale); paintLegend(); renderRBar(); postResult(); return true;
         case 'result_bcs': layer.setBcsVisible(!!m.on); renderRBar(); postResult(); return true;
         case 'result_units': units = m.units === 'in' ? 'in' : 'mm'; return true;
         case 'result_spot': if (Array.isArray(m.at) && m.at.length >= 3) spot(m.at.map(Number)); return true;

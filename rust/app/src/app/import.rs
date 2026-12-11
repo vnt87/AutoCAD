@@ -35,6 +35,7 @@ pub struct FilesUi {
     pub drawings: drawings_view::DrawingsUi,
     pub skills: skills_panel::SkillsUi,
     pub components: components_panel::ComponentsUi,
+    pub tree: super::filetree_ops::TreeUi,
 }
 
 /// A question the person has to answer before something is replaced or inserted.
@@ -793,6 +794,16 @@ impl SomaApp {
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.menu = None;
                     this.export_clicked(true, window, cx)
+                })),
+            )
+            .child(
+                entry(
+                    "exp-cq",
+                    "As CadQuery script ...",
+                    "A plain script that runs in CadQuery without SOMA, a folder when the model has parts.",
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.export_cadquery(window, cx)
                 })),
             );
         p

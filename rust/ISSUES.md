@@ -170,3 +170,25 @@ Done and checked (macOS only, a scratch `SOMA_USER_DATA`, real `SOMA_PYTHON`):
 - Compact layout: `SOMA_SELFTEST=<log> SOMA_SELFTEST_UI=compact SOMA_SELFTEST_SECS=60` (`app/compact.rs`) resizes the window to 600 px, walks Model, Agent, Parameters and the nine More chips, goes back to Model, widens to 1280. Every area logs `compact: rendered <area> width 600 webview_visible <bool>`. All areas rendered without a panic; the native viewer is shown only on Model (`Some(true)`), hidden on every other tab. No bug found. Not seen on screen (I-013); the widening back to the desktop layout is not logged.
 - History strip: `SOMA_SELFTEST_UI=history SOMA_SELFTEST_SECS=100` (`app/selftest_history.rs`) adds a second version, calls `preview_version` (what a dot click calls; the click itself is not synthesized), reads the viewer's banner (`Preview - version 1 of 3`), goes back with `viewer_back_to_model` (the Now dot's handler, banner empty again), previews again and sends the viewer's `restore` request: a new commit `Restored version: ...`, model.py back to the old text, no banner. The other UI self test stages in `viewer_ext.rs` are skipped when `SOMA_SELFTEST_UI` is set. No bug found in the strip.
 - macOS package: `scripts/package-macos.sh` re-run (release, no Python): SOMA.app 69 MB, zip and dmg built, Info.plist valid. A copy of the app run from another folder with `SOMA_SELFTEST` took its resources from `Contents/Resources`, created a model from the bundled template, loaded the viewer (`Loaded { parts: ["Body", "Lid"] ... }`). No script bug found. Unsigned; Python not bundled.
+
+## I-038: Viewer tools, animation and drawings gaps (areas V, AN, AM, D)
+Done (compiled, 67 app tests and the workspace tests pass; not seen on screen, I-013):
+- Viewer side `viewer/src/tools2.ts` (dist rebuilt): component marks and Update in the tree, F3, "Export this part", drawing link (`DrawingLink` reused), video player card with frame step, WebGL failure card. Rust side `app/src/app/viewer_tools.rs`, `drawings_ext.rs`, `videos.rs`.
+- Animation panel: Videos list by folder with transport and a context menu (play, rename, show in file manager, trash).
+- Result bar: "Static shape" play (4 s cos cycle) and the colour scale menu (Auto, Min-max, Custom in shown units).
+- Drawings: One sheet / All sheets (stacked, fit width), click a view or dimension to show it in 3D, warnings jump to code, "Send to agent" for a sheet or an item (through `insert_to_agent`, clipboard plus route).
+Not done:
+- AM03 "Make video": needs a video encoder (mediabunny is not installed, no verified WebCodecs or ffmpeg path) and the hidden render window per frame. Videos made by the agent or `soma render` do show up and play.
+- D02 PDF pages: PDFium is not bundled (I-028); only the PNG fallback.
+- Video markup (draw on a paused frame) is not ported.
+- The `tools_state` self test message is sent by the viewer but no `SOMA_SELFTEST_UI` stage reads it yet.
+
+## I-039: External agents bridge (rows X04 to X13)
+Done and checked end to end (macOS, `scripts/test-external.sh` with a real `SOMA_PYTHON`, real `soma app` tools, no screen capture): start flags `--soma-window`, `--soma-headless`, `--soma-open=<file|folder|workspace folder>`, `--soma-new=<name>` (`app/external_cmds.rs`, `main.rs` creates the window with `show: false` when headless); routes `new`, `open` (file and folder), `show` (reveals a headless window), `save` (file, asks where when never saved, never replaces a foreign file unasked; the reply now has `zipPath` at the top level as `soma mcp` reads it), `screenshot`, idle close of a headless window after 15 minutes (`SOMA_HEADLESS_IDLE_S`, never while a request runs, the open lock is released), 20 s close after a failed start, `openError` in `status`, the "An external agent ..." note once a minute. `python/soma/bridge.py` now also looks in the `SOMA-rs` data folder, otherwise `soma mcp` could not find the Rust app without `SOMA_USER_DATA`.
+Not done:
+- `screenshot` is the 3D view only (the viewer's snapshot), not the whole window with menus and panels: GPUI 0.2.2 has no window capture and the system capture needs a permission (I-013). The reply says so in `note`.
+- Video render (X11) is still refused with the explanation in `soma_core::render` (needs a video encoder in the viewer).
+- `status` reports `minimized: false` always (no query in GPUI) and has no `unsaved`/`build` fields (the Electron status adds them).
+- X09: `install_packages` is not a bridge route in the Electron app either; `soma mcp`/`soma app install` run pip in Python (verified: it runs and fails cleanly for a bad name).
+- The tabs of Settings > General (agent CLI) that a shown headless window should open are not ported (OpenPrefs gap).
+- Not seen on screen; Windows and Linux untested (`process_group` is unix only; Windows needs a detached creation flag).

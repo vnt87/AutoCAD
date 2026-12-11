@@ -150,11 +150,11 @@ pub fn norm(t: &str) -> String {
     t.replace("\r\n", "\n").replace('\r', "\n")
 }
 
-static VAR_LINE: LazyLock<Regex> =
+pub(crate) static VAR_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^var\s+([a-z][a-z0-9_]{0,30}):\s*(.*)$").expect("VAR_LINE"));
 static KV_LINE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^([a-z_]+):\s*(.*)$").expect("KV_LINE"));
-static PLACEHOLDER: LazyLock<Regex> =
+pub(crate) static PLACEHOLDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\{\{\s*([a-z][a-z0-9_]{0,30})\s*\}\}").expect("PLACEHOLDER"));
 static RANGE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(-?\d+(?:\.\d+)?)\s*\.\.\s*(-?\d+(?:\.\d+)?)$").expect("RANGE"));
@@ -165,7 +165,7 @@ static HEAD_VAR: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?m)^(var\s+([a-z][a-z0-9_]*):\s*)([^|\n]*)").expect("HEAD_VAR"));
 
 /// The header between two `---` lines: (its content, the length of the whole header with its lines). `^---\n([\s\S]*?)\n---\n?`
-fn front(text: &str) -> Option<(&str, usize)> {
+pub(crate) fn front(text: &str) -> Option<(&str, usize)> {
     let rest = text.strip_prefix("---\n")?;
     let at = rest.find("\n---")?;
     let end = 4 + at + 4;
@@ -177,7 +177,7 @@ fn front(text: &str) -> Option<(&str, usize)> {
     Some((&rest[..at], end))
 }
 
-fn js_number(s: &str) -> Option<f64> {
+pub(crate) fn js_number(s: &str) -> Option<f64> {
     let t = s.trim();
     if t.is_empty() {
         return Some(0.0);
@@ -187,7 +187,7 @@ fn js_number(s: &str) -> Option<f64> {
 
 /// A variable from the header: `default | unit | label | range or choices`. A range `20..80` makes a number, a list
 /// `PLA, PETG` a choice; entries `value=Shown` show another name in the interface.
-fn parse_var(name: &str, spec: &str) -> Option<VarDef> {
+pub(crate) fn parse_var(name: &str, spec: &str) -> Option<VarDef> {
     let mut it = spec.split('|').map(str::trim);
     let (def, unit, label, rule) = (
         it.next().unwrap_or(""),

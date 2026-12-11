@@ -9,7 +9,7 @@ mod timefmt;
 mod viewer;
 
 use gpui::{
-    App, AppContext as _, Application, Bounds, KeyBinding, Menu, MenuItem, WindowBounds,
+    App, AppContext as _, Application, Bounds, Menu, MenuItem, WindowBounds,
     WindowOptions, px, size,
 };
 use gpui_component::Root;
@@ -61,19 +61,15 @@ fn main() {
                 },
             ]);
             // Shortcuts: `secondary` is Cmd on macOS and Ctrl elsewhere
-            cx.bind_keys([
-                KeyBinding::new("secondary-s", app::SaveFile, None),
-                KeyBinding::new("secondary-shift-s", app::SaveModel, None),
-                KeyBinding::new("secondary-o", app::OpenFile, None),
-                KeyBinding::new("secondary-n", app::NewModel, None),
-                KeyBinding::new("secondary-,", app::ToggleSettings, None),
-                KeyBinding::new("secondary-b", app::BuildModel, None),
-                KeyBinding::new("secondary-q", app::Quit, None),
-            ]);
+            app::bind_keys(cx);
             let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
+            // A window an external agent works in without showing it (`--soma-headless`) until it calls `show`
+            let headless = app::headless_start();
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    show: !headless,
+                    focus: !headless,
                     ..Default::default()
                 },
                 |window, cx| {
@@ -82,6 +78,8 @@ fn main() {
                 },
             )
             .expect("open window");
-            cx.activate(true);
+            if !headless {
+                cx.activate(true);
+            }
         });
 }

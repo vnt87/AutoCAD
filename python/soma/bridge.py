@@ -57,7 +57,15 @@ def data_dirs():
     else:
         base = [Path(os.environ["XDG_CONFIG_HOME"])] if os.environ.get("XDG_CONFIG_HOME") else [home / ".config"]
         names = ["SOMA", "soma-app"]
-    return known + [d for d in (b / n for b in base for n in names) if d not in known]
+    # The Rust app (rust/, ADR-007) keeps its data in a folder of its own, SOMA-rs, so both apps can be installed
+    if sys.platform == "win32":
+        rs = [Path(os.environ["APPDATA"]) / "SOMA-rs"] if os.environ.get("APPDATA") else []
+    elif sys.platform == "darwin":
+        rs = [home / "Library" / "Application Support" / "SOMA-rs"]
+    else:
+        rs = ([Path(os.environ["XDG_DATA_HOME"]) / "SOMA-rs"] if os.environ.get("XDG_DATA_HOME") else []) + [home / ".local" / "share" / "SOMA-rs"]
+    out = known + [d for d in (b / n for b in base for n in names) if d not in known]
+    return out + [d for d in rs if d not in out]
 
 
 def _alive(pid):

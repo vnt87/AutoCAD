@@ -3,15 +3,20 @@
 
 use super::SomaApp;
 use crate::icons::icon;
-use crate::theme::{
-    ACC, ACC_TX, ERR, LINE, LINE2, OK, S1, S2, S3, TERM, TX, TX2, TX3, acc_line, c,
-};
+use crate::theme::{ACC, LINE, LINE2, OK, S2, S3, TERM, TX, TX2, TX3, acc_line, c};
 use gpui::{
-    AnyElement, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement as _, Styled, Window, div, px,
+    AnyElement, ClickEvent, Context, ExternalPaths, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement, SharedString, StatefulInteractiveElement as _, Styled, Window, div,
+    px,
 };
-use gpui_component::{Sizable as _, button::Button, input::Input, text::TextView};
-use soma_core::chat::{ChatItem, ToolState};
+use gpui_component::{
+    Sizable as _,
+    button::Button,
+    input::{Escape, Input, Paste},
+    text::TextView,
+};
+use soma_core::chat::ChatItem;
+use soma_core::chatview as view;
 
 fn header_btn(id: &'static str, name: &str) -> gpui::Stateful<gpui::Div> {
     div()
@@ -28,8 +33,19 @@ fn header_btn(id: &'static str, name: &str) -> gpui::Stateful<gpui::Div> {
 }
 
 impl SomaApp {
+    /// SOMA AI with its own tab row (the compact layout shows it alone).
     pub(super) fn agent_panel(
         &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.agent_panel_body(true, window, cx)
+    }
+
+    /// SOMA AI's chat. `with_tab`: draw its own tab row; the agent area (agent_tabs.rs) draws the tabs itself.
+    pub(super) fn agent_panel_body(
+        &mut self,
+        with_tab: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -84,17 +100,39 @@ impl SomaApp {
             .text_size(px(12.))
             .text_color(c(TX2))
             .child(icon("shield", 14.))
-            .child("Works with your permissions")
+            .child("Works with your permissions \u{b7}")
+            .child(
+                div()
+                    .id("ai-note-details")
+                    .cursor_pointer()
+                    .text_color(c(TX2))
+                    .hover(|d| d.text_color(c(TX)))
+                    .child("Details")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.aix.note_forced = true;
+                        cx.notify();
+                    })),
+            )
             .child(div().flex_1())
-            .child(if self.ai_starting {
-                "Starting ..."
-            } else if self.chat.running {
-                "Working ..."
-            } else {
-                ""
-            });
+            .children(
+                self.chat
+                    .running
+                    .then(|| div().text_color(c(ACC)).child(icon("spin", 13.))),
+            )
+            .child(
+                div()
+                    .id("ai-status")
+                    .text_color(c(if self.chat.running { ACC } else { TX3 }))
+                    .child(self.agent_status_text()),
+            );
 
-        let body: AnyElement = if let Some(list) = &self.sessions {
+        let session_q = self.aix.session_q.read(cx).value().to_string();
+        let model_q = self.aix.model_q.read(cx).value().to_string();
+        let body: AnyElement = if !self.aix.signed_in {
+            self.gate_card(cx)
+        } else if !self.aix.note_seen || self.aix.note_forced {
+            self.note_card(cx)
+        } else if let Some(list) = &self.sessions {
             let mut menu = div()
                 .id("session-menu")
                 .flex_1()
@@ -103,7 +141,8 @@ impl SomaApp {
                 .p(px(10.))
                 .flex()
                 .flex_col()
-                .gap(px(4.));
+                .gap(px(4.))
+                .child(Input::new(&self.aix.session_q).small());
             if list.is_empty() {
                 menu = menu.child(
                     div()
@@ -112,7 +151,11 @@ impl SomaApp {
                         .child("No earlier conversations in this model."),
                 );
             }
-            for (i, s) in list.iter().enumerate() {
+            for (i, s) in list
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| view::matches_query(&session_q, &[&s.title]))
+            {
                 let path = s.path.clone();
                 let label = format!(
                     "{} ({} messages)",
@@ -147,7 +190,8 @@ impl SomaApp {
                 .p(px(10.))
                 .flex()
                 .flex_col()
-                .gap(px(4.));
+                .gap(px(4.))
+                .child(Input::new(&self.aix.model_q).small());
             if list.is_empty() {
                 menu = menu.child(
                     div()
@@ -156,20 +200,43 @@ impl SomaApp {
                         .child("No models: sign in first (Settings > SOMA AI)."),
                 );
             }
-            for (i, (p, id, name)) in list.iter().enumerate() {
-                let (p2, id2) = (p.clone(), id.clone());
+            let mut k = 0usize;
+            for (heading, entries) in view::model_groups(list, &model_q) {
+                if !heading.is_empty() {
+                    menu = menu.child(
+                        div()
+                            .pt(px(8.))
+                            .px(px(10.))
+                            .text_size(px(11.))
+                            .text_color(c(TX3))
+                            .child(heading),
+                    );
+                }
+                for (p, id, name) in entries {
+                    let (p2, id2) = (p.clone(), id.clone());
+                    k += 1;
+                    menu = menu.child(
+                        div()
+                            .id(("model", k))
+                            .px(px(10.))
+                            .py(px(8.))
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(c(S3)))
+                            .child(format!("{name} ({p})"))
+                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.pick_model(&p2, &id2, cx)
+                            })),
+                    );
+                }
+            }
+            if k == 0 && !list.is_empty() {
                 menu = menu.child(
                     div()
-                        .id(("model", i))
                         .px(px(10.))
-                        .py(px(8.))
-                        .rounded(px(6.))
-                        .cursor_pointer()
-                        .hover(|d| d.bg(c(S3)))
-                        .child(format!("{name} ({p})"))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.pick_model(&p2, &id2, cx)
-                        })),
+                        .text_size(px(12.))
+                        .text_color(c(TX3))
+                        .child("No model matches the search."),
                 );
             }
             menu.into_any_element()
@@ -184,6 +251,7 @@ impl SomaApp {
         let images_row = self.composer_images_row(cx);
         let effort_menu = self.composer_effort_menu(cx);
         let composer_btns = self.composer_buttons(cx);
+        let stop = self.send_is_stop(cx);
         let composer = div().flex_none().p(px(12.)).child(
             div()
                 .rounded(px(10.))
@@ -245,19 +313,40 @@ impl SomaApp {
                                 .cursor_pointer()
                                 .bg(c(ACC))
                                 .text_color(c(0x1b1206))
-                                .child(icon("arrowup", 16.))
+                                .child(icon(if stop { "stop" } else { "arrowup" }, 16.))
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.send_chat(window, cx)
+                                    if this.send_is_stop(cx) {
+                                        this.agent_stop(cx)
+                                    } else {
+                                        this.send_chat(window, cx)
+                                    }
                                 })),
                         ),
                 ),
         );
 
         div()
+            .id("agent-panel")
             .size_full()
             .flex()
             .flex_col()
-            .child(tab)
+            // Esc stops SOMA AI while it works (the input passes Escape on when it has nothing to close)
+            .on_action(cx.listener(|this, _: &Escape, _, cx| {
+                if this.chat.running {
+                    this.agent_stop(cx);
+                    cx.stop_propagation();
+                }
+            }))
+            // a picture on the clipboard goes with the next message; text is pasted by the input itself
+            .capture_action(cx.listener(|this, _: &Paste, _, cx| {
+                if this.paste_picture(cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                this.drop_pictures(paths.paths(), cx)
+            }))
+            .children(with_tab.then_some(tab))
             .child(permissions)
             .child(body)
             .children(effort_menu)
@@ -265,7 +354,8 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The conversation: rows for tool calls, rendered text for the agent's answers, bubbles for the person's.
+    /// The conversation: steps merged into rows, cards for questions, rendered text for the agent's answers, bubbles for
+    /// the person's.
     fn conversation(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let mut list = div()
             .id("chat-list")
@@ -286,7 +376,21 @@ impl SomaApp {
             );
         }
         let items = self.chat.items.clone();
-        for (i, item) in items.into_iter().enumerate() {
+        let mut i = 0usize;
+        while i < items.len() {
+            // consecutive steps are one block (rows with a count, Details, Show changes)
+            if matches!(items[i], ChatItem::Tool { .. }) {
+                let mut j = i;
+                while j < items.len() && matches!(items[j], ChatItem::Tool { .. }) {
+                    j += 1;
+                }
+                let steps: Vec<(usize, ChatItem)> =
+                    (i..j).map(|k| (k, items[k].clone())).collect();
+                list = list.child(self.steps_block(steps, cx));
+                i = j;
+                continue;
+            }
+            let item = items[i].clone();
             list = list.child(match item {
                 ChatItem::User(t) => div().flex().justify_end().child(
                     div()
@@ -303,40 +407,41 @@ impl SomaApp {
                     window,
                     cx,
                 )),
-                ChatItem::Tool {
-                    name,
-                    state,
-                    detail,
-                    ..
-                } => {
-                    let (ic, col) = match state {
-                        ToolState::Running => ("spin", ACC),
-                        ToolState::Done => ("check", OK),
-                        ToolState::Failed => ("alert", ERR),
-                    };
-                    let first = detail
-                        .lines()
-                        .next()
-                        .unwrap_or("")
-                        .chars()
-                        .take(60)
-                        .collect::<String>();
-                    div()
-                        .h(px(32.))
-                        .px(px(12.))
-                        .flex()
-                        .items_center()
-                        .gap(px(10.))
-                        .rounded(px(6.))
-                        .bg(c(S2))
-                        .border_1()
-                        .border_color(c(LINE))
-                        .text_size(px(12.5))
-                        .child(div().text_color(c(col)).child(icon(ic, 14.)))
-                        .child(div().font_weight(FontWeight::MEDIUM).child(name))
-                        .child(div().flex_1().truncate().text_color(c(TX3)).child(first))
+                ChatItem::Tool { .. } => div(),
+                ChatItem::Notice(t) => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(c(TX3))
+                    .child(icon(
+                        if t.starts_with("Worked for") {
+                            "clock"
+                        } else if t.starts_with("You stopped") {
+                            "stop"
+                        } else {
+                            "info"
+                        },
+                        13.,
+                    ))
+                    .child(t),
+                ChatItem::Answered { ok, text } => div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(c(if ok { OK } else { TX3 }))
+                    .child(icon(if ok { "check" } else { "x" }, 13.))
+                    .child(text),
+                ChatItem::Permission { id, title, options } => {
+                    div().child(self.permission_card(id, title, options, cx))
                 }
-                ChatItem::Notice(t) => div().text_size(px(12.)).text_color(c(TX3)).child(t),
+                ChatItem::Ask { id, questions } => {
+                    div().child(self.ask_card(id, questions, window, cx))
+                }
+                ChatItem::Problem { text, crash } => {
+                    div().child(self.problem_card(i, text, crash, cx))
+                }
                 ChatItem::Question {
                     id,
                     method,
@@ -368,8 +473,8 @@ impl SomaApp {
                         .child(buttons)
                 }
             });
+            i += 1;
         }
-        let _ = (ACC_TX, S1);
         list.into_any_element()
     }
 }

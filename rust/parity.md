@@ -32,6 +32,8 @@ works for this process (I-013).
 
 ## Feature parity score
 
+> Superseded by `audit.md` (202 rows, strict static read of the code): 100 done, 37 partial, 65 missing, weighted 58.7%. The coarse 34-row table below overstated parity because it counted a panel as done when sub-features were absent. Use `audit.md` as the measure.
+
 Counted from the sections of the user guide (`app/resources/skills/soma-app.md`), one point per feature, half a point
 when it works but is incomplete. This is a self-assessment: the Electron app has no machine-readable feature list, and
 only macOS was run. Updated at each checkpoint; the target of the current goal is 95%.

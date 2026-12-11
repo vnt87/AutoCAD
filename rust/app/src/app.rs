@@ -1,7 +1,6 @@
 //! The window: recent models and the file tree on the left, the editor in the middle, the viewer on the right, the
 //! version history and a status line at the bottom.
 
-use crate::terminal::TerminalSession;
 use crate::{platform, viewer};
 use gpui::{
     AnyElement, App, ClickEvent, Context, Entity, FocusHandle, IntoElement, KeyDownEvent,
@@ -14,25 +13,42 @@ use gpui_component::{
     text::TextView,
 };
 mod agent;
+mod agent_x;
+mod agent_tabs;
+mod shortcuts;
 mod analysis_panel;
 mod anim_panel;
 mod aisettings;
 mod compact;
 mod components_panel;
 mod composer;
+mod drawings_ext;
+mod videos;
 mod drawings_view;
 mod external_bridge;
+mod external_cmds;
+pub use external_cmds::headless_start;
+mod filetree_ops;
 mod help_images;
 mod import;
 mod panels;
+mod pdf_view;
 mod params_panel;
 mod render_job;
 mod settings_pages;
 mod selftest_history;
+mod selftest_aichat;
+mod selftest_tree;
+mod project_ops;
+mod start_selftest;
+mod start_ui;
 mod shell;
+mod skills_lib;
 mod skills_panel;
 mod tour;
 mod viewer_ext;
+mod viewer_tools;
+pub use viewer_tools::ToggleTree;
 
 use soma_core::chat::{ChatItem, ChatLog};
 use soma_core::files::{FileNode, list_files, write_project_text};
@@ -65,6 +81,11 @@ gpui::actions!(
         Quit
     ]
 );
+
+/// Binds the app's keyboard shortcuts (main.rs calls this once).
+pub fn bind_keys(cx: &mut App) {
+    shortcuts::bind(cx);
+}
 
 /// A model opened at start while the port is developed; empty means the start page. `SOMA_DEFAULT_MODEL=<path>` sets one for a run.
 const DEFAULT_MODEL: &str = "";
@@ -122,8 +143,9 @@ pub struct SomaApp {
     viewer: Option<viewer::Viewer>,
     /// Markdown files show rendered; "Edit" switches to the text.
     preview: bool,
-    terminal: Option<TerminalSession>,
-    terminal_focus: FocusHandle,
+    /// The agent area: SOMA AI and terminal tabs (agent_tabs.rs), and the window shortcuts' state (shortcuts.rs).
+    agent_ui: agent_tabs::AgentTabsUi,
+    keys: shortcuts::ShortcutsUi,
     status: SharedString,
     selftest_log: Option<PathBuf>,
     /// Parts of the loaded model and whether each is shown.
@@ -159,6 +181,7 @@ pub struct SomaApp {
     pending_insert: Option<String>,
     /// Build pill: automatic builds on source changes, how long the last build took, whether it failed.
     auto_build: bool,
+    start_ui: start_ui::StartUi,
     last_build_secs: Option<f32>,
     build_failed: bool,
     /// Newest build input already built (or seen at open) and the one a change is waiting on (debounce).
@@ -179,11 +202,15 @@ pub struct SomaApp {
     /// The chat composer's pictures and effort (composer.rs) and the Settings window's state (settings_pages.rs).
     composer: composer::ComposerUi,
     settings_ui: settings_pages::SettingsUi,
+    /// The agent column's extras (agent_x.rs) and the skill library of the Settings (skills_lib.rs).
+    aix: agent_x::AgentUi,
+    sl: skills_lib::SkillsLibUi,
 }
 
 impl SomaApp {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let ws = Workspace::new(AppDirs::new(platform::user_data_dir()), SOMA_VERSION);
+        let user_data = platform::user_data_dir();
+        let ws = Workspace::new(AppDirs::new(user_data.clone()), SOMA_VERSION);
         ws.sweep_discarded();
         let editor = cx.new(|cx| {
             InputState::new(window, cx)
@@ -213,8 +240,8 @@ impl SomaApp {
             editor,
             viewer,
             preview: false,
-            terminal: None,
-            terminal_focus: cx.focus_handle(),
+            agent_ui: agent_tabs::AgentTabsUi::new(cx),
+            keys: shortcuts::ShortcutsUi::new(cx),
             status: "Ready".into(),
             selftest_log: None,
             building: false,
@@ -240,6 +267,7 @@ impl SomaApp {
             agent_open: true,
             pending_insert: None,
             auto_build: true,
+            start_ui: Default::default(),
             last_build_secs: None,
             build_failed: false,
             watch_seen: 0.0,
@@ -254,17 +282,17 @@ impl SomaApp {
             anim_ui: Default::default(),
             composer: Default::default(),
             settings_ui: Default::default(),
+            aix: agent_x::AgentUi::new(window, cx, &user_data),
+            sl: skills_lib::SkillsLibUi::new(window, cx),
             parts: Vec::new(),
             ws,
         };
         app.projects = app.ws.list_projects();
         window.focus(&app.root_focus);
         // A model file given on the command line (double click or "open with"): open it like "Open file ..."
-        if let Some(file) = std::env::args_os()
-            .skip(1)
-            .map(PathBuf::from)
-            .find(|p| projects::is_model_file(&p.to_string_lossy()))
-        {
+        // A window an external agent asked for starts with `--soma-open=` or `--soma-new=` (external_cmds.rs)
+        if app.external_startup(window, cx) {
+        } else if let Some(file) = external_cmds::start_args().file.clone() {
             app.open_model_file(&file, window, cx);
         } else if std::env::var_os("SOMA_SELFTEST").is_none() {
             // Development default: open this model at start instead of showing the start page (`SOMA_DEFAULT_MODEL`
@@ -287,7 +315,9 @@ impl SomaApp {
                         this.poll_viewer(cx);
                         this.poll_ai(cx);
                         this.poll_sources(cx);
+                        this.tree_tick(cx);
                         this.poll_overlays(cx);
+                        this.agent_tick(cx);
                     })
                     .is_err()
                 {
@@ -311,6 +341,8 @@ impl SomaApp {
                 }
             }
             app.new_model(window, cx);
+            app.tree_selftest_spawn(window, cx);
+            app.aichat_selftest_spawn(window, cx);
             cx.spawn(async move |_, cx| {
                 cx.background_executor()
                     .timer(std::time::Duration::from_secs(
@@ -334,6 +366,7 @@ impl SomaApp {
         self.selftest_files(cx);
         self.compact_selftest(cx);
         self.history_selftest(cx);
+        self.agent_selftest_tick(cx);
         if self.model.is_some() && self.code_open && self.code_view == shell::CodeView::Drawings {
             self.drawings_sync(cx);
         }
@@ -422,9 +455,12 @@ impl SomaApp {
                         soma_core::fsutil::now_parts_utc(),
                     );
                     self.status = match (r.path, r.error) {
-                        (Some(p), _) => format!(
-                            "Markup saved as {p}. Give it to your agent from the file tree."
-                        ),
+                        (Some(p), _) => {
+                            // the note for the agent: where the picture is, in its input line and on the clipboard (E11)
+                            self.pending_insert = Some(format!("[Markup: {p}] "));
+                            self.agent_open = true;
+                            format!("Markup saved: {p}")
+                        }
                         (_, e) => e.unwrap_or_else(|| "The markup could not be saved.".into()),
                     }
                     .into();
@@ -434,6 +470,7 @@ impl SomaApp {
                     cx.notify();
                 }
                 viewer::ViewerEvent::Pick(Some(name)) => {
+                    self.tools_on_pick(&name);
                     self.status = format!("Selected: {name}").into();
                     cx.notify();
                 }
@@ -455,79 +492,10 @@ impl SomaApp {
         }
     }
 
-    /// Runs `soma build` for the open model in the background, then shows the result in the viewer.
+    /// Runs `soma build` for the open model in the background, then shows the result in the viewer (project_ops.rs: a build
+    /// that can be cancelled).
     fn build(&mut self, cx: &mut Context<Self>) {
-        let Some(m) = &self.model else { return };
-        if self.building {
-            return;
-        }
-        let (dir, id) = (m.dir.clone(), m.id.clone());
-        // what this build sees of the sources: a change during the run is newer and builds again
-        let seen_at_start = soma_core::build::newest_build_input(&dir);
-        self.building = true;
-        self.say("Building...", cx);
-        let minutes =
-            soma_core::settings::read_settings(&self.ws.dirs).settings["build"]["timeLimit"]
-                .as_u64()
-                .unwrap_or(10);
-        cx.spawn(async move |this, cx| {
-            let started = std::time::Instant::now();
-            let run_dir = dir.clone();
-            let r = cx
-                .background_executor()
-                .spawn(async move {
-                    let python = soma_core::paths::python_exe(None);
-                    // The project environment first (E67): bring it up to date and install what requirements.txt names
-                    let warm =
-                        soma_core::paths::AppDirs::new(crate::platform::user_data_dir()).warm();
-                    if !soma_core::packages::env_is_current(&run_dir, &python) {
-                        if let Some(e) = soma_core::packages::ensure_env(&run_dir, &python, &warm) {
-                            eprintln!("[soma] {e}");
-                        }
-                    }
-                    if let Some(e) = soma_core::packages::install_missing(&run_dir) {
-                        eprintln!("[soma] {e}");
-                    }
-                    soma_core::build::run_soma(
-                        &python,
-                        &["build", "--project", &run_dir.to_string_lossy()],
-                        &run_dir,
-                        std::time::Duration::from_secs(minutes * 60),
-                    )
-                })
-                .await;
-            let _ = this.update(cx, |this, cx| {
-                this.building = false;
-                let secs = started.elapsed().as_secs_f32();
-                let ok = r.ok && soma_core::build::valid_build(&dir).is_some();
-                this.build_failed = !ok;
-                this.watch_seen = seen_at_start;
-                if ok {
-                    this.last_build_secs = Some(secs);
-                }
-                if ok {
-                    // a preview or a file in the viewer stays until the person goes back (viewer_ext.rs)
-                    if !this.viewer_shows_other() {
-                        if let Some(v) = &this.viewer {
-                            v.open_model(cx, &dir);
-                        }
-                    }
-                    this.say(format!("Built in {secs:.1} s"), cx);
-                } else {
-                    let why = r
-                        .err
-                        .lines()
-                        .rev()
-                        .find(|l| !l.trim().is_empty())
-                        .unwrap_or("no details")
-                        .to_string();
-                    this.say(format!("The build failed ({secs:.1} s): {why}"), cx);
-                }
-                let _ = &id;
-                this.viewer_build_state(cx);
-            });
-        })
-        .detach();
+        self.build_run(cx)
     }
 
     /// Once a second: a source file changed (the agent or the person) and auto build is on, build after it settled.
@@ -536,6 +504,9 @@ impl SomaApp {
         self.params_tick(cx);
         self.settings_tick(cx);
         self.composer_tick(cx);
+        self.ai_extras_tick(cx);
+        self.start_tick(cx);
+        self.boot_tick(cx);
         if self.status_shown && self.status_at.elapsed() > std::time::Duration::from_secs(6) {
             self.status_shown = false;
             cx.notify();
@@ -637,6 +608,10 @@ impl SomaApp {
         if text.is_empty() && self.composer.images.is_empty() {
             return;
         }
+        // no sign-in, the note about risks not confirmed, or a question waiting: the text stays in the field
+        if !self.agent_can_send(cx) {
+            return;
+        }
         self.chat_input
             .update(cx, |s, cx| s.set_value("", window, cx));
         let Some(m) = &self.model else {
@@ -653,6 +628,13 @@ impl SomaApp {
             (false, n) => format!("{text} ({n} picture{})", if n == 1 { "" } else { "s" }),
         };
         self.chat.push_user(&shown);
+        // typing while it works: pi reads it after the current step (it steers), and the chat says so
+        let steer = self.chat.running;
+        if steer {
+            self.chat.items.push(ChatItem::Notice(
+                "SOMA AI reads this after its current step.".into(),
+            ));
+        }
         let dir = m.dir.clone();
         let existing = self.ai.clone();
         if existing.is_none() && self.ai_starting {
@@ -684,7 +666,10 @@ impl SomaApp {
                         }
                         _ => return Err("SOMA AI is not available.".to_string()),
                     };
-                    let cmd = soma_core::somaai_ext::prompt_command(&msg, &images)?;
+                    let mut cmd = soma_core::somaai_ext::prompt_command(&msg, &images)?;
+                    if steer {
+                        cmd["streamingBehavior"] = serde_json::json!("steer");
+                    }
                     let r = client.command(&cmd);
                     if r.ok {
                         Ok(client)
@@ -736,6 +721,10 @@ impl SomaApp {
         self.chat
             .items
             .retain(|i| !matches!(i, ChatItem::Question { id: q, .. } if q == id));
+        self.chat.items.push(ChatItem::Answered {
+            ok: true,
+            text: format!("You answered: {label}"),
+        });
         cx.notify();
     }
 
@@ -778,15 +767,17 @@ impl SomaApp {
                     };
                     client.switch_session(&path)?;
                     let messages = client.messages()?;
-                    Ok((client, messages))
+                    let times = client.run_times();
+                    Ok((client, messages, times))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.ai_starting = false;
                 match r {
-                    Ok((client, messages)) => {
+                    Ok((client, messages, times)) => {
                         this.ai = Some(client);
-                        this.chat.load_messages(&messages);
+                        this.chat.load_messages_timed(&messages, &times);
+                        this.read_usage(cx);
                     }
                     Err(e) => this.chat.items.push(ChatItem::Notice(e)),
                 }
@@ -915,30 +906,7 @@ impl SomaApp {
     }
 
     fn open_folder(&mut self, dir: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
-        let id = match self.ws.folder_id(dir) {
-            Some(id) => id,
-            None => {
-                let id = uuid::Uuid::new_v4().to_string();
-                if let Err(e) = self.ws.register_folder(&id, dir) {
-                    return self.say(format!("The folder could not be registered: {e}"), cx);
-                }
-                // The app writes only its own part: `.soma/project.json` (the section in AGENTS.md is not written yet)
-                let file = dir.join(".soma/project.json");
-                if !file.exists() {
-                    let name = dir
-                        .file_name()
-                        .map_or_else(|| "Folder".into(), |n| n.to_string_lossy().into_owned());
-                    let pj = serde_json::json!({"id": id, "name": name, "api_version": 1, "app_version": SOMA_VERSION,
-                        "entry": "model.py", "main_output": "output/model.step", "created": soma_core::fsutil::iso_now()});
-                    let _ = soma_core::fsutil::write_atomic(
-                        &file,
-                        &serde_json::to_string_pretty(&pj).unwrap_or_default(),
-                    );
-                }
-                id
-            }
-        };
-        self.open_model(&id, window, cx);
+        self.open_folder_flow(dir, window, cx)
     }
 
     /// "Save model": to the file this model came from or went to; the first time (or "Save as") the person picks it.
@@ -1152,7 +1120,7 @@ impl SomaApp {
             (Decision::OpenDiffers { id, zip, .. }, _) => {
                 if self.model.as_ref().is_some_and(|m| m.id == id) {
                     self.model = None; // open handles would block the move
-                    self.terminal = None;
+                    self.agent_ui.close_all();
                 }
                 match projects::load_file(&self.ws, &id, &zip) {
                     Ok(_) => self.open_model(&id, window, cx),
@@ -1272,9 +1240,14 @@ impl SomaApp {
     }
 
     fn new_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.create_model(project_ops::CreateKind::New, window, cx)
+    }
+
+    /// A new model with this name (`--soma-new=` from an external agent starts one with its own name).
+    fn new_model_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let result = self.ws.create_project(
             &platform::template_dir(),
-            "New model",
+            name,
             |_, _| Ok(()),
             |dir, id| {
                 // Skills for new models (E46) before the first build and the start commit: the first version holds them
@@ -1326,7 +1299,11 @@ impl SomaApp {
         if !dir.exists() {
             return self.say("The folder of this model is missing.", cx);
         }
-        // SOMA AI works in the folder of the open model: the process of the previous model must not live on
+        self.start_before_open(id, &self.ws.inspect_project(id).1);
+        // SOMA AI works in the folder of the open model: the process of the previous model must not live on. The terminals
+        // end with the model too (the Electron app kills them on a model change)
+        self.agent_ui.close_all();
+        self.keys.show_start = false;
         self.drop_agent();
         let git = GitRepo::new(&dir);
         git.ensure_ignored();
@@ -1366,6 +1343,8 @@ impl SomaApp {
             self.watch_seen = soma_core::build::newest_build_input(&m.dir);
         }
         self.resume_last_chat(cx);
+        // the tabs of the settings (open.tabs): SOMA AI, terminals, agents, own commands
+        self.open_agent_tabs(window, cx);
     }
 
     fn open_file(&mut self, rel: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -1373,6 +1352,8 @@ impl SomaApp {
         if soma_core::previews::is_viewable_file(rel) {
             return self.view_project_file(rel, cx);
         }
+        // the text of the file being left stays in its tab if it has unsaved edits
+        self.tree_leave_file(rel, cx);
         let Some(m) = &mut self.model else { return };
         match std::fs::read_to_string(m.dir.join(rel)) {
             Ok(text) => {
@@ -1381,6 +1362,7 @@ impl SomaApp {
                 self.preview = rel.to_ascii_lowercase().ends_with(".md");
                 self.editor
                     .update(cx, |s, cx| s.set_value(text, window, cx));
+                self.tree_entered_file(rel, window, cx);
                 cx.notify();
             }
             Err(_) => self.say(format!("{rel} cannot be shown here (not a text file)."), cx),
@@ -1402,6 +1384,10 @@ impl SomaApp {
             self.say(e, cx);
         } else {
             m.base = Some(text);
+            // A folder the person opened has its own Git history: SOMA never commits into it (folders.ts)
+            if self.ws.is_folder_project(&m.id) {
+                return self.say(format!("Saved {rel}"), cx);
+            }
             let git = GitRepo::new(&m.dir);
             self.ws.stamp_app_version(&m.id);
             let snap = git.snapshot("Automatic snapshot on save");
@@ -1426,49 +1412,8 @@ impl SomaApp {
         }
     }
 
-    /// Opens a terminal in the model folder. A redraw runs while it is open (about 30 times a second).
-    fn open_terminal(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(m) = &self.model else { return };
-        // pip in a terminal installs into the project environment (E67)
-        let pip_python = soma_core::packages::env_paths(&m.dir)
-            .python
-            .to_string_lossy()
-            .into_owned();
-        let env = [
-            ("PYTHONUTF8", "1"),
-            ("PYTHONDONTWRITEBYTECODE", "1"),
-            ("PIP_PYTHON", pip_python.as_str()),
-        ];
-        match TerminalSession::start(&m.dir, &env) {
-            Ok(t) => {
-                self.terminal = Some(t);
-                window.focus(&self.terminal_focus);
-                cx.spawn(async move |this, cx| {
-                    loop {
-                        cx.background_executor()
-                            .timer(std::time::Duration::from_millis(33))
-                            .await;
-                        if this
-                            .update(cx, |this, cx| {
-                                if this.terminal.is_some() {
-                                    cx.notify()
-                                }
-                            })
-                            .is_err()
-                        {
-                            break;
-                        }
-                    }
-                })
-                .detach();
-                cx.notify();
-            }
-            Err(e) => self.say(format!("The terminal could not start: {e}"), cx),
-        }
-    }
-
     fn close_model(&mut self, cx: &mut Context<Self>) {
-        self.terminal = None;
+        self.agent_ui.close_all();
         self.model = None;
         self.drop_agent();
         self.projects = self.ws.list_projects();
@@ -1539,6 +1484,18 @@ impl SomaApp {
                                     )
                                 },
                             )
+                            .child({
+                                // "Linked to the selection": picking a part in the viewer shows its code
+                                let linked = viewer_tools::CODE_LINK.load(std::sync::atomic::Ordering::Relaxed);
+                                Button::new("codelink")
+                                    .small()
+                                    .label(if linked { "Linked" } else { "Link" })
+                                    .when(linked, |b| b.primary())
+                                    .when(!linked, |b| b.ghost())
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.toggle_code_link(cx)
+                                    }))
+                            })
                             .child(
                                 Button::new("export-zip")
                                     .ghost()
@@ -1597,7 +1554,10 @@ impl SomaApp {
                             ),
                     ),
             )
-            .child(if self.preview {
+            .child(self.code_tabs(cx))
+            .child(if let Some(special) = self.tree_special_view(cx) {
+                special
+            } else if self.preview {
                 let text = self.editor.read(cx).value();
                 div()
                     .id("preview")
@@ -1605,45 +1565,13 @@ impl SomaApp {
                     .p_3()
                     .overflow_y_scroll()
                     .child(TextView::markdown("markdown-preview", text, window, cx))
+                    .into_any_element()
             } else {
                 div()
                     .id("editor")
                     .flex_1()
                     .child(Input::new(&self.editor).h_full())
-            })
-            .child(match &self.terminal {
-                Some(t) => div()
-                    .id("terminal")
-                    .track_focus(&self.terminal_focus)
-                    .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                        if let (Some(t), Some(bytes)) =
-                            (&this.terminal, TerminalSession::key_bytes(&ev.keystroke))
-                        {
-                            t.send(&bytes);
-                            cx.notify();
-                        }
-                    }))
-                    .child(t.render(if cfg!(target_os = "macos") {
-                        "Menlo"
-                    } else if cfg!(windows) {
-                        "Consolas"
-                    } else {
-                        "DejaVu Sans Mono"
-                    }))
-                    .into_any_element(),
-                None => div()
-                    .px_2()
-                    .py_1()
-                    .child(
-                        Button::new("terminal")
-                            .ghost()
-                            .small()
-                            .label("Open terminal")
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.open_terminal(window, cx)
-                            })),
-                    )
-                    .into_any_element(),
+                    .into_any_element()
             })
             .into_any_element()
     }
@@ -2091,6 +2019,12 @@ impl SomaApp {
     /// Restores a version as a NEW commit (forward only, E35). Unsaved work is committed first as a safety copy.
     fn restore_version(&mut self, hash: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = &mut self.model else { return };
+        if self.ws.is_folder_project(&m.id) {
+            return self.say(
+                "SOMA does not restore versions in a folder you opened. Use Git or your agent for that.",
+                cx,
+            );
+        }
         let git = GitRepo::new(&m.dir);
         match git.restore(&hash) {
             Ok((commit, safety)) => {
@@ -2115,15 +2049,12 @@ impl SomaApp {
 
 impl Render for SomaApp {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.tree_apply_pending(window, cx);
+        self.start_prepare(window, cx);
+        // "Send to agent" from the viewer, the panels and the markup: one route (agent_tabs.rs) to a terminal or the chat,
+        // and always the clipboard
         if let Some(text) = self.pending_insert.take() {
-            let cur = self.chat_input.read(cx).value().to_string();
-            let next = if cur.is_empty() {
-                text
-            } else {
-                format!("{cur}\n{text}")
-            };
-            self.chat_input
-                .update(cx, |s, cx| s.set_value(next, window, cx));
+            self.insert_to_agent(text, window, cx);
         }
         let decision = self.decision_bar(cx);
         let tour = self.tour_card(cx);
@@ -2147,7 +2078,15 @@ impl Render for SomaApp {
         let overlay = self.overlays(cx);
         div()
             .id("root")
+            // a key context at the root: a binding like "!Terminal" (shortcuts.rs) needs at least one context in the stack
+            .key_context("Soma")
             .track_focus(&self.root_focus)
+            // Esc ends a version or file load that is still running; files dropped anywhere on the window are imported
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| this.tree_global_key(ev, cx)))
+            .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
+                this.import_paths(paths.paths().to_vec(), cx)
+            }))
+            .on_action(cx.listener(|this, _: &ToggleTree, _, cx| this.toggle_tree(cx)))
             .on_action(cx.listener(|this, _: &SaveFile, _, cx| this.save(cx)))
             .on_action(cx.listener(|this, _: &SaveModel, window, cx| {
                 this.save_model_clicked(false, window, cx)
@@ -2171,6 +2110,15 @@ impl Render for SomaApp {
                 this.export_clicked(false, window, cx)
             }))
             .on_action(cx.listener(|this, _: &BuildModel, _, cx| this.build(cx)))
+            // window shortcuts (shortcuts.rs)
+            .on_action(cx.listener(|this, _: &shortcuts::SaveCommand, window, cx| {
+                this.save_command(window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &shortcuts::ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(cx.listener(|this, _: &shortcuts::ToggleCode, _, cx| this.toggle_code(cx)))
+            .on_action(cx.listener(|this, _: &shortcuts::ToggleAgent, _, cx| this.toggle_agent(cx)))
+            .on_action(cx.listener(|this, _: &shortcuts::ToggleHelp, _, cx| this.toggle_help(cx)))
+            .on_action(cx.listener(|this, _: &shortcuts::BackToModel, _, cx| this.back_to_model(cx)))
             .on_action(cx.listener(|this, _: &StartTour, _, cx| {
                 this.tour = Some(0);
                 cx.notify();
@@ -2199,6 +2147,8 @@ impl Render for SomaApp {
             .children(tour)
             .children(tour_frame)
             .children(overlay)
+            .children(self.start_overlay(cx))
+            .children(self.boot_overlay())
     }
 }
 

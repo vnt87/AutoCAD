@@ -32,6 +32,8 @@ struct ExtState {
     model_id: Option<String>,
     /// Counts previews and file views that were started. A result only counts when it is still the newest request.
     job: u64,
+    /// A version preview or a file conversion is running (the history strip offers Cancel, Esc does the same).
+    loading: bool,
     /// Where the development self test is (SOMA_SELFTEST): 0 not started, then measure, file view, cards, done.
     selftest: u8,
 }
@@ -41,6 +43,7 @@ static STATE: Mutex<ExtState> = Mutex::new(ExtState {
     showing: Showing::Model,
     model_id: None,
     job: 0,
+    loading: false,
     selftest: 0,
 });
 
@@ -54,6 +57,11 @@ pub(super) fn showing_version() -> Option<String> {
         Showing::Version(h) => Some(h.clone()),
         _ => None,
     }
+}
+
+/// Whether a preview or file conversion is still running.
+pub(super) fn loading() -> bool {
+    state().loading
 }
 
 /// Called from `poll_viewer` for every `ViewerEvent::Ext`.
@@ -171,6 +179,7 @@ impl SomaApp {
         self.ext_send(cx, viewer::ViewerMessage::Source { source, map_url });
         self.ext_banners(cx);
         self.ext_build_error(cx);
+        self.tools_sync(cx);
         self.ext_selftest_after_load(cx);
     }
 
@@ -291,6 +300,7 @@ impl SomaApp {
                 st.model_id = id;
                 st.showing = Showing::Model;
                 st.job += 1; // a conversion of the model before does not count
+                st.loading = false;
             }
             (std::mem::take(&mut st.queue), changed)
         };
@@ -304,12 +314,20 @@ impl SomaApp {
             self.ext_op(&msg, cx);
         }
         self.render_tick(cx);
+        self.tools_tick(cx);
     }
 
     fn ext_op(&mut self, msg: &Value, cx: &mut Context<Self>) {
         let rid = msg["rid"].as_u64();
         match msg["op"].as_str().unwrap_or("") {
             "sync" => self.ext_sync(cx),
+            // a shortcut pressed while the viewer's webview had the focus (shortcuts.rs)
+            "key" => {
+                let key = msg["key"].as_str().unwrap_or("").to_string();
+                self.ext_with_window(cx, move |this, window, cx| {
+                    this.key_from_viewer(&key, window, cx)
+                });
+            }
             "measure_start" | "measure_prepare" | "measure_query" => self.ext_measure(
                 msg["op"].as_str().unwrap_or("").to_string(),
                 msg,
@@ -324,6 +342,7 @@ impl SomaApp {
                 });
             }
             "render_done" => self.render_done(msg),
+            "capture_done" => self.capture_done(msg),
             "back_to_model" => self.viewer_back_to_model(cx),
             "restore" => {
                 let showing = state().showing.clone();
@@ -346,7 +365,11 @@ impl SomaApp {
                     }
                 }
             }
-            other => self.say(format!("Viewer: unknown request {other}"), cx),
+            other => {
+                if !self.tools_op(other, msg, cx) {
+                    self.say(format!("Viewer: unknown request {other}"), cx)
+                }
+            }
         }
     }
 
@@ -418,6 +441,7 @@ impl SomaApp {
         let job = {
             let mut st = state();
             st.job += 1;
+            st.loading = true;
             st.job
         };
         self.say(
@@ -440,6 +464,7 @@ impl SomaApp {
                 if state().job != job {
                     return; // something newer was asked meanwhile
                 }
+                state().loading = false;
                 match r {
                     Ok(_) => this.show_version(&hash, &previews_dir, cx),
                     Err(e) if e == "cancelled" => {}
@@ -448,6 +473,21 @@ impl SomaApp {
             });
         })
         .detach();
+    }
+
+    /// Stops waiting for a preview or conversion that is running: its result is dropped when it arrives (the job number
+    /// moved on, and the conversion itself sees that through its `cancelled` callback and stops early). The viewer keeps
+    /// showing what it showed before.
+    pub(super) fn cancel_load(&mut self, cx: &mut Context<Self>) {
+        {
+            let mut st = state();
+            if !st.loading {
+                return;
+            }
+            st.job += 1;
+            st.loading = false;
+        }
+        self.say("Cancelled. Nothing was changed.", cx);
     }
 
     fn show_version(&mut self, hash: &str, previews_dir: &Path, cx: &mut Context<Self>) {
@@ -474,6 +514,7 @@ impl SomaApp {
         let was = {
             let mut st = state();
             st.job += 1; // a conversion that is still running is no longer wanted
+            st.loading = false;
             std::mem::replace(&mut st.showing, Showing::Model)
         };
         self.ext_banners(cx);
@@ -503,6 +544,7 @@ impl SomaApp {
         let job = {
             let mut st = state();
             st.job += 1;
+            st.loading = true;
             st.job
         };
         let base = rel.rsplit('/').next().unwrap_or(rel).to_string();
@@ -522,6 +564,7 @@ impl SomaApp {
                 if state().job != job {
                     return;
                 }
+                state().loading = false;
                 match r {
                     Ok(p) => {
                         state().showing = Showing::File {

@@ -98,7 +98,7 @@ impl SomaApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if self.model.is_none() && !self.settings_open && self.page.is_none() {
+        if (self.model.is_none() || self.keys.show_start) && !self.settings_open && self.page.is_none() {
             return div()
                 .size_full()
                 .flex()

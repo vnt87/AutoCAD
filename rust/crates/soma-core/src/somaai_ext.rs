@@ -122,13 +122,21 @@ pub fn load_image(path: &Path) -> Result<Attachment, String> {
         return Err(format!("{name} is larger than 8 MB."));
     }
     let bytes = std::fs::read(path).map_err(|e| format!("{name} could not be read: {e}"))?;
-    let mime = sniff_image(&bytes).ok_or_else(|| {
+    attachment_from_bytes(&name, &bytes)
+}
+
+/// A picture that came from the clipboard or a drop (no file to read): the same checks as `load_image`.
+pub fn attachment_from_bytes(name: &str, bytes: &[u8]) -> Result<Attachment, String> {
+    if bytes.len() as u64 > MAX_IMAGE {
+        return Err(format!("{name} is larger than 8 MB."));
+    }
+    let mime = sniff_image(bytes).ok_or_else(|| {
         format!("{name} is not a picture. Other files go into the model with Import.")
     })?;
     Ok(Attachment {
-        name,
+        name: name.to_string(),
         mime,
-        data: base64(&bytes),
+        data: base64(bytes),
     })
 }
 
@@ -270,5 +278,13 @@ mod tests {
         // the repository's own files are complete
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../app/resources/somaai");
         assert!(check_extension_files(&repo).is_ok());
+    }
+
+    #[test]
+    fn pasted_bytes_are_checked_like_files() {
+        let png = [0x89, b'P', b'N', b'G', 1, 2, 3];
+        let a = attachment_from_bytes("Pasted picture", &png).unwrap();
+        assert_eq!((a.mime, a.name.as_str()), ("image/png", "Pasted picture"));
+        assert!(attachment_from_bytes("x", b"hello").is_err());
     }
 }

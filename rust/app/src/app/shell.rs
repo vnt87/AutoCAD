@@ -6,17 +6,16 @@ use super::{SomaApp, panels};
 use crate::icons::icon;
 use crate::theme::{
     ACC, ACC_TX, AGENT_W, BG, EDITOR_W, ERR, LINE, LINE2, OK, RAIL_W, S1, S2, S3, SIDE_W, TERM,
-    TOP_H, TX, TX2, TX3, VIO, WARN, acc_line, acc_tint, c, ca,
+    TOP_H, TX, TX2, TX3, VIO, WARN, acc_line, c, ca,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement, Stateful, StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
 use gpui_component::{
-    Sizable as _,
     button::{Button, ButtonVariants as _},
+    tooltip::Tooltip,
 };
-use soma_core::files::FileNode;
 
 /// What the side panel (next to the rail) shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,7 +52,7 @@ const SAVE_KEYS: &str = if cfg!(target_os = "macos") {
     "Ctrl S"
 };
 
-fn ext_icon(name: &str) -> &'static str {
+pub(super) fn ext_icon(name: &str) -> &'static str {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
     match ext.as_deref() {
         Some("py") => "f-py",
@@ -106,7 +105,11 @@ fn small_ibtn(id: impl Into<gpui::ElementId>, name: &str) -> Stateful<gpui::Div>
 impl SomaApp {
     /// Something draws over the viewer area, so the native webview must not (it would cover it).
     pub(super) fn overlay_open(&self) -> bool {
-        self.menu.is_some() || self.settings_open || self.page.is_some()
+        self.menu.is_some()
+            || self.settings_open
+            || self.page.is_some()
+            || self.keys.show_start
+            || self.start_covers()
     }
 
     pub(super) fn toggle_side(&mut self, s: Side, cx: &mut Context<Self>) {
@@ -150,14 +153,9 @@ impl SomaApp {
                     .cursor_pointer()
                     .text_color(c(ACC))
                     .child(icon("logo", 22.))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.menu = None;
-                        this.settings_open = false;
-                        this.page = None;
-                        if this.model.is_some() {
-                            this.close_model(cx);
-                        }
-                        cx.notify();
+                    // the start page over the open model: it keeps its terminals; Esc or "Back to the model" returns
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                        this.show_start_page(window, cx)
                     })),
             );
         let Some(m) = &self.model else {
@@ -233,87 +231,11 @@ impl SomaApp {
                     })),
             )
             .child(save_state)
+            .children(self.problems_badge(cx))
             .child(div().flex_1());
 
-        // The build pill: a dot for the state, what happened, and the number of parts
-        let (dot, label, detail) = if self.building {
-            (ACC, "Building", String::new())
-        } else if self.build_failed {
-            (ERR, "Build failed", String::new())
-        } else if self.parts.is_empty() {
-            (TX3, "Not built", String::new())
-        } else {
-            let mut d = format!(
-                "{} part{}",
-                self.parts.len(),
-                if self.parts.len() == 1 { "" } else { "s" }
-            );
-            if let Some(s) = self.last_build_secs {
-                d.push_str(&format!(" \u{b7} {s:.1} s"));
-            }
-            (OK, "Built", d)
-        };
-        let failed = self.build_failed && !self.building;
-        let auto = self.auto_build;
-        bar = bar
-            .child(
-                div()
-                    .id("build-pill")
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(px(30.))
-                    .rounded(px(15.))
-                    .border_1()
-                    .border_color(if failed { ca(ERR, 0.5) } else { c(LINE2) })
-                    .bg(if failed { ca(ERR, 0.08) } else { c(S2) })
-                    .child(
-                        div()
-                            .id("build-main")
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .h(px(28.))
-                            .px(px(12.))
-                            .rounded(px(15.))
-                            .cursor_pointer()
-                            .hover(|d| d.bg(c(S3)))
-                            .child(div().size(px(8.)).rounded_full().bg(c(dot)))
-                            .child(
-                                div()
-                                    .text_size(px(13.))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(label),
-                            )
-                            .when(!detail.is_empty(), |d| {
-                                d.child(div().text_size(px(13.)).text_color(c(TX2)).child(detail))
-                            })
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.build(cx))),
-                    )
-                    .child(div().w(px(1.)).h(px(16.)).bg(c(LINE2)))
-                    .child(
-                        div()
-                            .id("build-auto")
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .h(px(28.))
-                            .pl(px(10.))
-                            .pr(px(12.))
-                            .rounded_r(px(15.))
-                            .cursor_pointer()
-                            .text_size(px(13.))
-                            .text_color(c(TX2))
-                            .hover(|d| d.bg(c(S3)).text_color(c(TX)))
-                            .child(icon("refresh", 14.))
-                            .child(if auto { "Auto on" } else { "Auto off" })
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.auto_build = !this.auto_build;
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .child(div().flex_1());
+        // The build pill with Cancel / Build now and its menu (project_ops.rs)
+        bar = bar.child(self.build_pill(cx)).child(div().flex_1());
 
         // Column switches: sidebar, code, agent
         let toggles = div()
@@ -595,81 +517,6 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The file tree of the open model.
-    fn files_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut list = div()
-            .id("ftree")
-            .flex_1()
-            .overflow_y_scroll()
-            .py(px(8.))
-            .flex()
-            .flex_col();
-        if let Some(m) = &self.model {
-            let mut rows: Vec<(usize, FileNode)> = Vec::new();
-            Self::rows(&m.tree, &m.expanded, 0, &mut rows);
-            let current = m.file.clone();
-            for (i, (depth, n)) in rows.into_iter().enumerate() {
-                let path = n.path.clone();
-                let selected = current.as_deref() == Some(n.path.as_str());
-                let open = m.expanded.contains(&n.path);
-                let name = n.name.clone();
-                let is_dir = n.dir;
-                list = list.child(
-                    div()
-                        .id(("file", i))
-                        .h(px(26.))
-                        .mx(px(6.))
-                        .pl(px(8. + 14. * depth as f32))
-                        .pr(px(8.))
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .rounded(px(6.))
-                        .cursor_pointer()
-                        .whitespace_nowrap()
-                        .text_color(if selected { c(ACC_TX) } else { c(TX) })
-                        .when(selected, |d| d.bg(acc_tint()))
-                        .hover(|d| if selected { d } else { d.bg(c(S3)) })
-                        .child(
-                            div()
-                                .w(px(12.))
-                                .flex_none()
-                                .text_color(c(TX3))
-                                .when(is_dir, |d| {
-                                    d.child(icon(if open { "down" } else { "right" }, 12.))
-                                }),
-                        )
-                        .child(
-                            div()
-                                .text_color(if is_dir { c(TX2) } else { c(TX3) })
-                                .child(icon(if is_dir { "folder" } else { ext_icon(&name) }, 15.)),
-                        )
-                        .child(div().overflow_hidden().text_ellipsis().child(name))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                            if is_dir {
-                                this.toggle_dir(&path, cx)
-                            } else {
-                                this.open_file(&path, window, cx);
-                                this.code_open = true;
-                                this.code_view = CodeView::Code;
-                            }
-                        })),
-                );
-            }
-        }
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(self.side_header("Files", cx).child(
-                small_ibtn("files-components", "pkg").on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| this.toggle_side(Side::Components, cx),
-                )),
-            ))
-            .child(list)
-            .into_any_element()
-    }
-
     /// The content of a side panel without its fixed-width frame (the compact layout gives it the whole window).
     pub(super) fn side_inner(
         &mut self,
@@ -678,7 +525,7 @@ impl SomaApp {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         match side {
-            Side::Files => self.files_side(cx),
+            Side::Files => self.tree_side(window, cx),
             Side::Params => self.params_panel(window, cx),
             Side::Analysis => self.analysis_panel(cx),
             Side::Anim => div()
@@ -785,6 +632,12 @@ impl SomaApp {
         for (i, v) in m.versions.iter().enumerate() {
             let hash = v.hash.clone();
             let cur = shown.as_deref() == Some(v.hash.as_str());
+            // date and subject on hover, as the dots of `versions.ts` have a title
+            let tip = format!(
+                "{}\n{}",
+                crate::timefmt::when_text(&v.date, crate::timefmt::now_unix()).unwrap_or_else(|| v.date.clone()),
+                v.subject
+            );
             row = row.child(
                 div()
                     .id(("version", i))
@@ -793,6 +646,7 @@ impl SomaApp {
                     .items_center()
                     .justify_center()
                     .cursor_pointer()
+                    .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                     .child(
                         div()
                             .size(px(if cur { 12. } else { 8. }))
@@ -861,6 +715,25 @@ impl SomaApp {
                     .gap(px(10.))
                     .text_size(px(12.))
                     .text_color(c(TX2))
+                    // a version preview or file conversion is running: the same Cancel as the busy card, Esc works too
+                    .when(super::viewer_ext::loading(), |d| {
+                        d.child(
+                            div()
+                                .id("history-cancel")
+                                .h(px(22.))
+                                .px(px(8.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(5.))
+                                .cursor_pointer()
+                                .text_color(c(ACC_TX))
+                                .border_1()
+                                .border_color(acc_line())
+                                .tooltip(|window, cx| Tooltip::new("Cancel loading (Esc)").build(window, cx))
+                                .child("Cancel loading")
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_load(cx))),
+                        )
+                    })
                     .child(if n == 0 {
                         String::new()
                     } else {
@@ -870,107 +743,14 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The start page, when no model is open.
+    /// The start page, when no model is open or the logo was clicked (start_ui.rs).
     pub(super) fn start_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let mut recent = div().flex().flex_col().gap(px(2.)).w_full();
-        for (i, p) in self.projects.iter().enumerate() {
-            let id = p.id.clone();
-            let missing = p.missing;
-            recent = recent.child(
-                div()
-                    .id(("recent", i))
-                    .h(px(34.))
-                    .px(px(10.))
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .rounded(px(6.))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(c(S2)))
-                    .child(div().text_color(c(TX3)).child(icon("cube", 16.)))
-                    .child(div().flex_1().truncate().child(p.name.clone()))
-                    .when(missing, |d| {
-                        d.child(
-                            div()
-                                .text_size(px(11.))
-                                .text_color(c(WARN))
-                                .child("missing"),
-                        )
-                    })
-                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.open_model(&id, window, cx)
-                    })),
-            );
-        }
-        let tutorial = self.tutorial_card(cx);
-        div()
-            .id("start")
-            .size_full()
-            .overflow_y_scroll()
-            .bg(c(BG))
-            .flex()
-            .justify_center()
-            .child(
-                div()
-                    .w(px(560.))
-                    .py(px(64.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(18.))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(12.))
-                            .child(div().text_color(c(ACC)).child(icon("logo", 30.)))
-                            .child(
-                                div()
-                                    .text_size(px(22.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("SOMA"),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_color(c(TX2))
-                            .child("Design 3D models in CadQuery together with an agent."),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .gap(px(8.))
-                            .child(Button::new("sp-new").primary().label("New model").on_click(
-                                cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.new_model(window, cx)
-                                }),
-                            ))
-                            .child(Button::new("sp-open").label("Open file ...").on_click(
-                                cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.open_file_dialog(window, cx)
-                                }),
-                            ))
-                            .child(Button::new("sp-folder").label("Open folder ...").on_click(
-                                cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    this.open_folder_dialog(window, cx)
-                                }),
-                            )),
-                    )
-                    .children(tutorial)
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(c(TX3))
-                            .font_weight(FontWeight::MEDIUM)
-                            .child("Recent"),
-                    )
-                    .child(recent),
-            )
-            .into_any_element()
+        self.start_page_ui(cx)
     }
 
     /// The agent column: the SOMA AI chat of the open model.
     fn agent_column(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let chat = self.agent_panel(window, cx);
+        let chat = self.agent_area(window, cx);
         div()
             .w(px(AGENT_W))
             .flex_none()
@@ -1039,6 +819,11 @@ impl SomaApp {
                             },
                         )),
                     )
+                    .child(
+                        entry("m-cq".into(), "From CadQuery script ...").on_click(cx.listener(
+                            |this, _: &ClickEvent, window, cx| this.new_from_cadquery(window, cx),
+                        )),
+                    )
                     .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
                     .child(
                         entry("m-saveas".into(), "Save as ...").on_click(cx.listener(
@@ -1104,7 +889,7 @@ impl SomaApp {
     /// The whole window body below the top bar (the non-compact layout).
     pub(super) fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let top = self.top_bar(cx);
-        if self.model.is_none() && !self.settings_open && self.page.is_none() {
+        if (self.model.is_none() || self.keys.show_start) && !self.settings_open && self.page.is_none() {
             return div()
                 .size_full()
                 .flex()
