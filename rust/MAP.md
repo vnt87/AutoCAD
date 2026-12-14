@@ -2,6 +2,8 @@
 
 Goal: replace the Electron app in `app/` with a Rust app on GPUI. `python/soma` stays Python. See `DECISIONS.md` (ADR-001 to ADR-008). Measured state: `rust-anything map --write` generates `PORT_MAP.md`.
 
+State re-checked 2026-12-14 against the code: `audit.md` is the measure (96.5 percent weighted, 191 DONE / 8 PARTIAL / 3 MISSING). The Windows build, the workspace tests and the self test ran here for the first time (I-040).
+
 A session claims a unit here before starting (`claimed by <session> <date>`) and marks it `done` with its gate result.
 
 ## Wave 0: logic crates (rust-anything record, diff, gate)
@@ -15,30 +17,30 @@ A session claims a unit here before starting (`claimed by <session> <date>`) and
 
 | Unit | Source | State |
 | --- | --- | --- |
-| project format | `projects.ts`, `zip.ts`, `workspace.ts`, `folders.ts`, `openlock.ts` | partly: `zip.ts`, `openlock.ts`, `files.ts`, `workspace.ts` (without its skill-copy logic, which needs `skills.ts`) and the open/save part of `projects.ts` done in `crates/soma-core` (Rust tests only, I-010). Export and history UI, `folders.ts` (partly) open |
+| project format | `projects.ts`, `zip.ts`, `workspace.ts`, `folders.ts`, `openlock.ts` | done in `crates/soma-core` (`zipio`, `openlock`, `files`, `workspace` incl. the skill copies, `projects`, `folders`); the shell wires open, save, export and history (2026-12-14 re-check) |
 | git | `git.ts` | done in `crates/soma-core/src/git.rs` with the system `git` (I-011), Rust tests only |
-| build and previews | `build.ts`, `previews.ts`, `measure.ts`, `dxf.ts`, `drawings.ts`, `animations.ts` | open |
-| params, packages, components | `params.ts`, `packages.ts`, `components.ts` | `params.ts` done in soma-core; `packages.ts`, `components.ts` open |
-| agents, terminals, skills | `agents.ts`, `terminals.ts`, `skills.ts`, `skilllibrary.ts` | `agents.ts` done in soma-core; the rest open |
-| external agents | `external.ts`, `bridge.ts`, `render.ts` | open |
-| app services | `settings.ts`, `storage.ts`, `about.ts`, `updates.ts`, `help.ts`, `log.ts`, `files.ts`, `watcher.ts` | `settings.ts` (with `cleanSettings`, `applyPatch`), `storage.ts`, `paths.ts` done in soma-core; the rest open |
-| SOMA AI and voice | `somaai.ts`, `somaaiauth.ts`, `voice.ts`, `voiceworker.ts` | `somaai.ts` client, policy and chat log done in soma-core and the chat panel (ADR-005 verified with the real pi); sign-in and voice open |
+| build and previews | `build.ts`, `previews.ts`, `measure.ts`, `dxf.ts`, `drawings.ts`, `animations.ts` | done in soma-core (`build`, `buildrun`, `previews`, `measure`, `dxf`, `drawings`, `animations`, plus `analysis` and `export`); the viewer tools and the panels are wired in `rust/app` |
+| params, packages, components | `params.ts`, `packages.ts`, `components.ts` | done in soma-core (`params`, `packages`, `components`, `units`); panels in `rust/app` (`params_panel.rs`, `components_panel.rs`) |
+| agents, terminals, skills | `agents.ts`, `terminals.ts`, `skills.ts`, `skilllibrary.ts` | done: `agents` in soma-core, the terminal in `rust/app` (`terminal.rs`, `agent_tabs.rs`), skills core plus `skills_panel.rs` and the library editor `skills_lib.rs` |
+| external agents | `external.ts`, `bridge.ts`, `render.ts` | done: `somaai_external.rs` (routes), `external_cmds.rs` (start flags, headless, idle close), `render_job.rs` + `viewer/src/render.ts` (stills); video refused (I-031) |
+| app services | `settings.ts`, `storage.ts`, `about.ts`, `updates.ts`, `help.ts`, `log.ts`, `files.ts`, `watcher.ts` | done: `settings` (with `cleanSettings`, `applyPatch`), `storage`, `paths`, `updates`, help with pictures (`help_images.rs`), about in the settings; the file watching is a stamp poll (`tree_tick`), no `notify` crate |
+| SOMA AI and voice | `somaai.ts`, `somaaiauth.ts`, `voice.ts`, `voiceworker.ts` | done: client, policy, chat log, sign-in (`somaai_signin.rs`; the browser flow needs Node and was verified with fake helpers, I-029); voice out of scope (maintainer decision) |
 
 ## Wave 2: GPUI shell
 
-Windows, start page, project and version panels, file tree, settings, help, tutorial, compact layout. State: started in `rust/app` (recent models, new model, file tree, editor, versions, status). Settings pages, help, tutorial, compact layout, menus, multi-window open.
+Windows, start page, project and version panels, file tree, settings, help, tutorial, compact layout. State: built in `rust/app` (shell after the Electron skeleton, `start_ui.rs`, `project_ops.rs`, versions, `settings_pages.rs`, help, `tour.rs`, `compact.rs`, agent area `agent_tabs.rs`, file tree `filetree_ops.rs`); audited 2026-12-14 at 96.0 percent (`audit.md`). Not seen on screen (I-013).
 
 ## Wave 3: terminal and editor
 
-`terminals.ts`, `code.ts`, `markdown.ts`, `pdfview.ts`, `dxfview.ts`. State: terminal, code editor and Markdown done in `rust/app`; PDF and DXF open (I-014).
+`terminals.ts`, `code.ts`, `markdown.ts`, `pdfview.ts`, `dxfview.ts`. State: terminal, code editor and Markdown done in `rust/app`; the PDF view (`pdf_view.rs` via `soma_core::pdfpages`/pypdfium2) was wired 2026-12-14 (the `TreeUi` field it needs was missing before, I-040); a DXF from the tree opens in the Drawings view (`tree_open_dxf`).
 
 ## Wave 4: viewer
 
-Viewer, view cube, section, explode, measure, markup stay three.js in a `wry` webview (ADR-008, supersedes ADR-003, pending the Phase 0 spike). GPUI side: `tree.ts`, `fileview.ts`, message interface. State: webview viewer and the typed message interface done (`rust/viewer`, `rust/app/src/viewer.rs`); tools open (I-016).
+Viewer, view cube, section, explode, measure, markup stay three.js in a `wry` webview (ADR-008, supersedes ADR-003, pending the Phase 0 spike). GPUI side: `tree.ts`, `fileview.ts`, message interface. State: the webview viewer, the typed message interface and the tools are done (measure, markup, section, explode, view cube, part tree with component marks, F3, file previews); see `audit.md` and `ISSUES.md` I-024 to I-038.
 
 ## Wave 5: analysis, animation, drawings
 
-`animtool.ts`, `animpanel.ts`, `animdata.ts`, `overlay.ts`, `resulttool.ts`, `resultview.ts`, `analysispanel.ts`, `videoview.ts`, `drawings.ts`, `drawlink.ts`, render window. State: `animations.ts` and `drawings.ts` list readers and the build scheduler done in soma-core; panels open.
+`animtool.ts`, `animpanel.ts`, `animdata.ts`, `overlay.ts`, `resulttool.ts`, `resultview.ts`, `analysispanel.ts`, `videoview.ts`, `drawings.ts`, `drawlink.ts`, render window. State: the panels, the playback, the result and animation overlays, the videos list and the `soma render` stills are done (`analysis_panel.rs`, `anim_panel.rs`, `videos.rs`, `drawings_view.rs`, `drawings_ext.rs`, `render_job.rs`); open: the video encode (AM03/X11), the FEM run (CalculiX never fetched, I-031) and the sheet PDF (D02, `soma_core::pdfpages` could do it).
 
 ## Open questions
 

@@ -109,16 +109,16 @@ Exit: ask, tool call with permission, answer, and voice dictation work end to en
 | Windows and Linux unverified | all | CI builds, ask maintainer or contributors to test |
 | Scope: UI is a rewrite, not a port | 3 to 7 | Parity checklist, one panel at a time, checkpoint after each phase |
 
-## Status (2026-12-03)
+## Status (2026-12-14)
 
 | Phase | State |
 | --- | --- |
-| 0 Foundation and spikes | Done with gaps. Workspace and CI file exist. GPUI 0.2.2 + `gpui-component` 0.5.1 build and run (newer ones need nightly, I-001). The webview viewer works end to end (page, script and model files through a custom protocol, typed messages both ways, `SOMA_SELFTEST`). The real `pi` answers in RPC mode through the Rust client (ADR-005 holds). `soma serve` and the native wgpu comparison were not done (I-006, I-007) |
-| 1 `shared` | Done: 23 functions, 4180/4180, gate passed. Five functions and the tables stay to port by hand (I-008) |
-| 2 `main` logic | Partly (now with skills, updates, exports, open/save): paths, ZIP, open lock, files, Git, workspace, params, agents, settings, storage, build runner, animation and drawing readers, coalescer, SOMA AI client and policy, chat log. 72 Rust tests, no recorded cases (I-010). `projects.ts` and the rest are open (I-016) |
-| 3 GPUI shell | Partly: recent models, new model, open file, open folder, save and save as with the questions before anything is replaced, file tree, editor with save and conflict check, snapshots, version list, status line. Not seen on screen (I-013) |
-| 4 Terminal, editor, documents | Terminal and editor and Markdown done; PDF and DXF not (I-014) |
-| 5 Viewer | Webview viewer with navigation presets, display toggles, standard views, view cube, part visibility, section, explode, picking, verified by the self test. Measure, markup, file previews open (I-016) |
-| 6 Analysis, animation, drawings | Animation and drawing lists with background builds in the shell; analysis, animation playback, drawing viewer, video and render window open |
-| 7 SOMA AI and voice | Process client, policy, chat panel, API keys and sign-out, effort, model menu, permission questions; no ChatGPT or Copilot sign-in, no conversation list, no `ask_user` forms, no voice |
-| 8 Hardening and cutover | CI workflow, `parity.md`, `cutover.sh`, README, a macOS bundle script whose output ran from a copy (I-019); Linux and Windows scripts written but never run; nothing tested on Windows or Linux |
+| 0 Foundation and spikes | Done with gaps. Workspace and CI file exist. GPUI 0.2.2 + `gpui-component` 0.5.1 build and run (newer ones need nightly, I-001). The webview viewer works end to end (page, script and model files through a custom protocol, typed messages both ways, `SOMA_SELFTEST`). The real `pi` answers in RPC mode through the Rust client (ADR-005 holds). `soma serve` verified against the real CLI. The native wgpu comparison was not done (I-007) |
+| 1 `shared` | Done: 23 functions, 4180/4180, gate passed. `evalNumber` hand-ported (`soma-core::units`); the rest per I-008 |
+| 2 `main` logic | Largely done in `soma-core`: project format incl. `folders`, git, build (cancellable), previews, measure, dxf, drawings, animations, analysis, export, params, packages, components, skills + library, agents, somaai + sign-in + external agents + render jobs, settings, storage, updates, cqio, pdfpages, treeview, chatview, buildrun. Verified by Rust tests (202 + 69 + 11 green on Windows, 2026-12-14); recorded cases still open (I-010) |
+| 3 GPUI shell | Built: shell after the Electron skeleton, start page (`start_ui.rs`), project ops, versions, settings pages, help with pictures and the tutorial buttons, tour (`tour.rs`), compact layout, agent area with terminals (`agent_tabs.rs`), file tree with tabs and live refresh (`filetree_ops.rs`). Audited 2026-12-14 at 96.5 percent (`audit.md`). Not seen on screen (I-013) |
+| 4 Terminal, editor, documents | Terminal, code editor and Markdown done; the PDF view (`pdf_view.rs` via `soma_core::pdfpages`/pypdfium2) wired 2026-12-14 (I-040); a DXF from the tree opens in the Drawings view |
+| 5 Viewer | Done: webview viewer with navigation presets, display toggles, standard views, view cube, structure tree with component marks, section, explode, exact measure via `soma serve`, markup, file previews, F3 and the draggable tool cards; verified by the self test (macOS and Windows) |
+| 6 Analysis, animation, drawings | Panels, playback, result and animation overlays, the videos list and `soma render` stills done. Open: the video encode (AM03/X11), the FEM run (CalculiX never fetched, I-031) and the sheet PDF (D02, `pdfpages` could do it) |
+| 7 SOMA AI and voice | Chat, permissions, ask_user forms, model menu, usage, sign-in flows, external agents and headless windows done. Voice out of scope (maintainer decision). The sign-in browser flow needs Node and was verified with fake helpers only (I-029) |
+| 8 Hardening and cutover | CI workflow, `parity.md`, `cutover.sh`, packaging scripts, `THIRD_PARTY_RUST.md`. 2026-12-14: the first Windows build, the first full workspace test run on Windows (green) and the first Windows self test (green, I-040). Open: the CI run itself, the Linux and Windows packages on their systems, signing, the bundled runtimes, cutover |

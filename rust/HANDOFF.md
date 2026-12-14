@@ -1,5 +1,11 @@
 # Handoff: SOMA on Rust and GPUI
 
+> **2026-12-14:** this handoff is from the macOS session and its section 4 is superseded. The current state: `audit.md`
+> (re-checked against the code, 96.0 percent weighted), `MAP.md`, the `ROADMAP.md` status table (2026-12-14) and
+> `ISSUES.md` I-040 (the first Windows pass: build, workspace tests and the self test are green there; four fixes;
+> the doc reconciliation and the Windows run are done). What is open: the visual pass (I-013), Linux, the CI run,
+> the video encode, FEM/CalculiX, the sign-in flow with a real Node, and the packaging.
+
 For the next agent. Written 2026-12-03 at the end of a long session. Read this first, then `DECISIONS.md` (ADR-001 to ADR-008),
 `ISSUES.md` (every open problem, I-001 to I-022), `ROADMAP.md` (phases and status table), `MAP.md` (units) and `parity.md`
 (what replaces which Electron test suite). Nothing is committed: `git status` shows `.gitignore`, `CLAUDE.md`,
