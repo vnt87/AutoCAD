@@ -7,11 +7,11 @@
 
 use super::SomaApp;
 use crate::icons::icon;
-use crate::theme::{ACC, ERR, LINE, LINE2, OK, S2, S3, TX, TX2, TX3, WARN, ca, c};
+use crate::theme::{ACC, ERR, LINE, LINE2, OK, S2, S3, TX, TX2, TX3, WARN, c, ca};
 use gpui::{
-    AnyElement, AppContext as _, ClickEvent, ClipboardEntry, Context, Entity, FontWeight, InteractiveElement as _,
-    IntoElement, ParentElement, SharedString, StatefulInteractiveElement as _, Styled, Window,
-    div, px,
+    AnyElement, AppContext as _, ClickEvent, ClipboardEntry, Context, Entity, FontWeight,
+    InteractiveElement as _, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement as _, Styled, Window, div, px,
 };
 use gpui_component::{
     Disableable as _, Sizable as _,
@@ -53,7 +53,11 @@ pub struct AgentUi {
 }
 
 impl AgentUi {
-    pub fn new(window: &mut Window, cx: &mut Context<SomaApp>, user_data: &std::path::Path) -> Self {
+    pub fn new(
+        window: &mut Window,
+        cx: &mut Context<SomaApp>,
+        user_data: &std::path::Path,
+    ) -> Self {
         Self {
             open_groups: HashSet::new(),
             open_details: HashSet::new(),
@@ -82,7 +86,11 @@ fn tool_label(name: &str, state: &ToolState, args: &Value) -> (String, Option<St
     let plain = |t: &str| t.trim_end_matches(" \u{2026}").to_lowercase();
     match state {
         ToolState::Running => (
-            if args.is_null() { "Getting ready \u{2026}".into() } else { w.run },
+            if args.is_null() {
+                "Getting ready \u{2026}".into()
+            } else {
+                w.run
+            },
             None,
         ),
         ToolState::Done => (w.done, w.meta),
@@ -125,7 +133,9 @@ impl SomaApp {
     /// Ten times a second with the other pollers; the heavier work once a second.
     pub(super) fn ai_extras_tick(&mut self, cx: &mut Context<Self>) {
         self.aix.ticks = self.aix.ticks.wrapping_add(1);
-        if self.selftest_log.is_some() && std::env::var("SOMA_SELFTEST_UI").as_deref() == Ok("aichat") {
+        if self.selftest_log.is_some()
+            && std::env::var("SOMA_SELFTEST_UI").as_deref() == Ok("aichat")
+        {
             cx.notify(); // the self test advances one step per frame
         }
         if self.chat.running && self.aix.ticks % 5 == 0 {
@@ -154,7 +164,10 @@ impl SomaApp {
                 }
             }
             self.chat.close_questions();
-            self.chat.items.push(ChatItem::Problem { text: why, crash: true });
+            self.chat.items.push(ChatItem::Problem {
+                text: why,
+                crash: true,
+            });
             cx.notify();
         }
         // usage of the conversation, read when a run ended
@@ -272,7 +285,13 @@ impl SomaApp {
     // ---- questions ---------------------------------------------------------------------------------------------------
 
     /// The answer of a permission question: one of pi's options, or `None` for "no answer" (cancelled).
-    pub(super) fn answer_permission(&mut self, id: &str, value: Option<String>, said: &str, cx: &mut Context<Self>) {
+    pub(super) fn answer_permission(
+        &mut self,
+        id: &str,
+        value: Option<String>,
+        said: &str,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(ai) = self.ai.clone() {
             ai.respond(&match &value {
                 Some(v) => json!({"id": id, "value": v}),
@@ -282,16 +301,27 @@ impl SomaApp {
         self.chat
             .items
             .retain(|i| !matches!(i, ChatItem::Permission { id: q, .. } if q == id));
-        self.chat.items.push(ChatItem::Answered { ok: value.is_some(), text: said.into() });
+        self.chat.items.push(ChatItem::Answered {
+            ok: value.is_some(),
+            text: said.into(),
+        });
         cx.notify();
     }
 
-    fn ensure_ask_inputs(&mut self, id: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    fn ensure_ask_inputs(
+        &mut self,
+        id: &str,
+        n: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.aix.owns.contains_key(id) {
             return;
         }
         let v = (0..n)
-            .map(|_| cx.new(|cx| InputState::new(window, cx).placeholder("Or in your own words ...")))
+            .map(|_| {
+                cx.new(|cx| InputState::new(window, cx).placeholder("Or in your own words ..."))
+            })
             .collect();
         self.aix.owns.insert(id.to_string(), v);
         self.aix
@@ -314,7 +344,13 @@ impl SomaApp {
     }
 
     /// Sends the answers (or skips): pi gets them in the order of the call, the card leaves lines saying what was answered.
-    pub(super) fn finish_ask(&mut self, id: &str, sending: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn finish_ask(
+        &mut self,
+        id: &str,
+        sending: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(qs) = self.chat.items.iter().find_map(|i| match i {
             ChatItem::Ask { id: x, questions } if x == id => Some(questions.clone()),
             _ => None,
@@ -341,7 +377,16 @@ impl SomaApp {
     }
 
     /// A click on an answer: one question with one choice sends at once, otherwise it toggles (multi) or replaces.
-    pub(super) fn pick_answer(&mut self, id: &str, qi: usize, label: &str, one: bool, multi: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn pick_answer(
+        &mut self,
+        id: &str,
+        qi: usize,
+        label: &str,
+        one: bool,
+        multi: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(set) = self.aix.picks.get_mut(id).and_then(|p| p.get_mut(qi)) else {
             return;
         };
@@ -407,7 +452,11 @@ impl SomaApp {
             })
             .collect::<Vec<_>>()
             .join(" or ");
-        let provider = if provider.is_empty() { "the AI service".to_string() } else { provider };
+        let provider = if provider.is_empty() {
+            "the AI service".to_string()
+        } else {
+            provider
+        };
         let item = |ic: &'static str, b: &'static str, t: String| {
             div()
                 .flex()
@@ -454,11 +503,18 @@ impl SomaApp {
     }
 
     fn mono(t: impl Into<SharedString>) -> gpui::Div {
-        div().font_family("IBM Plex Mono").text_size(px(11.5)).child(t.into())
+        div()
+            .font_family("IBM Plex Mono")
+            .text_size(px(11.5))
+            .child(t.into())
     }
 
     /// A block of consecutive steps: rows with a count, Details and Show changes.
-    pub(super) fn steps_block(&mut self, steps: Vec<(usize, ChatItem)>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn steps_block(
+        &mut self,
+        steps: Vec<(usize, ChatItem)>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // label per step; running steps never merge (their key carries the id)
         struct S {
             id: String,
@@ -472,7 +528,13 @@ impl SomaApp {
         let list: Vec<S> = steps
             .iter()
             .filter_map(|(_, it)| match it {
-                ChatItem::Tool { id, name, state, detail, args } => {
+                ChatItem::Tool {
+                    id,
+                    name,
+                    state,
+                    detail,
+                    args,
+                } => {
                     let (label, meta) = tool_label(name, state, args);
                     Some(S {
                         id: id.clone(),
@@ -491,7 +553,11 @@ impl SomaApp {
             .iter()
             .enumerate()
             .map(|(i, s)| {
-                let key = if s.state == ToolState::Running { format!("{}\u{0}{}", s.label, s.id) } else { format!("{:?}|{}", s.state, s.label) };
+                let key = if s.state == ToolState::Running {
+                    format!("{}\u{0}{}", s.label, s.id)
+                } else {
+                    format!("{:?}|{}", s.state, s.label)
+                };
                 (i, key, s.meta.clone())
             })
             .collect();
@@ -505,7 +571,10 @@ impl SomaApp {
                 ToolState::Failed => ("refresh", ERR),
                 ToolState::Stopped | ToolState::Denied => ("shield", WARN),
             };
-            let changes = g.members.iter().all(|m| matches!(list[*m].name.as_str(), "write" | "edit"))
+            let changes = g
+                .members
+                .iter()
+                .all(|m| matches!(list[*m].name.as_str(), "write" | "edit"))
                 && first.state == ToolState::Done;
             let key = first.id.clone();
             let open = self.aix.open_groups.contains(&key);
@@ -515,7 +584,12 @@ impl SomaApp {
                 for m in &g.members {
                     let s = &list[*m];
                     if g.count > 1 {
-                        body = body.child(div().text_size(px(11.)).text_color(c(TX3)).child(s.label.clone()));
+                        body = body.child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(c(TX3))
+                                .child(s.label.clone()),
+                        );
                     }
                     if matches!(s.name.as_str(), "write" | "edit") && s.state == ToolState::Done {
                         let mut d = div()
@@ -561,17 +635,13 @@ impl SomaApp {
                 .text_size(px(12.5))
                 .child(div().text_color(c(color)).child(icon(ic, 14.)))
                 .child(div().font_weight(FontWeight::MEDIUM).child(shown_label))
-                .child(
-                    div()
-                        .flex_1()
-                        .truncate()
-                        .text_color(c(TX3))
-                        .child(match (&g.meta, g.count) {
-                            (_, n) if n > 1 => format!("\u{d7}{n}"),
-                            (Some(m), _) => format!("\u{b7} {m}"),
-                            _ => String::new(),
-                        }),
-                );
+                .child(div().flex_1().truncate().text_color(c(TX3)).child(
+                    match (&g.meta, g.count) {
+                        (_, n) if n > 1 => format!("\u{d7}{n}"),
+                        (Some(m), _) => format!("\u{b7} {m}"),
+                        _ => String::new(),
+                    },
+                ));
             if first.state != ToolState::Running {
                 let k2 = key.clone();
                 head = head.child(
@@ -581,7 +651,10 @@ impl SomaApp {
                         .text_size(px(11.5))
                         .text_color(c(TX2))
                         .hover(|d| d.text_color(c(TX)))
-                        .child(format!("{link} {}", if open { "\u{25be}" } else { "\u{25b8}" }))
+                        .child(format!(
+                            "{link} {}",
+                            if open { "\u{25be}" } else { "\u{25b8}" }
+                        ))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if !this.aix.open_groups.remove(&k2) {
                                 this.aix.open_groups.insert(k2.clone());
@@ -597,14 +670,25 @@ impl SomaApp {
                     .border_1()
                     .border_color(c(LINE))
                     .child(head)
-                    .child(div().px(px(12.)).pb(px(if open { 8. } else { 0. })).child(body)),
+                    .child(
+                        div()
+                            .px(px(12.))
+                            .pb(px(if open { 8. } else { 0. }))
+                            .child(body),
+                    ),
             );
         }
         col.into_any_element()
     }
 
     /// A question of the permission extension, in plain words with its three answers.
-    pub(super) fn permission_card(&mut self, id: String, title: String, options: Vec<String>, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn permission_card(
+        &mut self,
+        id: String,
+        title: String,
+        options: Vec<String>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let facts = view::question_facts(&title);
         let q = view::plain_question(&facts);
         let b: PermissionButtons = view::permission_buttons(&options, &facts);
@@ -617,7 +701,12 @@ impl SomaApp {
                 .small()
                 .label("Don\u{2019}t allow")
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.answer_permission(&i1, deny.clone(), "Not allowed. SOMA AI was told and will try another way.", cx)
+                    this.answer_permission(
+                        &i1,
+                        deny.clone(),
+                        "Not allowed. SOMA AI was told and will try another way.",
+                        cx,
+                    )
                 })),
         );
         if session.is_some() {
@@ -626,7 +715,12 @@ impl SomaApp {
                     .small()
                     .label(b.session_label.clone())
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        this.answer_permission(&i2, session.clone(), "Allowed until you close the model.", cx)
+                        this.answer_permission(
+                            &i2,
+                            session.clone(),
+                            "Allowed until you close the model.",
+                            cx,
+                        )
                     })),
             );
         }
@@ -674,7 +768,10 @@ impl SomaApp {
                     .cursor_pointer()
                     .text_size(px(11.5))
                     .text_color(c(TX2))
-                    .child(format!("Details {}", if open { "\u{25be}" } else { "\u{25b8}" }))
+                    .child(format!(
+                        "Details {}",
+                        if open { "\u{25be}" } else { "\u{25b8}" }
+                    ))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if !this.aix.open_details.remove(&did) {
                             this.aix.open_details.insert(did.clone());
@@ -682,12 +779,24 @@ impl SomaApp {
                         cx.notify();
                     })),
             )
-            .children(open.then(|| div().p(px(8.)).rounded(px(6.)).bg(c(0x0f1114)).child(Self::mono(title))))
+            .children(open.then(|| {
+                div()
+                    .p(px(8.))
+                    .rounded(px(6.))
+                    .bg(c(0x0f1114))
+                    .child(Self::mono(title))
+            }))
             .into_any_element()
     }
 
     /// The questions of an `ask_user` call, all in one card.
-    pub(super) fn ask_card(&mut self, id: String, qs: Vec<AskQ>, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn ask_card(
+        &mut self,
+        id: String,
+        qs: Vec<AskQ>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         self.ensure_ask_inputs(&id, qs.len(), window, cx);
         let one = qs.len() == 1;
         let answers = self.ask_answers(&id, cx);
@@ -713,7 +822,10 @@ impl SomaApp {
                         .flex_col()
                         .child(div().font_weight(FontWeight::MEDIUM).child(o.label.clone()))
                         .children((!o.description.is_empty()).then(|| {
-                            div().text_size(px(11.5)).text_color(c(TX2)).child(o.description.clone())
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(c(TX2))
+                                .child(o.description.clone())
                         }))
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.pick_answer(&cid, qi, &label, one, multi, window, cx)
@@ -727,13 +839,21 @@ impl SomaApp {
                         .flex()
                         .gap(px(6.))
                         .children((!q.header.is_empty()).then(|| {
-                            div().text_size(px(11.)).text_color(c(ACC)).child(q.header.to_uppercase())
+                            div()
+                                .text_size(px(11.))
+                                .text_color(c(ACC))
+                                .child(q.header.to_uppercase())
                         }))
                         .child(q.question.clone()),
                 );
             }
             if q.multi {
-                block = block.child(div().text_size(px(11.5)).text_color(c(TX3)).child("Pick one or more."));
+                block = block.child(
+                    div()
+                        .text_size(px(11.5))
+                        .text_color(c(TX3))
+                        .child("Pick one or more."),
+                );
             }
             if let Some(own) = self.aix.owns.get(&id).and_then(|o| o.get(qi)) {
                 block = block.child(opts).child(Input::new(own).small());
@@ -784,7 +904,13 @@ impl SomaApp {
     }
 
     /// A problem of the AI service in plain words, with one way out.
-    pub(super) fn problem_card(&mut self, n: usize, text: String, crash: bool, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn problem_card(
+        &mut self,
+        n: usize,
+        text: String,
+        crash: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (icon_name, title, body, action, button) = if crash {
             (
                 "xcirc",
@@ -811,13 +937,16 @@ impl SomaApp {
         } else {
             match action {
                 ProblemAction::Setup => {
-                    acts = acts.child(
-                        Button::new(("prob-setup", n))
-                            .small()
-                            .primary()
-                            .label(button.unwrap_or("Choose a sign-in"))
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_ai_settings(cx))),
-                    );
+                    acts =
+                        acts.child(
+                            Button::new(("prob-setup", n))
+                                .small()
+                                .primary()
+                                .label(button.unwrap_or("Choose a sign-in"))
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.open_ai_settings(cx)
+                                })),
+                        );
                 }
                 ProblemAction::Retry => {
                     acts = acts.child(
@@ -843,7 +972,10 @@ impl SomaApp {
                     .cursor_pointer()
                     .text_size(px(11.5))
                     .text_color(c(TX2))
-                    .child(format!("Details {}", if open { "\u{25be}" } else { "\u{25b8}" }))
+                    .child(format!(
+                        "Details {}",
+                        if open { "\u{25be}" } else { "\u{25b8}" }
+                    ))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         if !this.aix.open_details.remove(&k2) {
                             this.aix.open_details.insert(k2.clone());
@@ -872,7 +1004,13 @@ impl SomaApp {
             )
             .child(div().text_color(c(TX2)).child(body))
             .child(acts)
-            .children(open.then(|| div().p(px(8.)).rounded(px(6.)).bg(c(0x0f1114)).child(Self::mono(text))))
+            .children(open.then(|| {
+                div()
+                    .p(px(8.))
+                    .rounded(px(6.))
+                    .bg(c(0x0f1114))
+                    .child(Self::mono(text))
+            }))
             .into_any_element()
     }
 

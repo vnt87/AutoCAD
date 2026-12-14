@@ -3,7 +3,9 @@
 //! end; a question of an extension waits for the person. The words and shapes (steps in plain words, permission
 //! questions, ask_user cards, problems) are in `chatview.rs`.
 
-use crate::chatview::{ASK_MARK, AskQ, ask_questions, duration, is_permission_title, stopped_by, Stopped};
+use crate::chatview::{
+    ASK_MARK, AskQ, Stopped, ask_questions, duration, is_permission_title, stopped_by,
+};
 use serde_json::Value;
 use std::time::Instant;
 
@@ -47,11 +49,20 @@ pub enum ChatItem {
         options: Vec<String>,
     },
     /// The questions of an `ask_user` call, all in one card.
-    Ask { id: String, questions: Vec<AskQ> },
+    Ask {
+        id: String,
+        questions: Vec<AskQ>,
+    },
     /// An answer the person gave (or skipped): what stays of a card.
-    Answered { ok: bool, text: String },
+    Answered {
+        ok: bool,
+        text: String,
+    },
     /// A problem of the AI service in plain words (`crash`: pi itself ended).
-    Problem { text: String, crash: bool },
+    Problem {
+        text: String,
+        crash: bool,
+    },
 }
 
 #[derive(Debug, Default, Clone)]
@@ -137,9 +148,11 @@ impl ChatLog {
                 Some("assistant") => {
                     self.items.push(ChatItem::Assistant(text));
                     // keyed by the message's own timestamp, as `run_durations` writes it
-                    let key = crate::js_number::to_string(m["timestamp"].as_f64().unwrap_or(f64::NAN));
+                    let key =
+                        crate::js_number::to_string(m["timestamp"].as_f64().unwrap_or(f64::NAN));
                     if let Some((_, d)) = durations.iter().find(|(k, d)| *k == key && *d >= 1.0) {
-                        self.items.push(ChatItem::Notice(format!("Worked for {}", duration(*d))));
+                        self.items
+                            .push(ChatItem::Notice(format!("Worked for {}", duration(*d))));
                     }
                 }
                 _ => {}
@@ -339,8 +352,8 @@ impl ChatLog {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
     use serde_json::json;
+    use std::time::Duration;
 
     fn feed(log: &mut ChatLog, recs: &[Value]) {
         for r in recs {
@@ -488,7 +501,10 @@ mod tests {
             l.items,
             [
                 ChatItem::Notice("The AI service did not answer. SOMA AI tries again ...".into()),
-                ChatItem::Problem { text: "rate limited".into(), crash: false }
+                ChatItem::Problem {
+                    text: "rate limited".into(),
+                    crash: false
+                }
             ]
         );
         feed(
@@ -533,8 +549,7 @@ mod tests {
         let mut l = ChatLog::default();
         let title = format!(
             "{}{}",
-            ASK_MARK,
-            r#"{"questions":[{"question":"Material?","options":[{"label":"PLA"}]}]}"#
+            ASK_MARK, r#"{"questions":[{"question":"Material?","options":[{"label":"PLA"}]}]}"#
         );
         feed(
             &mut l,
@@ -546,9 +561,17 @@ mod tests {
             ],
         );
         assert!(l.asking());
-        assert!(matches!(&l.items[0], ChatItem::Ask { id, questions } if id == "a1" && questions.len() == 1));
-        assert_eq!(l.auto_cancel, ["a2"], "a card without questions is skipped for the agent");
-        assert!(matches!(&l.items[1], ChatItem::Tool { state: ToolState::Denied, args, .. } if args["path"] == "m.py"));
+        assert!(
+            matches!(&l.items[0], ChatItem::Ask { id, questions } if id == "a1" && questions.len() == 1)
+        );
+        assert_eq!(
+            l.auto_cancel,
+            ["a2"],
+            "a card without questions is skipped for the agent"
+        );
+        assert!(
+            matches!(&l.items[1], ChatItem::Tool { state: ToolState::Denied, args, .. } if args["path"] == "m.py")
+        );
     }
 
     #[test]

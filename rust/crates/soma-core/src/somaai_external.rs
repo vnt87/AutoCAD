@@ -504,6 +504,11 @@ pub fn same_model(host: &dyn ExternalHost, body: &Value) -> Option<String> {
     }
 }
 
+/// Like Node's `path.isAbsolute`: on Windows "/a/b" or "\\a\\b" has a root and counts as absolute even without a drive.
+fn absolute_path(t: &str) -> bool {
+    Path::new(t).is_absolute() || (cfg!(windows) && (t.starts_with('/') || t.starts_with('\\')))
+}
+
 /// The routes of external agents. None: not an external route (the caller may know more, `soma render` for instance).
 pub fn handle_external(route: &str, body: &Value, host: &dyn ExternalHost) -> Option<Reply> {
     let headless = body["headless"] == true;
@@ -511,7 +516,7 @@ pub fn handle_external(route: &str, body: &Value, host: &dyn ExternalHost) -> Op
         "status" => return Some((200, host.status())),
         "open" => {
             let target = body["target"].as_str().unwrap_or("");
-            if target.is_empty() || !Path::new(target).is_absolute() {
+            if target.is_empty() || !absolute_path(target) {
                 return Some(fail(
                     400,
                     "open needs the full path of a .soma file or a folder (target).",
@@ -772,7 +777,10 @@ mod tests {
             501
         );
         let r = handle_external("save", &json!({"project": "/m/one"}), &h).unwrap();
-        assert_eq!((r.0, r.1["ok"].clone(), r.1["saved"].clone()), (200, json!(true), json!(true)));
+        assert_eq!(
+            (r.0, r.1["ok"].clone(), r.1["saved"].clone()),
+            (200, json!(true), json!(true))
+        );
         assert!(handle_external("render", &json!({}), &h).is_none());
     }
 

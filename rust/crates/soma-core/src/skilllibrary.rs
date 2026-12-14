@@ -94,7 +94,10 @@ pub fn ignored_files(dir: &Path) -> Vec<IgnoredFile> {
     names.sort();
     let mut out = Vec::new();
     for name in names {
-        let Some(id) = name.strip_suffix(".md").or_else(|| name.strip_suffix(".MD")) else {
+        let Some(id) = name
+            .strip_suffix(".md")
+            .or_else(|| name.strip_suffix(".MD"))
+        else {
             continue;
         };
         if !is_skill_id(id) {
@@ -183,7 +186,8 @@ pub fn read_library_skill(dirs: &SkillDirs, id: &str) -> Result<LibText, String>
     } else {
         None
     };
-    let s = s.ok_or_else(|| format!("The skill \u{201c}{id}\u{201d} does not exist (any more)."))?;
+    let s =
+        s.ok_or_else(|| format!("The skill \u{201c}{id}\u{201d} does not exist (any more)."))?;
     Ok(LibText {
         id: id.into(),
         source: s.source,
@@ -204,8 +208,21 @@ const KNOWN_KEYS: [&str; 8] = [
     "title", "name", "summary", "order", "category", "default", "when", "topics",
 ];
 const MODE_WORDS: [&str; 15] = [
-    "always", "immer", "on", "an", "yes", "ja", "true", "off", "aus", "no", "nein", "false",
-    "on-demand", "demand", "on demand",
+    "always",
+    "immer",
+    "on",
+    "an",
+    "yes",
+    "ja",
+    "true",
+    "off",
+    "aus",
+    "no",
+    "nein",
+    "false",
+    "on-demand",
+    "demand",
+    "on demand",
 ];
 
 pub fn check_skill_text(raw: &str) -> SkillCheck {
@@ -464,12 +481,13 @@ pub fn create_library_skill(
     if name.chars().count() > 80 {
         return Err("The name is too long (at most 80 characters).".into());
     }
-    let src = match from {
-        None => None,
-        Some(f) => Some(skills::library_skills(dirs).remove(f).ok_or_else(|| {
-            format!("The skill \u{201c}{f}\u{201d} does not exist (any more).")
-        })?),
-    };
+    let src =
+        match from {
+            None => None,
+            Some(f) => Some(skills::library_skills(dirs).remove(f).ok_or_else(|| {
+                format!("The skill \u{201c}{f}\u{201d} does not exist (any more).")
+            })?),
+        };
     let id = unique_id(&id_from(&name), &taken_ids(dirs));
     let file = file_of(dirs, &id);
     if file.exists() {
@@ -711,8 +729,14 @@ mod tests {
         let id = create_library_skill(&d, "Mine", None).unwrap();
         let loaded = read_library_skill(&d, &id).unwrap().text;
         fs::write(file_of(&d, &id), format!("{loaded}\nedited elsewhere\n")).unwrap();
-        let s = save_library_skill(&d, &id, &loaded.replace("Rules", "Hints"), Some(&loaded), &bk)
-            .unwrap();
+        let s = save_library_skill(
+            &d,
+            &id,
+            &loaded.replace("Rules", "Hints"),
+            Some(&loaded),
+            &bk,
+        )
+        .unwrap();
         let kept = fs::read_to_string(s.backup.unwrap()).unwrap();
         assert!(kept.contains("edited elsewhere"));
     }
@@ -759,9 +783,11 @@ mod tests {
         assert_eq!(r.warnings.len(), 1);
         assert!(r.warnings[0].starts_with("empty.md"));
         // the bundled walls skill is untouched
-        assert!(fs::read_to_string(d.bundled.join("walls.md"))
-            .unwrap()
-            .contains("Thin walls"));
+        assert!(
+            fs::read_to_string(d.bundled.join("walls.md"))
+                .unwrap()
+                .contains("Thin walls")
+        );
     }
 
     #[test]

@@ -74,8 +74,7 @@ impl ExternalHost for AppHost {
         let (target, create) = match what {
             NewWindow::Open(t) => {
                 let p = std::path::Path::new(&t);
-                let ok = p.is_dir()
-                    || (p.is_file() && soma_core::projects::is_model_file(&t));
+                let ok = p.is_dir() || (p.is_file() && soma_core::projects::is_model_file(&t));
                 if !ok {
                     return None;
                 }
@@ -133,7 +132,10 @@ fn render_route(host: &AppHost, body: &Value) -> (u16, Value) {
         return (409, json!({"ok": false, "error": e}));
     }
     let Some(dir) = host.model_dir() else {
-        return (409, json!({"ok": false, "error": "No model is open in this SOMA window."}));
+        return (
+            409,
+            json!({"ok": false, "error": "No model is open in this SOMA window."}),
+        );
     };
     soma_core::render::submit(std::path::Path::new(&dir), body, true)
 }

@@ -24,13 +24,28 @@ print(n)\n";
 /// Where a page of `pdf` is kept: the name carries the file's size and time so an edited PDF gets a new picture.
 pub fn page_path(cache: &Path, pdf: &Path, page: usize, scale: f32) -> PathBuf {
     let (t, len) = crate::treeview::file_stamp(pdf);
-    let stem = pdf.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let safe: String = stem.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    cache.join(format!("{safe}-{t}-{len}-p{page}-x{}.png", (scale * 100.0).round() as i64))
+    let stem = pdf
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let safe: String = stem
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    cache.join(format!(
+        "{safe}-{t}-{len}-p{page}-x{}.png",
+        (scale * 100.0).round() as i64
+    ))
 }
 
 /// Draws page `page` (0 based, clamped to the document) at `scale` (1.0 is 72 dpi). A picture that is already there is used.
-pub fn render_page(python: &Path, pdf: &Path, cache: &Path, page: usize, scale: f32) -> Result<Page, String> {
+pub fn render_page(
+    python: &Path,
+    pdf: &Path,
+    cache: &Path,
+    page: usize,
+    scale: f32,
+) -> Result<Page, String> {
     std::fs::create_dir_all(cache).map_err(|e| e.to_string())?;
     let out = page_path(cache, pdf, page, scale);
     let mut cmd = Command::new(python);
@@ -40,17 +55,26 @@ pub fn render_page(python: &Path, pdf: &Path, cache: &Path, page: usize, scale: 
         .arg(&out)
         .arg(page.to_string())
         .arg(format!("{scale}"));
-    let o = cmd.output().map_err(|e| format!("Python could not start: {e}"))?;
+    let o = cmd
+        .output()
+        .map_err(|e| format!("Python could not start: {e}"))?;
     if !o.status.success() {
         let err = String::from_utf8_lossy(&o.stderr);
-        let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no details");
+        let last = err
+            .lines()
+            .rev()
+            .find(|l| !l.trim().is_empty())
+            .unwrap_or("no details");
         return Err(if err.contains("No module named") {
             "The PDF page could not be drawn: the project's Python has no pypdfium2.".to_string()
         } else {
             format!("The PDF page could not be drawn: {last}")
         });
     }
-    let pages = String::from_utf8_lossy(&o.stdout).trim().parse().unwrap_or(1);
+    let pages = String::from_utf8_lossy(&o.stdout)
+        .trim()
+        .parse()
+        .unwrap_or(1);
     if !out.is_file() {
         return Err("The PDF page could not be drawn: no picture was written.".into());
     }
@@ -80,7 +104,14 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let pdf = d.path().join("sheet 1.pdf");
         std::fs::write(&pdf, "%PDF").unwrap();
-        let r = render_page(&fake_python(d.path(), true), &pdf, &d.path().join("cache"), 2, 1.5).unwrap();
+        let r = render_page(
+            &fake_python(d.path(), true),
+            &pdf,
+            &d.path().join("cache"),
+            2,
+            1.5,
+        )
+        .unwrap();
         assert_eq!(r.pages, 7);
         assert!(r.png.is_file());
         assert!(r.png.to_string_lossy().contains("p2-x150"));
@@ -91,7 +122,14 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let pdf = d.path().join("a.pdf");
         std::fs::write(&pdf, "%PDF").unwrap();
-        let e = render_page(&fake_python(d.path(), false), &pdf, &d.path().join("c"), 0, 1.0).unwrap_err();
+        let e = render_page(
+            &fake_python(d.path(), false),
+            &pdf,
+            &d.path().join("c"),
+            0,
+            1.0,
+        )
+        .unwrap_err();
         assert!(e.contains("pypdfium2"), "{e}");
     }
 }

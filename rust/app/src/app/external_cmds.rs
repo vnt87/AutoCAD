@@ -76,7 +76,11 @@ pub fn spawn_args(target: &str, create: bool, headless: bool) -> Vec<String> {
     }
     v.push(format!(
         "{}{target}",
-        if create { "--soma-new=" } else { "--soma-open=" }
+        if create {
+            "--soma-new="
+        } else {
+            "--soma-open="
+        }
     ));
     v
 }
@@ -135,7 +139,9 @@ pub fn note_text(route: &str) -> String {
         "new" => "creates a new model in a new window",
         _ => "works with SOMA",
     };
-    format!("An external agent {what}. Settings \u{203a} General \u{203a} External agents turns this off.")
+    format!(
+        "An external agent {what}. Settings \u{203a} General \u{203a} External agents turns this off."
+    )
 }
 
 /// Once a minute at most: an agent takes many steps in a row. Renders have their own notice, status is no work.
@@ -291,9 +297,9 @@ impl SomaApp {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let inside_workspaces = target.parent().is_some_and(|p| {
-                soma_core::packages::same_path(p, &self.ws.dirs.workspaces())
-            });
+            let inside_workspaces = target
+                .parent()
+                .is_some_and(|p| soma_core::packages::same_path(p, &self.ws.dirs.workspaces()));
             if inside_workspaces && soma_core::workspace::is_project_id(&id) {
                 self.open_model(&id, window, cx);
             } else {
@@ -394,7 +400,10 @@ impl SomaApp {
                         continue;
                     };
                     sh.screenshots.lock().unwrap().insert(rid, reply);
-                    v.send(cx, &ViewerMessage::Raw(json!({"type": "capture", "rid": rid})));
+                    v.send(
+                        cx,
+                        &ViewerMessage::Raw(json!({"type": "capture", "rid": rid})),
+                    );
                 }
             }
         }
@@ -432,7 +441,8 @@ impl SomaApp {
             .and_then(|v| v.as_str())
             .map(PathBuf::from)
             .filter(|p| {
-                p.parent().is_some_and(|d| d.exists()) && projects::is_model_file(&p.to_string_lossy())
+                p.parent().is_some_and(|d| d.exists())
+                    && projects::is_model_file(&p.to_string_lossy())
             })
     }
 
@@ -464,26 +474,31 @@ impl SomaApp {
                 self.ext_reveal(window, cx);
                 let name = format!(
                     "{}{}",
-                    projects::safe_file_name(&self.model.as_ref().map_or_else(String::new, |m| m.name.clone())),
+                    projects::safe_file_name(
+                        &self
+                            .model
+                            .as_ref()
+                            .map_or_else(String::new, |m| m.name.clone())
+                    ),
                     projects::MODEL_EXT
                 );
-                let start = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+                let start = std::env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_default();
                 let rx = cx.prompt_for_new_path(&start, Some(&name));
-                cx.spawn_in(window, async move |this, cx| {
-                    match rx.await {
-                        Ok(Ok(Some(chosen))) => {
-                            let zip = PathBuf::from(projects::model_path(&chosen.to_string_lossy()));
-                            let _ = this.update_in(cx, |this, window, cx| {
-                                let stem = zip
-                                    .file_stem()
-                                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                                this.ws.rename_project(&id, &stem);
-                                this.ext_save_to(id.clone(), zip, reply, window, cx);
-                            });
-                        }
-                        _ => {
-                            let _ = reply.send(Ok(json!({"cancelled": true})));
-                        }
+                cx.spawn_in(window, async move |this, cx| match rx.await {
+                    Ok(Ok(Some(chosen))) => {
+                        let zip = PathBuf::from(projects::model_path(&chosen.to_string_lossy()));
+                        let _ = this.update_in(cx, |this, window, cx| {
+                            let stem = zip
+                                .file_stem()
+                                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+                            this.ws.rename_project(&id, &stem);
+                            this.ext_save_to(id.clone(), zip, reply, window, cx);
+                        });
+                    }
+                    _ => {
+                        let _ = reply.send(Ok(json!({"cancelled": true})));
                     }
                 })
                 .detach();
@@ -575,7 +590,9 @@ impl SomaApp {
             .is_ok_and(|t| t >= p.started);
         if written {
             let p = g.take().unwrap();
-            let _ = p.reply.send(Ok(json!({"zipPath": p.zip.to_string_lossy(), "warnings": []})));
+            let _ = p.reply.send(Ok(
+                json!({"zipPath": p.zip.to_string_lossy(), "warnings": []}),
+            ));
         } else if answered.elapsed() > Duration::from_secs(20) {
             let p = g.take().unwrap();
             let _ = p.reply.send(Ok(json!({"cancelled": true})));
@@ -661,7 +678,10 @@ mod tests {
         let r = screenshot_reply(&[0x89, 0x50], 640, 400, true);
         assert_eq!(r["ok"], true);
         assert_eq!(r["png"], "iVA=");
-        assert_eq!((r["width"].as_u64(), r["height"].as_u64()), (Some(640), Some(400)));
+        assert_eq!(
+            (r["width"].as_u64(), r["height"].as_u64()),
+            (Some(640), Some(400))
+        );
         assert_eq!(r["visible"], true);
     }
 

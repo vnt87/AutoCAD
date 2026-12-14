@@ -137,7 +137,13 @@ mod tests {
     fn a_normal_run_reports_its_output() {
         let d = tempfile::tempdir().unwrap();
         let py = fake(d.path(), "echo built; echo warn >&2");
-        let r = run_cancellable(&py, &[], d.path(), Duration::from_secs(10), &AtomicBool::new(false));
+        let r = run_cancellable(
+            &py,
+            &[],
+            d.path(),
+            Duration::from_secs(10),
+            &AtomicBool::new(false),
+        );
         assert!(r.run.ok && !r.cancelled && !r.timed_out);
         assert_eq!(r.run.out.trim(), "built");
         assert_eq!(r.run.err.trim(), "warn");
@@ -165,7 +171,13 @@ mod tests {
     fn a_flag_set_before_the_start_runs_nothing() {
         let d = tempfile::tempdir().unwrap();
         let py = fake(d.path(), "touch ran");
-        let r = run_cancellable(&py, &[], d.path(), Duration::from_secs(5), &AtomicBool::new(true));
+        let r = run_cancellable(
+            &py,
+            &[],
+            d.path(),
+            Duration::from_secs(5),
+            &AtomicBool::new(true),
+        );
         assert!(r.cancelled);
         assert!(!d.path().join("ran").exists());
     }
@@ -174,7 +186,13 @@ mod tests {
     fn the_time_limit_still_works() {
         let d = tempfile::tempdir().unwrap();
         let py = fake(d.path(), "sleep 30");
-        let r = run_cancellable(&py, &[], d.path(), Duration::from_millis(200), &AtomicBool::new(false));
+        let r = run_cancellable(
+            &py,
+            &[],
+            d.path(),
+            Duration::from_millis(200),
+            &AtomicBool::new(false),
+        );
         assert!(r.timed_out && !r.cancelled && !r.run.ok);
     }
 }

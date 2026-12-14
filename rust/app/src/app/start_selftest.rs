@@ -25,9 +25,15 @@ impl SomaApp {
         if !on() {
             return;
         }
-        let Some(log) = self.selftest_log.clone() else { return };
+        let Some(log) = self.selftest_log.clone() else {
+            return;
+        };
         let note = |t: String| {
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log)
+            {
                 let _ = writeln!(f, "start: {t}");
             }
         };
@@ -38,7 +44,8 @@ impl SomaApp {
             WAIT.store(0, Ordering::Relaxed);
         };
         self.start_ui.selftest = if stage >= 100 { 200 } else { stage as u8 + 1 };
-        let scratch = std::env::temp_dir().join(format!("soma-start-selftest-{}", std::process::id()));
+        let scratch =
+            std::env::temp_dir().join(format!("soma-start-selftest-{}", std::process::id()));
         let busy = self.start_ui.loading.is_some() || self.building;
         let model_id = self.model.as_ref().map(|m| m.id.clone());
         match stage {
@@ -61,7 +68,9 @@ impl SomaApp {
                     self.start_ui.filter.is_some()
                 ));
                 if let Some(f) = self.start_ui.filter.clone() {
-                    f.update(cx, |s, cx| s.set_value("no such model".to_string(), window, cx));
+                    f.update(cx, |s, cx| {
+                        s.set_value("no such model".to_string(), window, cx)
+                    });
                 }
                 set(1);
             }
@@ -75,31 +84,56 @@ impl SomaApp {
                     .as_ref()
                     .map(|f| f.read(cx).value().to_string())
                     .unwrap_or_default();
-                let shown = self.projects.iter().filter(|p| start_ui::matches_filter(&p.name, &q)).count();
-                note(format!("S02 filter {q:?}: {shown} of {} models match", self.projects.len()));
+                let shown = self
+                    .projects
+                    .iter()
+                    .filter(|p| start_ui::matches_filter(&p.name, &q))
+                    .count();
+                note(format!(
+                    "S02 filter {q:?}: {shown} of {} models match",
+                    self.projects.len()
+                ));
                 if let Some(f) = self.start_ui.filter.clone() {
                     f.update(cx, |s, cx| s.set_value(String::new(), window, cx));
                 }
                 self.back_to_model(cx);
-                note(format!("S01 back to the model: start page shown {}", self.show_start()));
+                note(format!(
+                    "S01 back to the model: start page shown {}",
+                    self.show_start()
+                ));
                 self.start_tutorial(window, cx);
                 set(2);
             }
             // the tutorial's example model, then the tour; the previous untouched model is gone
             2 => {
-                if busy || waited < 3 || model_id.is_none() || IDS.lock().expect("ids").contains(model_id.as_ref().unwrap()) {
+                if busy
+                    || waited < 3
+                    || model_id.is_none()
+                    || IDS
+                        .lock()
+                        .expect("ids")
+                        .contains(model_id.as_ref().unwrap())
+                {
                     return;
                 }
                 let first = IDS.lock().expect("ids")[0].clone();
                 let id = model_id.clone().unwrap();
-                let name = self.model.as_ref().map(|m| m.name.clone()).unwrap_or_default();
+                let name = self
+                    .model
+                    .as_ref()
+                    .map(|m| m.name.clone())
+                    .unwrap_or_default();
                 note(format!(
                     "TR02 tutorial model {name:?} opened, steps {:?}, tour step {:?}",
                     self.start_ui.last_steps, self.tour
                 ));
                 note(format!(
                     "S11 first untouched model dropped: {}",
-                    !self.ws.project_dir(&first).map(|d| d.exists()).unwrap_or(false)
+                    !self
+                        .ws
+                        .project_dir(&first)
+                        .map(|d| d.exists())
+                        .unwrap_or(false)
                 ));
                 IDS.lock().expect("ids").push(id);
                 self.tour = None;
@@ -109,7 +143,10 @@ impl SomaApp {
             3 => {
                 let dir = scratch.join("folder");
                 let _ = std::fs::create_dir_all(&dir);
-                let _ = std::fs::write(dir.join("a.py"), "import cadquery as cq\nresult = cq.Workplane('XY').box(1,1,1)\n");
+                let _ = std::fs::write(
+                    dir.join("a.py"),
+                    "import cadquery as cq\nresult = cq.Workplane('XY').box(1,1,1)\n",
+                );
                 let _ = std::fs::write(dir.join("b.py"), "x = 1\n");
                 self.open_folder_flow(&dir, window, cx);
                 note(format!(
@@ -121,7 +158,11 @@ impl SomaApp {
             4 => {
                 self.answer_start_dialog(1, window, cx);
                 let text = match &self.start_ui.dialog {
-                    Some(StartDialog::FolderPlan { plan }) => format!("{} | {}", plan.message(), plan.detail().replace('\n', " / ")),
+                    Some(StartDialog::FolderPlan { plan }) => format!(
+                        "{} | {}",
+                        plan.message(),
+                        plan.detail().replace('\n', " / ")
+                    ),
                     _ => "no plan dialog".into(),
                 };
                 note(format!("S04 plan dialog: {text}"));
@@ -134,9 +175,11 @@ impl SomaApp {
                 note(format!(
                     "S04 folder set up: model.py {}, AGENTS.md section {}, .soma/.gitignore {}, a.py untouched {}",
                     dir.join("model.py").is_file(),
-                    std::fs::read_to_string(dir.join("AGENTS.md")).is_ok_and(|t| t.contains(soma_core::folders::FOLDER_BEGIN)),
+                    std::fs::read_to_string(dir.join("AGENTS.md"))
+                        .is_ok_and(|t| t.contains(soma_core::folders::FOLDER_BEGIN)),
                     dir.join(".soma/.gitignore").is_file(),
-                    std::fs::read_to_string(dir.join("a.py")).is_ok_and(|t| t.contains("box(1,1,1)"))
+                    std::fs::read_to_string(dir.join("a.py"))
+                        .is_ok_and(|t| t.contains("box(1,1,1)"))
                 ));
                 let _ = n;
                 set(6);
@@ -155,7 +198,10 @@ impl SomaApp {
                 if !self.building && waited > 2 {
                     note("T05 the build finished before Cancel could be pressed".into());
                     set(9);
-                } else if self.building && !self.start_ui.installing.load(Ordering::Relaxed) && waited > 1 {
+                } else if self.building
+                    && !self.start_ui.installing.load(Ordering::Relaxed)
+                    && waited > 1
+                {
                     self.build_cancel(cx);
                     set(8);
                 }
@@ -174,7 +220,10 @@ impl SomaApp {
             9 => {
                 let file = scratch.join("bracket.py");
                 let _ = std::fs::create_dir_all(&scratch);
-                let _ = std::fs::write(&file, "import cadquery as cq\nresult = cq.Workplane('XY').box(10, 20, 5)\n");
+                let _ = std::fs::write(
+                    &file,
+                    "import cadquery as cq\nresult = cq.Workplane('XY').box(10, 20, 5)\n",
+                );
                 self.create_model(CreateKind::CadQuery(file), window, cx);
                 set(10);
             }
@@ -182,11 +231,19 @@ impl SomaApp {
                 if busy || waited < 3 {
                     return;
                 }
-                let name = self.model.as_ref().map(|m| m.name.clone()).unwrap_or_default();
+                let name = self
+                    .model
+                    .as_ref()
+                    .map(|m| m.name.clone())
+                    .unwrap_or_default();
                 let inputs = self
                     .model
                     .as_ref()
-                    .map(|m| std::fs::read_dir(m.dir.join("inputs")).map(|d| d.count()).unwrap_or(0))
+                    .map(|m| {
+                        std::fs::read_dir(m.dir.join("inputs"))
+                            .map(|d| d.count())
+                            .unwrap_or(0)
+                    })
                     .unwrap_or(0);
                 note(format!(
                     "S06 CadQuery script model {name:?}: steps {:?}, files in inputs/ {inputs}, status {:?}",
@@ -196,7 +253,9 @@ impl SomaApp {
             }
             // export as a CadQuery script, the part after the file dialog
             11 => {
-                let (Some(m), true) = (self.model.as_ref(), waited > 2) else { return };
+                let (Some(m), true) = (self.model.as_ref(), waited > 2) else {
+                    return;
+                };
                 let python = soma_core::paths::python_exe(None);
                 match soma_core::cqio::export_script(&python, &m.dir, "bracket") {
                     Ok(made) => {
@@ -222,7 +281,9 @@ impl SomaApp {
                 self.projects = self.ws.list_projects();
                 self.remove_model_clicked(&t, cx);
                 let text = match &self.start_ui.dialog {
-                    Some(StartDialog::Remove { message, detail, .. }) => format!("{message} | {}", detail.replace('\n', " / ")),
+                    Some(StartDialog::Remove {
+                        message, detail, ..
+                    }) => format!("{message} | {}", detail.replace('\n', " / ")),
                     _ => "no dialog (untouched, removed at once)".into(),
                 };
                 note(format!("S07 remove asks: {text}"));
@@ -235,7 +296,9 @@ impl SomaApp {
                 note(format!(
                     "S07 after Remove: still listed {}, backups folder entries {}",
                     self.projects.iter().any(|p| p.id == t),
-                    std::fs::read_dir(self.ws.dirs.backups()).map(|d| d.count()).unwrap_or(0)
+                    std::fs::read_dir(self.ws.dirs.backups())
+                        .map(|d| d.count())
+                        .unwrap_or(0)
                 ));
                 set(100);
             }

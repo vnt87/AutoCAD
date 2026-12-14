@@ -6,10 +6,10 @@
 use super::import::{chip, tool_btn};
 use super::{Decision, SomaApp};
 use crate::icons::icon;
-use crate::theme::{c, ACC_TX, ERR, LINE, OK, S2, S3, TX, TX2, TX3, WARN};
+use crate::theme::{ACC_TX, ERR, LINE, OK, S2, S3, TX, TX2, TX3, WARN, c};
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement,
-    ParentElement, StatefulInteractiveElement as _, Styled, Window,
+    AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement, ParentElement,
+    StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
 use serde_json::Value;
 

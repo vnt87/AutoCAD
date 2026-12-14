@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::theme::{LINE, S2, TX3, c};
-use gpui::{ObjectFit, StyledImage as _};
+use gpui::ObjectFit;
 use std::path::PathBuf;
 
 /// One piece of a help section.

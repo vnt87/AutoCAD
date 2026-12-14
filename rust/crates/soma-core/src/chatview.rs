@@ -66,7 +66,11 @@ pub struct StepWords {
 fn file_name(p: &str) -> String {
     let t = p.replace('\\', "/");
     let n = t.rsplit('/').next().unwrap_or("");
-    if n.is_empty() { "a file".into() } else { n.into() }
+    if n.is_empty() {
+        "a file".into()
+    } else {
+        n.into()
+    }
 }
 
 fn clip(t: &str, n: usize) -> String {
@@ -92,37 +96,97 @@ pub fn step_words(tool: &str, args: &Value) -> StepWords {
         let c = s(&args["command"]).trim().to_string();
         let has = |re: &str| Regex::new(re).is_ok_and(|r| r.is_match(&c));
         return if has(r"(^|[\s;&|(])soma build\b") {
-            w("Building the model", "Built the model", "The model did not build yet")
+            w(
+                "Building the model",
+                "Built the model",
+                "The model did not build yet",
+            )
         } else if has(r"\bsoma export\b") {
             w("Exporting", "Exported", "Exporting did not work yet")
         } else if has(r"\bsoma analyze\b") {
-            w("Running an analysis", "Ran an analysis", "The analysis did not work yet")
+            w(
+                "Running an analysis",
+                "Ran an analysis",
+                "The analysis did not work yet",
+            )
         } else if has(r"\bsoma render\b") {
-            w("Making a picture", "Made a picture", "The picture did not work yet")
+            w(
+                "Making a picture",
+                "Made a picture",
+                "The picture did not work yet",
+            )
         } else if has(r"\bsoma drawing\b") {
-            w("Making a drawing", "Made a drawing", "The drawing did not work yet")
+            w(
+                "Making a drawing",
+                "Made a drawing",
+                "The drawing did not work yet",
+            )
         } else if has(r"\bsoma anim\b") {
-            w("Checking an animation", "Checked an animation", "The animation did not work yet")
+            w(
+                "Checking an animation",
+                "Checked an animation",
+                "The animation did not work yet",
+            )
         } else if has(r"\bgit commit\b") {
-            w("Saving a step in the History", "Saved a step in the History", "Saving in the History did not work yet")
+            w(
+                "Saving a step in the History",
+                "Saved a step in the History",
+                "Saving in the History did not work yet",
+            )
         } else if has(r"^(curl|wget)\b") {
-            w("Downloading", "Downloaded something", "Downloading did not work")
+            w(
+                "Downloading",
+                "Downloaded something",
+                "Downloading did not work",
+            )
         } else if has(r"\bpip3? install\b|-m pip install\b") {
-            w("Installing software", "Installed software", "Installing did not work")
+            w(
+                "Installing software",
+                "Installed software",
+                "Installing did not work",
+            )
         } else if has(r"^(mkdir|cp|mv|rm|rmdir|touch)\b") {
-            w("Arranging files", "Arranged files", "Arranging files did not work")
+            w(
+                "Arranging files",
+                "Arranged files",
+                "Arranging files did not work",
+            )
         } else if has(r"^(ls|find|grep|rg|cat|head|tail|wc|tree|pwd|stat|file|echo)\b") {
-            w("Looking at files", "Looked at files", "Looking at files did not work")
+            w(
+                "Looking at files",
+                "Looked at files",
+                "Looking at files did not work",
+            )
         } else if has(r"^git (reset|checkout|restore|revert|rebase|branch|clean|stash)\b") {
-            w("Going back in the History", "Went back in the History", "Going back in the History did not work")
+            w(
+                "Going back in the History",
+                "Went back in the History",
+                "Going back in the History did not work",
+            )
         } else if has(r"^git push\b") {
-            w("Publishing the model", "Published the model", "Publishing did not work")
+            w(
+                "Publishing the model",
+                "Published the model",
+                "Publishing did not work",
+            )
         } else if has(r"^git\b") {
-            w("Looking at the History", "Looked at the History", "Looking at the History did not work")
+            w(
+                "Looking at the History",
+                "Looked at the History",
+                "Looking at the History did not work",
+            )
         } else if has(r"\bpython3?(\.exe)?\b") {
-            w("Running a Python script", "Ran a Python script", "The Python script did not work yet")
+            w(
+                "Running a Python script",
+                "Ran a Python script",
+                "The Python script did not work yet",
+            )
         } else {
-            w("Running a command", "Ran a command", "The command did not work")
+            w(
+                "Running a command",
+                "Ran a command",
+                "The command did not work",
+            )
         };
     }
     if tool == "web_search" {
@@ -159,7 +223,12 @@ pub fn step_words(tool: &str, args: &Value) -> StepWords {
     }
     if tool == "part_library" {
         if args["file"].as_str().is_some_and(|f| !f.is_empty()) {
-            let p = file_name(args["path"].as_str().filter(|p| !p.is_empty()).unwrap_or(&s(&args["file"])));
+            let p = file_name(
+                args["path"]
+                    .as_str()
+                    .filter(|p| !p.is_empty())
+                    .unwrap_or(&s(&args["file"])),
+            );
             return StepWords {
                 run: format!("Getting {p} from a parts library \u{2026}"),
                 done: format!("Got {p} from a parts library"),
@@ -252,7 +321,10 @@ pub fn step_detail(tool: &str, args: &Value, result: &str) -> String {
     if result.trim().is_empty() {
         head
     } else {
-        format!("{head}\n\n{}", result.chars().take(1500).collect::<String>())
+        format!(
+            "{head}\n\n{}",
+            result.chars().take(1500).collect::<String>()
+        )
     }
 }
 
@@ -448,7 +520,11 @@ pub fn ask_summary(qs: &[AskQ], answers: &[AskAnswer], sending: bool) -> Vec<(bo
                 false,
                 format!(
                     "You skipped {}.",
-                    if qs.len() == 1 { "this question" } else { "these questions" }
+                    if qs.len() == 1 {
+                        "this question"
+                    } else {
+                        "these questions"
+                    }
                 ),
             )
         } else {
@@ -458,7 +534,11 @@ pub fn ask_summary(qs: &[AskQ], answers: &[AskAnswer], sending: bool) -> Vec<(bo
     qs.iter()
         .zip(words)
         .map(|(q, w)| {
-            let name = if q.header.is_empty() { &q.question } else { &q.header };
+            let name = if q.header.is_empty() {
+                &q.question
+            } else {
+                &q.header
+            };
             if w.is_empty() {
                 (false, format!("{name} \u{2192} skipped"))
             } else {
@@ -482,10 +562,20 @@ pub fn question_facts(title: &str) -> BTreeMap<String, String> {
         if let Some(m) = KEY.captures(line) {
             let k = m[1].trim().to_lowercase();
             let v = m[2].trim();
-            parts.insert(k.clone(), if v.is_empty() { vec![] } else { vec![v.to_string()] });
+            parts.insert(
+                k.clone(),
+                if v.is_empty() {
+                    vec![]
+                } else {
+                    vec![v.to_string()]
+                },
+            );
             key = Some(k);
         } else if let (Some(k), true) = (&key, !line.trim().is_empty()) {
-            parts.entry(k.clone()).or_default().push(line.trim().to_string());
+            parts
+                .entry(k.clone())
+                .or_default()
+                .push(line.trim().to_string());
         }
     }
     parts
@@ -549,7 +639,12 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
         full,
     };
     if surface.starts_with("external_directory_read") {
-        return q("file", "SOMA AI wants to look at a file outside this model", short_place(&place), place);
+        return q(
+            "file",
+            "SOMA AI wants to look at a file outside this model",
+            short_place(&place),
+            place,
+        );
     }
     if surface.starts_with("external_directory") {
         let title = if surface.ends_with("_write") {
@@ -561,21 +656,38 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
     }
     if surface == "web_fetch" {
         let url = f("url");
-        let site = if f("site").is_empty() { url.clone() } else { f("site") };
+        let site = if f("site").is_empty() {
+            url.clone()
+        } else {
+            f("site")
+        };
         if !f("library").is_empty() {
-            return q("globe", "SOMA AI wants to use an online parts library", format!("{} ({site})", f("library")), url);
+            return q(
+                "globe",
+                "SOMA AI wants to use an online parts library",
+                format!("{} ({site})", f("library")),
+                url,
+            );
         }
         let save = f("save to");
         return if save.is_empty() {
             q("globe", "SOMA AI wants to open a website", site, url)
         } else {
-            q("globe", "SOMA AI wants to download a file from the internet", format!("{site} \u{203a} {save}"), url)
+            q(
+                "globe",
+                "SOMA AI wants to download a file from the internet",
+                format!("{site} \u{203a} {save}"),
+                url,
+            )
         };
     }
     let starts = |words: &[&str]| {
         words.iter().any(|w| {
             rule.starts_with(w)
-                && rule[w.len()..].chars().next().is_none_or(|c| !c.is_alphanumeric() && c != '_')
+                && rule[w.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(|c| !c.is_alphanumeric() && c != '_')
         })
     };
     if starts(&["curl", "wget"]) {
@@ -583,14 +695,35 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
             .ok()
             .and_then(|r| r.find(&cmd).map(|m| m.as_str().to_string()))
             .unwrap_or_default();
-        let host = if url.is_empty() { cmd.clone() } else { host_of(&url) };
-        return q("globe", "SOMA AI wants to download something from the internet", host, cmd);
+        let host = if url.is_empty() {
+            cmd.clone()
+        } else {
+            host_of(&url)
+        };
+        return q(
+            "globe",
+            "SOMA AI wants to download something from the internet",
+            host,
+            cmd,
+        );
     }
     if starts(&["pip", "pip3", "python -m pip", "npm", "npx"]) {
-        let what = cmd.find("install ").map_or(cmd.clone(), |i| cmd[i + 8..].trim_start().to_string());
-        return q("pkg", "SOMA AI wants to install extra software for this model", what, cmd);
+        let what = cmd
+            .find("install ")
+            .map_or(cmd.clone(), |i| cmd[i + 8..].trim_start().to_string());
+        return q(
+            "pkg",
+            "SOMA AI wants to install extra software for this model",
+            what,
+            cmd,
+        );
     }
-    q("alert", "SOMA AI wants to run a command that SOMA cannot check", cmd.clone(), cmd)
+    q(
+        "alert",
+        "SOMA AI wants to run a command that SOMA cannot check",
+        cmd.clone(),
+        cmd,
+    )
 }
 
 /// The buttons of a permission question, from pi's options: Don't allow, Allow until I close the model (when pi offers
@@ -603,9 +736,15 @@ pub struct PermissionButtons {
     pub once: Option<String>,
 }
 
-pub fn permission_buttons(options: &[String], facts: &BTreeMap<String, String>) -> PermissionButtons {
+pub fn permission_buttons(
+    options: &[String],
+    facts: &BTreeMap<String, String>,
+) -> PermissionButtons {
     let web = facts.get("surface").is_some_and(|s| s == "web_fetch");
-    let session = options.iter().find(|o| o.starts_with("Yes, allow")).cloned();
+    let session = options
+        .iter()
+        .find(|o| o.starts_with("Yes, allow"))
+        .cloned();
     PermissionButtons {
         deny: options
             .iter()
@@ -653,30 +792,90 @@ pub struct PlainProblem {
 
 pub fn plain_problem(msg: &str) -> PlainProblem {
     let has = |re: &str| Regex::new(&format!("(?i){re}")).is_ok_and(|r| r.is_match(msg));
-    let p = |icon, title, text, action, button| PlainProblem { icon, title, text, action, button };
+    let p = |icon, title, text, action, button| PlainProblem {
+        icon,
+        title,
+        text,
+        action,
+        button,
+    };
     // an expired sign-in first: the 400 would otherwise end at "Try again", which can never help
-    if has(r"invalid_grant|refresh(ing)? (the )?(access )?(token )?failed|oauth.{0,40}(refresh|expired)|(token|session|sign.?in|login) (has )?expired|(sign|log) ?in again|re-?authenticat") {
-        return p("user", "Your sign-in has expired", "Sign in again to keep going. Your model and the conversation are kept.", ProblemAction::Setup, Some("Sign in again"));
+    if has(
+        r"invalid_grant|refresh(ing)? (the )?(access )?(token )?failed|oauth.{0,40}(refresh|expired)|(token|session|sign.?in|login) (has )?expired|(sign|log) ?in again|re-?authenticat",
+    ) {
+        return p(
+            "user",
+            "Your sign-in has expired",
+            "Sign in again to keep going. Your model and the conversation are kept.",
+            ProblemAction::Setup,
+            Some("Sign in again"),
+        );
     }
     if has(r"\b429\b|rate.?limit|quota|usage limit|too many requests|insufficient") {
-        return p("clock", "You have reached the limit of your plan or account", "Wait a while, or use another sign-in. Your model and the conversation are kept.", ProblemAction::Setup, None);
+        return p(
+            "clock",
+            "You have reached the limit of your plan or account",
+            "Wait a while, or use another sign-in. Your model and the conversation are kept.",
+            ProblemAction::Setup,
+            None,
+        );
     }
-    if has(r"\b40[13]\b|unauthori[sz]ed|forbidden|invalid.{0,24}(api.?key|token|x-api-key)|authenticat|expired|no api key|credentials") {
-        return p("user", "The sign-in does not work any more", "Sign in again or enter the API key again. Your model and the conversation are kept.", ProblemAction::Setup, None);
+    if has(
+        r"\b40[13]\b|unauthori[sz]ed|forbidden|invalid.{0,24}(api.?key|token|x-api-key)|authenticat|expired|no api key|credentials",
+    ) {
+        return p(
+            "user",
+            "The sign-in does not work any more",
+            "Sign in again or enter the API key again. Your model and the conversation are kept.",
+            ProblemAction::Setup,
+            None,
+        );
     }
-    if has(r"ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|network|socket hang up|getaddrinfo") {
-        return p("alert", "No connection to the AI service", "SOMA AI needs the internet to think. Your model is not affected, SOMA still builds and shows it.", ProblemAction::Retry, None);
+    if has(
+        r"ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|network|socket hang up|getaddrinfo",
+    ) {
+        return p(
+            "alert",
+            "No connection to the AI service",
+            "SOMA AI needs the internet to think. Your model is not affected, SOMA still builds and shows it.",
+            ProblemAction::Retry,
+            None,
+        );
     }
     if has(r"overloaded|\b5\d\d\b|unavailable|timed? ?out") {
-        return p("alert", "The AI service is not answering right now", "This usually passes in a few minutes.", ProblemAction::Retry, None);
+        return p(
+            "alert",
+            "The AI service is not answering right now",
+            "This usually passes in a few minutes.",
+            ProblemAction::Retry,
+            None,
+        );
     }
     if has(r"model_not_supported|requested model is not supported") {
-        return p("alert", "This model is not available", "Choose another model from the model menu below.", ProblemAction::None, None);
+        return p(
+            "alert",
+            "This model is not available",
+            "Choose another model from the model menu below.",
+            ProblemAction::None,
+            None,
+        );
     }
     if has(r"no model|model not found|unknown model") {
-        return p("alert", "SOMA AI has no model to work with", "Choose a sign-in, or pick another model below.", ProblemAction::Setup, None);
+        return p(
+            "alert",
+            "SOMA AI has no model to work with",
+            "Choose a sign-in, or pick another model below.",
+            ProblemAction::Setup,
+            None,
+        );
     }
-    p("alert", "Something went wrong at the AI service", "Try again. If it keeps happening, the details below say what the service answered.", ProblemAction::Retry, None)
+    p(
+        "alert",
+        "Something went wrong at the AI service",
+        "Try again. If it keeps happening, the details below say what the service answered.",
+        ProblemAction::Retry,
+        None,
+    )
 }
 
 // ---- menus ------------------------------------------------------------------------------------------------------
@@ -705,10 +904,14 @@ pub fn model_groups(
         .iter()
         .filter(|(p, id, name)| matches_query(query, &[p, id, name]))
         .collect();
-    let (rec, rest): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(_, id, _)| is_recommended(id));
+    let (rec, rest): (Vec<_>, Vec<_>) =
+        shown.into_iter().partition(|(_, id, _)| is_recommended(id));
     let mut out = Vec::new();
     if !rec.is_empty() {
-        out.push(("RECOMMENDED FOR THE BEST RESULTS", rec.into_iter().cloned().collect()));
+        out.push((
+            "RECOMMENDED FOR THE BEST RESULTS",
+            rec.into_iter().cloned().collect(),
+        ));
     }
     if !rest.is_empty() {
         out.push((
@@ -762,7 +965,10 @@ mod tests {
             (3, "Built the model".into(), None),
         ]);
         assert_eq!(g.len(), 2);
-        assert_eq!((g[0].count, g[0].members.clone(), g[0].meta.clone()), (2, vec![1, 2], None));
+        assert_eq!(
+            (g[0].count, g[0].members.clone(), g[0].meta.clone()),
+            (2, vec![1, 2], None)
+        );
         let d = diff_lines(
             "edit",
             &json!({"path": "m.py", "edits": [{"oldText": "a", "newText": "b\nc"}]}),
@@ -781,10 +987,22 @@ mod tests {
 
     #[test]
     fn stops_are_recognized() {
-        assert_eq!(stopped_by("The person denied opening x"), Some(Stopped::User));
-        assert_eq!(stopped_by("SOMA: not in this model."), Some(Stopped::Policy));
-        assert_eq!(stopped_by("[pi-permission-system] User denied it"), Some(Stopped::User));
-        assert_eq!(stopped_by("[pi-permission-system] Reason: rule."), Some(Stopped::Policy));
+        assert_eq!(
+            stopped_by("The person denied opening x"),
+            Some(Stopped::User)
+        );
+        assert_eq!(
+            stopped_by("SOMA: not in this model."),
+            Some(Stopped::Policy)
+        );
+        assert_eq!(
+            stopped_by("[pi-permission-system] User denied it"),
+            Some(Stopped::User)
+        );
+        assert_eq!(
+            stopped_by("[pi-permission-system] Reason: rule."),
+            Some(Stopped::Policy)
+        );
         assert_eq!(stopped_by("fine"), None);
     }
 
@@ -800,7 +1018,10 @@ mod tests {
         assert_eq!((qs[1].at, qs[1].multi), (2, true));
         assert!(ask_questions("not json").is_empty());
         let answers = vec![
-            AskAnswer { picked: vec!["PLA".into()], own: String::new() },
+            AskAnswer {
+                picked: vec!["PLA".into()],
+                own: String::new(),
+            },
             AskAnswer::default(),
         ];
         let r = ask_response("7", &qs, &answers, true);
@@ -822,32 +1043,60 @@ mod tests {
         let facts = question_facts(title);
         assert_eq!(facts["tool"], "bash");
         let q = plain_question(&facts);
-        assert_eq!(q.title, "SOMA AI wants to look at a file outside this model");
+        assert_eq!(
+            q.title,
+            "SOMA AI wants to look at a file outside this model"
+        );
         assert_eq!(q.what, "Downloads \u{203a} bracket.step");
-        let opts: Vec<String> = ["Yes", "Yes, allow for this session", "No"].map(String::from).to_vec();
+        let opts: Vec<String> = ["Yes", "Yes, allow for this session", "No"]
+            .map(String::from)
+            .to_vec();
         let b = permission_buttons(&opts, &facts);
         assert_eq!(b.once.as_deref(), Some("Yes"));
         assert_eq!(b.deny.as_deref(), Some("No"));
         assert_eq!(b.session.as_deref(), Some("Yes, allow for this session"));
         assert_eq!(b.session_label, "Allow until I close the model");
-        let web = question_facts("Permission Required\nsurface   : web_fetch\nurl       : https://a.org/x\nsite      : a.org");
+        let web = question_facts(
+            "Permission Required\nsurface   : web_fetch\nurl       : https://a.org/x\nsite      : a.org",
+        );
         let qw = plain_question(&web);
-        assert_eq!((qw.title.as_str(), qw.what.as_str()), ("SOMA AI wants to open a website", "a.org"));
-        assert_eq!(permission_buttons(&opts, &web).session_label, "Allow this site until I close the model");
-        let curl = question_facts("Permission Required\nrule      : curl\nfull command : curl -O https://example.com/a.step");
+        assert_eq!(
+            (qw.title.as_str(), qw.what.as_str()),
+            ("SOMA AI wants to open a website", "a.org")
+        );
+        assert_eq!(
+            permission_buttons(&opts, &web).session_label,
+            "Allow this site until I close the model"
+        );
+        let curl = question_facts(
+            "Permission Required\nrule      : curl\nfull command : curl -O https://example.com/a.step",
+        );
         assert_eq!(plain_question(&curl).what, "example.com");
-        let pip = question_facts("Permission Required\nrule      : pip\ncommand   : pip install numpy");
+        let pip =
+            question_facts("Permission Required\nrule      : pip\ncommand   : pip install numpy");
         assert_eq!(plain_question(&pip).what, "numpy");
         let other = question_facts("Permission Required\nrule : rm\ncommand : rm -rf x");
-        assert_eq!(plain_question(&other).title, "SOMA AI wants to run a command that SOMA cannot check");
+        assert_eq!(
+            plain_question(&other).title,
+            "SOMA AI wants to run a command that SOMA cannot check"
+        );
         assert!(is_permission_title(title));
     }
 
     #[test]
     fn problems_choose_their_way_out() {
-        assert_eq!(plain_problem("OAuth refresh failed (400): invalid_grant").action, ProblemAction::Setup);
-        assert_eq!(plain_problem("429 too many requests").title, "You have reached the limit of your plan or account");
-        assert_eq!(plain_problem("getaddrinfo ENOTFOUND api").action, ProblemAction::Retry);
+        assert_eq!(
+            plain_problem("OAuth refresh failed (400): invalid_grant").action,
+            ProblemAction::Setup
+        );
+        assert_eq!(
+            plain_problem("429 too many requests").title,
+            "You have reached the limit of your plan or account"
+        );
+        assert_eq!(
+            plain_problem("getaddrinfo ENOTFOUND api").action,
+            ProblemAction::Retry
+        );
         assert_eq!(plain_problem("weird").action, ProblemAction::Retry);
     }
 

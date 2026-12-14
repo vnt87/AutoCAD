@@ -559,8 +559,10 @@ impl SomaApp {
                                     .ghost()
                                     .label("Copy")
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()));
-                                    this.say(
+                                        cx.write_to_clipboard(ClipboardItem::new_string(
+                                            copy.clone(),
+                                        ));
+                                        this.say(
                                         if id == "json" {
                                             "Copied. Add it to the MCP settings of your agent app."
                                         } else {
@@ -568,7 +570,7 @@ impl SomaApp {
                                         },
                                         cx,
                                     );
-                                })),
+                                    })),
                             ),
                     )
                     .child(div().text_xs().text_color(muted).child(text)),

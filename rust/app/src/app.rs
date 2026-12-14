@@ -13,38 +13,38 @@ use gpui_component::{
     text::TextView,
 };
 mod agent;
-mod agent_x;
 mod agent_tabs;
-mod shortcuts;
+mod agent_x;
+mod aisettings;
 mod analysis_panel;
 mod anim_panel;
-mod aisettings;
 mod compact;
 mod components_panel;
 mod composer;
 mod drawings_ext;
-mod videos;
 mod drawings_view;
 mod external_bridge;
 mod external_cmds;
+mod shortcuts;
+mod videos;
 pub use external_cmds::headless_start;
 mod filetree_ops;
 mod help_images;
 mod import;
 mod panels;
-mod pdf_view;
 mod params_panel;
-mod render_job;
-mod settings_pages;
-mod selftest_history;
-mod selftest_aichat;
-mod selftest_tree;
+mod pdf_view;
 mod project_ops;
-mod start_selftest;
-mod start_ui;
+mod render_job;
+mod selftest_aichat;
+mod selftest_history;
+mod selftest_tree;
+mod settings_pages;
 mod shell;
 mod skills_lib;
 mod skills_panel;
+mod start_selftest;
+mod start_ui;
 mod tour;
 mod viewer_ext;
 mod viewer_tools;
@@ -1171,7 +1171,10 @@ impl SomaApp {
         ),
     ];
 
-    /// "New to SOMA?" on the start page (E94): start the tour or dismiss the card for good.
+    /// "New to SOMA?" on the start page (E94): start the tour or dismiss the card for good. The start page
+    /// lives in `start_ui.rs` and draws its own `tutorial_card_ui`; this older copy stays (I-029 kept
+    /// `settings_panel_legacy` the same way, nothing is deleted in a shared file).
+    #[allow(dead_code)]
     fn tutorial_card(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let show =
             soma_core::settings::read_settings(&self.ws.dirs).settings["start"]["tutorialCard"]
@@ -1412,6 +1415,9 @@ impl SomaApp {
         }
     }
 
+    /// Closes the model completely. The logo opens the start page and keeps the model open (W08), so nothing
+    /// calls this yet; it stays (I-029) until a menu wants it.
+    #[allow(dead_code)]
     fn close_model(&mut self, cx: &mut Context<Self>) {
         self.agent_ui.close_all();
         self.model = None;
@@ -1420,6 +1426,9 @@ impl SomaApp {
         self.say("Ready", cx);
     }
 
+    /// Flattens the tree with the expanded folders. The tree panel builds its rows from `soma_core::treeview`
+    /// now (`filetree_ops.rs`); this stays (I-029).
+    #[allow(dead_code)]
     fn rows(
         nodes: &[FileNode],
         expanded: &HashSet<String>,
@@ -1486,7 +1495,8 @@ impl SomaApp {
                             )
                             .child({
                                 // "Linked to the selection": picking a part in the viewer shows its code
-                                let linked = viewer_tools::CODE_LINK.load(std::sync::atomic::Ordering::Relaxed);
+                                let linked = viewer_tools::CODE_LINK
+                                    .load(std::sync::atomic::Ordering::Relaxed);
                                 Button::new("codelink")
                                     .small()
                                     .label(if linked { "Linked" } else { "Link" })
@@ -2114,11 +2124,15 @@ impl Render for SomaApp {
             .on_action(cx.listener(|this, _: &shortcuts::SaveCommand, window, cx| {
                 this.save_command(window, cx)
             }))
-            .on_action(cx.listener(|this, _: &shortcuts::ToggleSidebar, _, cx| this.toggle_sidebar(cx)))
+            .on_action(
+                cx.listener(|this, _: &shortcuts::ToggleSidebar, _, cx| this.toggle_sidebar(cx)),
+            )
             .on_action(cx.listener(|this, _: &shortcuts::ToggleCode, _, cx| this.toggle_code(cx)))
             .on_action(cx.listener(|this, _: &shortcuts::ToggleAgent, _, cx| this.toggle_agent(cx)))
             .on_action(cx.listener(|this, _: &shortcuts::ToggleHelp, _, cx| this.toggle_help(cx)))
-            .on_action(cx.listener(|this, _: &shortcuts::BackToModel, _, cx| this.back_to_model(cx)))
+            .on_action(
+                cx.listener(|this, _: &shortcuts::BackToModel, _, cx| this.back_to_model(cx)),
+            )
             .on_action(cx.listener(|this, _: &StartTour, _, cx| {
                 this.tour = Some(0);
                 cx.notify();

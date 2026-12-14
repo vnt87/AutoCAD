@@ -13,15 +13,12 @@
 //! The state lives in a thread-local, not in `SomaApp`: the drawing views are drawn on the main thread only and the
 //! pictures of other sheets are `Rc`s.
 
-use super::drawings_view::{paint_dxf, DxfView};
+use super::drawings_view::{DxfView, paint_dxf};
 use super::import::{chip, tool_btn};
 use super::*;
-use crate::theme::{c, ACC, ACC_TX, ERR, LINE, S2, S3, TX, TX2, TX3, WARN};
-use gpui::{
-    canvas, div, point, px, rgb, Bounds, FontWeight, InteractiveElement as _, ParentElement as _,
-    PathBuilder, Pixels, StatefulInteractiveElement as _, Styled as _,
-};
-use serde_json::{json, Value};
+use crate::theme::{ACC, ACC_TX, ERR, LINE, S2, S3, TX, TX2, TX3, WARN, c};
+use gpui::{Bounds, FontWeight, PathBuilder, Pixels, canvas, div, point, px, rgb};
+use serde_json::{Value, json};
 use soma_core::dxf::{self, DxfDrawing, DxfResult};
 use std::cell::RefCell;
 use std::collections::HashMap;

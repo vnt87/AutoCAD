@@ -28,7 +28,16 @@ pub struct PdfUi {
 
 impl Default for PdfUi {
     fn default() -> Self {
-        Self { rel: String::new(), page: 0, pages: 0, zoom: 3, png: None, error: None, loading: false, job: 0 }
+        Self {
+            rel: String::new(),
+            page: 0,
+            pages: 0,
+            zoom: 3,
+            png: None,
+            error: None,
+            loading: false,
+            job: 0,
+        }
     }
 }
 
@@ -57,7 +66,12 @@ impl SomaApp {
         let p = &mut self.files.tree.pdf;
         if p.rel != rel {
             let zoom = p.zoom;
-            *p = PdfUi { rel: rel.to_string(), zoom, job: p.job, ..Default::default() };
+            *p = PdfUi {
+                rel: rel.to_string(),
+                zoom,
+                job: p.job,
+                ..Default::default()
+            };
         }
         self.tree_pdf_load(cx);
     }
@@ -65,7 +79,9 @@ impl SomaApp {
     fn tree_pdf_load(&mut self, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
         let p = &mut self.files.tree.pdf;
-        let Ok(abs) = soma_core::paths::resolve_inside(&m.dir, &p.rel) else { return };
+        let Ok(abs) = soma_core::paths::resolve_inside(&m.dir, &p.rel) else {
+            return;
+        };
         p.job += 1;
         p.loading = true;
         p.error = None;
@@ -75,7 +91,9 @@ impl SomaApp {
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_executor()
-                .spawn(async move { soma_core::pdfpages::render_page(&python, &abs, &cache, page, scale) })
+                .spawn(async move {
+                    soma_core::pdfpages::render_page(&python, &abs, &cache, page, scale)
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 let p = &mut this.files.tree.pdf;
@@ -178,15 +196,31 @@ impl SomaApp {
                     .text_size(px(12.))
                     .text_color(c(TX2))
                     .child(div().flex_1().truncate().text_color(c(TX)).child(name))
-                    .child(btn("pdf-prev", "\u{2039}", page > 0).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(-1, 0, cx))))
-                    .child(div().child(if pages == 0 { "...".to_string() } else { format!("{} / {}", page + 1, pages) }))
-                    .child(btn("pdf-next", "\u{203a}", page + 1 < pages).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(1, 0, cx))))
-                    .child(btn("pdf-zoom-out", "\u{2212}", zoom > 0).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(0, -1, cx))))
-                    .child(div().w(px(40.)).flex().justify_center().child(format!("{}%", (super::pdf_view::SCALES[zoom] * 100.0 / 1.5).round() as i64)))
-                    .child(btn("pdf-zoom-in", "+", zoom + 1 < SCALES.len()).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(0, 1, cx))))
+                    .child(btn("pdf-prev", "\u{2039}", page > 0).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(-1, 0, cx)),
+                    ))
+                    .child(div().child(if pages == 0 {
+                        "...".to_string()
+                    } else {
+                        format!("{} / {}", page + 1, pages)
+                    }))
+                    .child(btn("pdf-next", "\u{203a}", page + 1 < pages).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(1, 0, cx)),
+                    ))
+                    .child(btn("pdf-zoom-out", "\u{2212}", zoom > 0).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(0, -1, cx)),
+                    ))
+                    .child(div().w(px(40.)).flex().justify_center().child(format!(
+                        "{}%",
+                        (super::pdf_view::SCALES[zoom] * 100.0 / 1.5).round() as i64
+                    )))
+                    .child(btn("pdf-zoom-in", "+", zoom + 1 < SCALES.len()).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(0, 1, cx)),
+                    ))
                     .child(
-                        btn("pdf-system", "Open in the PDF viewer", true)
-                            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.tree_open_system(&r, cx))),
+                        btn("pdf-system", "Open in the PDF viewer", true).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| this.tree_open_system(&r, cx),
+                        )),
                     )
                     .when(loading, |d| d.child(div().text_color(c(TX3)).child("...")))
                     .into_any_element(),

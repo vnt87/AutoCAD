@@ -9,8 +9,8 @@ mod timefmt;
 mod viewer;
 
 use gpui::{
-    App, AppContext as _, Application, Bounds, Menu, MenuItem, WindowBounds,
-    WindowOptions, px, size,
+    App, AppContext as _, Application, Bounds, Menu, MenuItem, WindowBounds, WindowOptions, px,
+    size,
 };
 use gpui_component::Root;
 

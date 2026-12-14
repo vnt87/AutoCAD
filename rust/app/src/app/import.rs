@@ -5,20 +5,20 @@
 //! folders can instead become components, and the person is asked for each one. Export: `soma export` writes into a temp
 //! folder, the app copies from there, and an existing file is only replaced after asking.
 
-use super::{components_panel, drawings_view, shell, skills_panel, SomaApp};
+use super::{SomaApp, components_panel, drawings_view, shell, skills_panel};
 use crate::icons::icon;
-use crate::theme::{acc_line, acc_tint, c, ACC, ACC_TX, ERR, LINE2, S3, TX, TX2, TX3};
+use crate::theme::{ACC, ACC_TX, ERR, LINE2, S3, TX, TX2, TX3, acc_line, acc_tint, c};
 use gpui::{
-    div, prelude::*, px, ClickEvent, Context, Div, FontWeight, InteractiveElement as _,
-    ParentElement, Stateful, StatefulInteractiveElement as _, Styled, Window,
+    ClickEvent, Context, Div, FontWeight, InteractiveElement as _, ParentElement, Stateful,
+    StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
 use gpui_component::{
-    button::{Button, ButtonVariants as _},
     Sizable as _,
+    button::{Button, ButtonVariants as _},
 };
 use soma_core::components;
-use soma_core::export::{self, Made, MeshOptions, Scope, EXPORT_GROUPS};
-use soma_core::files::{import_inputs, ImportResult};
+use soma_core::export::{self, EXPORT_GROUPS, Made, MeshOptions, Scope};
+use soma_core::files::{ImportResult, import_inputs};
 use std::path::{Path, PathBuf};
 
 /// State of everything in this module family: the export menu, the question dialog, and the three panels.
@@ -252,7 +252,8 @@ impl SomaApp {
                 if !self.files.busy && self.status.contains("exported") {
                     note(&format!(
                         "drawing painted: {} paths, view {:?}, code_open {}",
-                        super::drawings_view::PAINTED_PATHS.load(std::sync::atomic::Ordering::Relaxed),
+                        super::drawings_view::PAINTED_PATHS
+                            .load(std::sync::atomic::Ordering::Relaxed),
                         self.code_view,
                         self.code_open
                     ));

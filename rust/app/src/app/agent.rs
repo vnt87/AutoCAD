@@ -384,8 +384,7 @@ impl SomaApp {
                 while j < items.len() && matches!(items[j], ChatItem::Tool { .. }) {
                     j += 1;
                 }
-                let steps: Vec<(usize, ChatItem)> =
-                    (i..j).map(|k| (k, items[k].clone())).collect();
+                let steps: Vec<(usize, ChatItem)> = (i..j).map(|k| (k, items[k].clone())).collect();
                 list = list.child(self.steps_block(steps, cx));
                 i = j;
                 continue;

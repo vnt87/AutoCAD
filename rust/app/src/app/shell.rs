@@ -12,10 +12,7 @@ use gpui::{
     AnyElement, ClickEvent, Context, FontWeight, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement, Stateful, StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
-use gpui_component::{
-    button::{Button, ButtonVariants as _},
-    tooltip::Tooltip,
-};
+use gpui_component::tooltip::Tooltip;
 
 /// What the side panel (next to the rail) shows.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -116,7 +113,10 @@ impl SomaApp {
         self.settings_open = false;
         self.page = None;
         self.side = if self.side == Some(s) { None } else { Some(s) };
-        if matches!(self.side, Some(Side::Anim | Side::Skills | Side::Components)) {
+        if matches!(
+            self.side,
+            Some(Side::Anim | Side::Skills | Side::Components)
+        ) {
             self.refresh_lists();
         }
         if self.side == Some(Side::Analysis) {
@@ -501,7 +501,12 @@ impl SomaApp {
             )))
     }
 
-    pub(super) fn placeholder_panel(&self, title: &str, text: &str, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn placeholder_panel(
+        &self,
+        title: &str,
+        text: &str,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         div()
             .size_full()
             .flex()
@@ -534,21 +539,39 @@ impl SomaApp {
                 .flex_col()
                 .child(self.side_header("Animations", cx))
                 .child(self.anim_player(cx))
-                .child(div().id("anim-scroll").flex_1().overflow_y_scroll().child(self.anim_panel(cx)))
+                .child(
+                    div()
+                        .id("anim-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .child(self.anim_panel(cx)),
+                )
                 .into_any_element(),
             Side::Skills => div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(self.side_header("Skills", cx))
-                .child(div().id("skills-scroll").flex_1().overflow_y_scroll().child(self.skills_side(window, cx)))
+                .child(
+                    div()
+                        .id("skills-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .child(self.skills_side(window, cx)),
+                )
                 .into_any_element(),
             Side::Components => div()
                 .size_full()
                 .flex()
                 .flex_col()
                 .child(self.side_header("Components", cx))
-                .child(div().id("components-scroll").flex_1().overflow_y_scroll().child(self.components_side(window, cx)))
+                .child(
+                    div()
+                        .id("components-scroll")
+                        .flex_1()
+                        .overflow_y_scroll()
+                        .child(self.components_side(window, cx)),
+                )
                 .into_any_element(),
         }
     }
@@ -635,7 +658,8 @@ impl SomaApp {
             // date and subject on hover, as the dots of `versions.ts` have a title
             let tip = format!(
                 "{}\n{}",
-                crate::timefmt::when_text(&v.date, crate::timefmt::now_unix()).unwrap_or_else(|| v.date.clone()),
+                crate::timefmt::when_text(&v.date, crate::timefmt::now_unix())
+                    .unwrap_or_else(|| v.date.clone()),
                 v.subject
             );
             row = row.child(
@@ -680,12 +704,11 @@ impl SomaApp {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(
-                            div()
-                                .size(px(5.))
-                                .rounded_full()
-                                .bg(c(if now_cur { ACC } else { TX3 })),
-                        ),
+                        .child(div().size(px(5.)).rounded_full().bg(c(if now_cur {
+                            ACC
+                        } else {
+                            TX3
+                        }))),
                 )
                 .child(
                     div()
@@ -729,9 +752,13 @@ impl SomaApp {
                                 .text_color(c(ACC_TX))
                                 .border_1()
                                 .border_color(acc_line())
-                                .tooltip(|window, cx| Tooltip::new("Cancel loading (Esc)").build(window, cx))
+                                .tooltip(|window, cx| {
+                                    Tooltip::new("Cancel loading (Esc)").build(window, cx)
+                                })
                                 .child("Cancel loading")
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_load(cx))),
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_load(cx)),
+                                ),
                         )
                     })
                     .child(if n == 0 {
@@ -889,7 +916,10 @@ impl SomaApp {
     /// The whole window body below the top bar (the non-compact layout).
     pub(super) fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let top = self.top_bar(cx);
-        if (self.model.is_none() || self.keys.show_start) && !self.settings_open && self.page.is_none() {
+        if (self.model.is_none() || self.keys.show_start)
+            && !self.settings_open
+            && self.page.is_none()
+        {
             return div()
                 .size_full()
                 .flex()
@@ -941,7 +971,14 @@ impl SomaApp {
                 .h_full()
                 .flex()
                 .flex_col()
-                .child(div().flex_1().min_h_0().bg(c(BG)).child(main).child(super::tour::track("viewer")))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .bg(c(BG))
+                        .child(main)
+                        .child(super::tour::track("viewer")),
+                )
                 .child(history),
         );
         if self.agent_open {

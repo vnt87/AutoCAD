@@ -10,10 +10,10 @@
 
 use super::*;
 use crate::viewer::ViewerMessage;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use soma_core::{components, measure};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 gpui::actions!(soma_tools, [ToggleTree]);
 

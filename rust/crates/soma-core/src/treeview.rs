@@ -129,7 +129,9 @@ pub fn tree_stamp(root: &Path, nodes: &[FileNode]) -> u128 {
 /// Changes when a commit, reset or checkout happened in the model's repository (the reflog, HEAD and the branch tips).
 pub fn git_stamp(root: &Path) -> u128 {
     let g = root.join(".git");
-    let mut t = mtime_ms(&g.join("HEAD")) + mtime_ms(&g.join("logs").join("HEAD")) + mtime_ms(&g.join("packed-refs"));
+    let mut t = mtime_ms(&g.join("HEAD"))
+        + mtime_ms(&g.join("logs").join("HEAD"))
+        + mtime_ms(&g.join("packed-refs"));
     if let Ok(rd) = fs::read_dir(g.join("refs").join("heads")) {
         for e in rd.flatten() {
             t = t.wrapping_add(mtime_ms(&e.path()));
@@ -174,7 +176,12 @@ mod tests {
     #[test]
     fn filter_keeps_the_folders_above_a_hit() {
         let tree = vec![
-            node("inputs", "inputs", true, vec![node("lid.step", "inputs/lid.step", false, vec![])]),
+            node(
+                "inputs",
+                "inputs",
+                true,
+                vec![node("lid.step", "inputs/lid.step", false, vec![])],
+            ),
             node("model.py", "model.py", false, vec![]),
         ];
         let f = filter_nodes(&tree, "LID");

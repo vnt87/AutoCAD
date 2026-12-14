@@ -7,8 +7,11 @@ use soma_core::components;
 use soma_core::drawings::{DrawingList, read_drawing_list};
 use soma_core::skills::{self, OnMode, SkillDirs, SkillMode, SkillValues};
 
-/// Which page the middle area shows instead of the editor.
+/// Which page the middle area shows instead of the editor. The rail navigates with `shell::Side` and the
+/// panels with their own modules; only `Help` is set today. The other variants stay for the page match in
+/// `shell.rs` and the older full-page panels below (kept like `settings_panel_legacy`, I-029).
 #[derive(Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
 pub enum Page {
     Help,
     Skills,
@@ -89,7 +92,32 @@ impl SomaApp {
             .flex()
             .flex_col()
             .size_full()
-            .child(div().px_3().pt_2().text_lg().child("Help"))
+            .child(
+                div()
+                    .px_3()
+                    .pt_2()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(div().flex_1().text_lg().child("Help"))
+                    // H11, as in the Electron help: the tour and the video from the top of the page
+                    .child(
+                        Button::new("help-tour")
+                            .small()
+                            .label("Start tutorial")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.start_tutorial(window, cx)
+                            })),
+                    )
+                    .child(
+                        Button::new("help-video")
+                            .small()
+                            .label("Watch video")
+                            .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                                cx.open_url(super::start_ui::TUTORIAL_VIDEO)
+                            })),
+                    ),
+            )
             .child(nav)
             .child(
                 div()
@@ -102,7 +130,9 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The skills of the library with their level for the open model.
+    /// The skills of the library with their level for the open model. The Skills panel in the side is
+    /// `skills_side` now; this older full-page version stays (I-029).
+    #[allow(dead_code)]
     pub(super) fn skills_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let mut col = div()
@@ -295,7 +325,12 @@ impl SomaApp {
 
     // ---- animations and drawings: the same machinery ----
 
-    pub(super) fn request_build(&mut self, kind: Kind, file: Option<String>, cx: &mut Context<Self>) {
+    pub(super) fn request_build(
+        &mut self,
+        kind: Kind,
+        file: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let co = if kind == Kind::Anim {
             &mut self.jobs.anim
         } else {
@@ -505,6 +540,8 @@ impl SomaApp {
         col.child(videos).into_any_element()
     }
 
+    /// The older full-page drawings panel; the Drawings document is `drawings_view.rs` now (kept, I-029).
+    #[allow(dead_code)]
     pub(super) fn drawings_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let mut col = div()
@@ -644,6 +681,8 @@ impl SomaApp {
 
     // ---- components ----
 
+    /// The older full-page components panel; `components_panel.rs` is the live one (kept, I-029).
+    #[allow(dead_code)]
     pub(super) fn components_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let mut col = div()
@@ -739,7 +778,12 @@ impl SomaApp {
         col.into_any_element()
     }
 
-    pub(super) fn insert_dialog(&mut self, copy: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn insert_dialog(
+        &mut self,
+        copy: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: true,
@@ -859,7 +903,12 @@ impl SomaApp {
         self.say(text, cx);
     }
 
-    pub(super) fn relink_dialog(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn relink_dialog(
+        &mut self,
+        name: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: true,

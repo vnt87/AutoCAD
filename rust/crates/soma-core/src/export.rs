@@ -477,14 +477,16 @@ mod tests {
     #[test]
     fn report_wording() {
         let plan = vec![(PathBuf::from("/t/a.stl"), PathBuf::from("/o/a.stl"))];
-        assert!(report(
-            &Scope::Part("A".into()),
-            "STL",
-            &plan,
-            Path::new("/o/a.stl"),
-            &[]
-        )
-        .contains("exported as STL"));
+        assert!(
+            report(
+                &Scope::Part("A".into()),
+                "STL",
+                &plan,
+                Path::new("/o/a.stl"),
+                &[]
+            )
+            .contains("exported as STL")
+        );
         let s = report(&Scope::All, "STL", &plan, Path::new("/o"), &["w".into()]);
         assert!(s.starts_with("1 file exported as STL to /o:\na.stl"));
         assert!(s.ends_with("\nw"));

@@ -70,7 +70,12 @@ impl SomaApp {
         if self.model.is_none() {
             return;
         }
-        let in_editor = self.code_open && self.editor.read(cx).focus_handle(cx).contains_focused(window, cx);
+        let in_editor = self.code_open
+            && self
+                .editor
+                .read(cx)
+                .focus_handle(cx)
+                .contains_focused(window, cx);
         if in_editor {
             self.save_code(cx);
         } else {
@@ -84,7 +89,11 @@ impl SomaApp {
         self.save(cx);
         let Some(m) = &self.model else { return };
         let saved = m.base.as_deref() == Some(text.as_str());
-        if saved && m.file.as_deref().is_some_and(|f| soma_core::shared::affects_build(f.to_string()).unwrap_or(false)) {
+        if saved
+            && m.file
+                .as_deref()
+                .is_some_and(|f| soma_core::shared::affects_build(f.to_string()).unwrap_or(false))
+        {
             self.build(cx);
         }
     }
@@ -122,7 +131,11 @@ impl SomaApp {
 
     pub(super) fn toggle_help(&mut self, cx: &mut Context<Self>) {
         self.settings_open = false;
-        self.page = if self.page == Some(panels::Page::Help) { None } else { Some(panels::Page::Help) };
+        self.page = if self.page == Some(panels::Page::Help) {
+            None
+        } else {
+            Some(panels::Page::Help)
+        };
         self.menu = None;
         cx.notify();
     }
@@ -148,7 +161,12 @@ impl SomaApp {
     }
 
     /// A key the viewer saw while it had the focus (`{type: "ext", op: "key", key}`): the same as pressing it in the window.
-    pub(super) fn key_from_viewer(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn key_from_viewer(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match key {
             "f1" => self.toggle_help(cx),
             "mod-1" => self.toggle_sidebar(cx),

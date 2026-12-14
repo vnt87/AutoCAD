@@ -10,7 +10,7 @@ use super::shell::{CodeView, Side};
 use super::*;
 use crate::icons::icon;
 use crate::theme::{ACC, ACC_TX, LINE, S1, S2, TX2, TX3, acc_tint, c};
-use gpui::{FontWeight, InteractiveElement as _, StatefulInteractiveElement as _};
+use gpui::FontWeight;
 
 pub const TAB_MORE: usize = 0;
 pub const TAB_MODEL: usize = 2;
@@ -98,7 +98,10 @@ impl SomaApp {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        if (self.model.is_none() || self.keys.show_start) && !self.settings_open && self.page.is_none() {
+        if (self.model.is_none() || self.keys.show_start)
+            && !self.settings_open
+            && self.page.is_none()
+        {
             return div()
                 .size_full()
                 .flex()

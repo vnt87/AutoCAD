@@ -10,9 +10,8 @@ use crate::icons::icon;
 use crate::terminal::{PAD, ROW_H, TerminalSession};
 use crate::theme::{ACC, LINE, OK, S1, S3, TX, TX2, TX3, WARN, c};
 use gpui::{
-    Bounds, ClipboardItem, ExternalPaths, FontWeight, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Render, ScrollWheelEvent,
-    canvas,
+    Bounds, ClipboardItem, ExternalPaths, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, Pixels, Render, ScrollWheelEvent, canvas,
 };
 use serde_json::Value;
 use soma_core::agents::{KNOWN_AGENTS, KnownAgent};
@@ -189,7 +188,10 @@ pub fn open_tab_title(t: &Value) -> String {
         "agent" => KNOWN_AGENTS
             .iter()
             .find(|a| Some(a.id) == t["agent"].as_str())
-            .map_or_else(|| t["agent"].as_str().unwrap_or("").into(), |a| a.label.into()),
+            .map_or_else(
+                || t["agent"].as_str().unwrap_or("").into(),
+                |a| a.label.into(),
+            ),
         _ => {
             let title = t["title"].as_str().unwrap_or("").trim();
             if !title.is_empty() {
@@ -201,7 +203,11 @@ pub fn open_tab_title(t: &Value) -> String {
                 .next()
                 .and_then(|w| w.rsplit(['\\', '/']).next())
                 .unwrap_or("");
-            if first.is_empty() { "Command".into() } else { first.into() }
+            if first.is_empty() {
+                "Command".into()
+            } else {
+                first.into()
+            }
         }
     }
 }
@@ -220,7 +226,10 @@ pub fn open_tab_command(t: &Value) -> Option<String> {
 
 /// A card that waits for the person's answer (SOMA AI asks, or needs a permission).
 fn is_question(i: &ChatItem) -> bool {
-    matches!(i, ChatItem::Question { .. } | ChatItem::Permission { .. } | ChatItem::Ask { .. })
+    matches!(
+        i,
+        ChatItem::Question { .. } | ChatItem::Permission { .. } | ChatItem::Ask { .. }
+    )
 }
 
 fn mono_font() -> &'static str {
@@ -245,8 +254,9 @@ impl SomaApp {
             }
         }
         let old = std::env::var_os("PATH").unwrap_or_default();
-        let joined = std::env::join_paths(path_front.into_iter().chain(std::env::split_paths(&old)))
-            .unwrap_or(old);
+        let joined =
+            std::env::join_paths(path_front.into_iter().chain(std::env::split_paths(&old)))
+                .unwrap_or(old);
         let units = soma_core::settings::read_settings(&self.ws.dirs).settings["viewer"]["units"]
             .as_str()
             .unwrap_or("mm")
@@ -254,14 +264,22 @@ impl SomaApp {
         vec![
             ("PYTHONUTF8".into(), "1".into()),
             ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-            ("PIP_PYTHON".into(), pe.python.to_string_lossy().into_owned()),
+            (
+                "PIP_PYTHON".into(),
+                pe.python.to_string_lossy().into_owned(),
+            ),
             ("VIRTUAL_ENV".into(), pe.env.to_string_lossy().into_owned()),
             ("PATH".into(), joined.to_string_lossy().into_owned()),
             ("SOMA_PROJECT".into(), dir.to_string_lossy().into_owned()),
             ("SOMA_UNITS".into(), units),
             (
                 "SOMA_SETTINGS".into(),
-                self.ws.dirs.user_data.join("settings.json").to_string_lossy().into_owned(),
+                self.ws
+                    .dirs
+                    .user_data
+                    .join("settings.json")
+                    .to_string_lossy()
+                    .into_owned(),
             ),
         ]
     }
@@ -284,14 +302,23 @@ impl SomaApp {
                 let id = ui.next_id;
                 ui.next_id += 1;
                 let title = title.unwrap_or_else(|| {
-                    if ui.tabs.is_empty() { "Terminal".into() } else { format!("Terminal {}", ui.tabs.len() + 1) }
+                    if ui.tabs.is_empty() {
+                        "Terminal".into()
+                    } else {
+                        format!("Terminal {}", ui.tabs.len() + 1)
+                    }
                 });
                 if let Some(cmd) = &command {
                     if let Some(a) = soma_core::agents::agent_for(cmd) {
                         eprintln!("[agent] {} started (start button)", a.label);
                     }
                 }
-                ui.tabs.push(TermTab { id, title, agent: command.is_some(), session });
+                ui.tabs.push(TermTab {
+                    id,
+                    title,
+                    agent: command.is_some(),
+                    session,
+                });
                 ui.activate(Front::Term(id));
                 self.agent_open = true;
                 if let Some(w) = window {
@@ -392,7 +419,12 @@ impl SomaApp {
         self.open_agent_tabs_from(&open, window, cx);
     }
 
-    pub(super) fn open_agent_tabs_from(&mut self, open: &Value, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_agent_tabs_from(
+        &mut self,
+        open: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let mut tabs: Vec<Value> = open["tabs"].as_array().cloned().unwrap_or_default();
         if tabs.is_empty() {
             tabs.push(serde_json::json!({ "kind": "ai" }));
@@ -409,7 +441,11 @@ impl SomaApp {
             let id = self.add_terminal(open_tab_command(t), Some(open_tab_title(t)), None, cx);
             ids.push(id.map(Front::Term));
         }
-        let front = ids[front_ix].unwrap_or(if self.agent_ui.ai_tab { Front::Ai } else { Front::Ai });
+        let front = ids[front_ix].unwrap_or(if self.agent_ui.ai_tab {
+            Front::Ai
+        } else {
+            Front::Ai
+        });
         self.agent_ui.activate(front);
         self.agent_open = true;
         if matches!(front, Front::Term(_)) {
@@ -420,21 +456,41 @@ impl SomaApp {
 
     /// "Send to agent": the text goes into the input line of the agent (not sent, the person presses Enter) and always onto
     /// the clipboard, because an agent app outside SOMA is reached only that way (E11).
-    pub(super) fn insert_to_agent(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn insert_to_agent(
+        &mut self,
+        text: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if text.is_empty() {
             return;
         }
         cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
         self.agent_open = true;
-        let route = route_insert(self.agent_ui.front, self.agent_ui.ai_tab, self.agent_ui.insert_target());
+        let route = route_insert(
+            self.agent_ui.front,
+            self.agent_ui.ai_tab,
+            self.agent_ui.insert_target(),
+        );
         match route {
             InsertRoute::Chat => {
                 self.agent_ui.activate(Front::Ai);
                 self.agent_ui.ai_tab = true;
+                // The input line is a single line: gpui's shape_line asserts on newlines, so the text is
+                // flattened for the field. The clipboard above keeps the original with its lines.
+                let flat = |t: &str| t.replace('\n', " ");
                 let cur = self.chat_input.read(cx).value().to_string();
-                let next = if cur.is_empty() { text } else { format!("{cur}\n{text}") };
-                self.chat_input.update(cx, |s, cx| s.set_value(next, window, cx));
-                self.say("Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard.", cx);
+                let next = if cur.is_empty() {
+                    flat(&text)
+                } else {
+                    format!("{cur} {}", flat(&text))
+                };
+                self.chat_input
+                    .update(cx, |s, cx| s.set_value(next, window, cx));
+                self.say(
+                    "Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard.",
+                    cx,
+                );
             }
             InsertRoute::Terminal(id) => {
                 self.agent_ui.activate(Front::Term(id));
@@ -444,12 +500,18 @@ impl SomaApp {
                 });
                 window.focus(&self.agent_ui.focus);
                 self.say(
-                    format!("Added to the input of {}. Enter sends it. Also copied to the clipboard.", title.unwrap_or_default()),
+                    format!(
+                        "Added to the input of {}. Enter sends it. Also copied to the clipboard.",
+                        title.unwrap_or_default()
+                    ),
                     cx,
                 );
             }
             InsertRoute::ClipboardOnly => {
-                self.say("Copied to the clipboard. Paste it into your agent, or start one with +.", cx);
+                self.say(
+                    "Copied to the clipboard. Paste it into your agent, or start one with +.",
+                    cx,
+                );
             }
         }
         cx.notify();
@@ -461,19 +523,19 @@ impl SomaApp {
         let Some(m) = &self.model else {
             return self.say("No model is open.", cx);
         };
-        cx.write_to_clipboard(ClipboardItem::new_string(m.dir.to_string_lossy().into_owned()));
-        self.say("Path copied. Open it as the project folder in your agent app.", cx);
+        cx.write_to_clipboard(ClipboardItem::new_string(
+            m.dir.to_string_lossy().into_owned(),
+        ));
+        self.say(
+            "Path copied. Open it as the project folder in your agent app.",
+            cx,
+        );
     }
 
     /// A10: SOMA AI starting to work or asking something opens the agent area with its tab in front. Called every 100 ms.
     pub(super) fn agent_tick(&mut self, cx: &mut Context<Self>) {
         let running = self.chat.running || self.ai_starting;
-        let questions = self
-            .chat
-            .items
-            .iter()
-            .filter(|i| is_question(i))
-            .count();
+        let questions = self.chat.items.iter().filter(|i| is_question(i)).count();
         let ui = &mut self.agent_ui;
         let rising = (running && !ui.last_running) || questions > ui.last_questions;
         ui.last_running = running;
@@ -588,16 +650,25 @@ impl SomaApp {
             strip = strip.child(
                 tab_base(("tab-term", id as usize).into(), on)
                     .child(match dot {
-                        Some(col) => div().size(px(8.)).rounded_full().bg(c(col)).into_any_element(),
-                        None => div().text_color(c(TX3)).child(icon("term", 14.)).into_any_element(),
+                        Some(col) => div()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(c(col))
+                            .into_any_element(),
+                        None => div()
+                            .text_color(c(TX3))
+                            .child(icon("term", 14.))
+                            .into_any_element(),
                     })
                     .child(div().font_weight(FontWeight::MEDIUM).child(t.title.clone()))
-                    .child(closer(("tab-term-x", id as usize).into()).on_click(cx.listener(
-                        move |this, _: &ClickEvent, window, cx| {
-                            cx.stop_propagation();
-                            this.close_agent_tab(Front::Term(id), window, cx)
-                        },
-                    )))
+                    .child(
+                        closer(("tab-term-x", id as usize).into()).on_click(cx.listener(
+                            move |this, _: &ClickEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.close_agent_tab(Front::Term(id), window, cx)
+                            },
+                        )),
+                    )
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.agent_ui.activate(Front::Term(id));
                         window.focus(&this.agent_ui.focus);
@@ -720,11 +791,12 @@ impl SomaApp {
                 item("agent-ai")
                     .child(icon("sparkle", 15.))
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child("SOMA AI")
-                            .child(div().text_size(px(11.)).text_color(c(TX3)).child("Built in. A chat, no terminal needed.")),
+                        div().flex().flex_col().child("SOMA AI").child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(c(TX3))
+                                .child("Built in. A chat, no terminal needed."),
+                        ),
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.agent_ui.menu = false;
@@ -734,7 +806,13 @@ impl SomaApp {
             .child(head("IN A TERMINAL"));
         match &self.agent_ui.agents {
             None => {
-                menu = menu.child(div().px(px(14.)).py(px(4.)).text_color(c(TX3)).child("Looking for agents ..."));
+                menu = menu.child(
+                    div()
+                        .px(px(14.))
+                        .py(px(4.))
+                        .text_color(c(TX3))
+                        .child("Looking for agents ..."),
+                );
             }
             Some(list) => {
                 for (i, (a, found)) in list.iter().enumerate() {
@@ -792,7 +870,12 @@ impl SomaApp {
     }
 
     /// One terminal: the screen, its keyboard, selection, scroll history, paste and file drops. Its size follows the pane.
-    fn terminal_pane(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn terminal_pane(
+        &mut self,
+        id: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let font = mono_font();
         let ui = &mut self.agent_ui;
         // the width of one character cell, measured once the font is known
@@ -807,8 +890,12 @@ impl SomaApp {
             return div().into_any_element();
         };
         if let Some(b) = bounds.get() {
-            let cols = ((f32::from(b.size.width) - 2.0 * PAD) / cell_w).floor().max(2.0) as usize;
-            let rows = ((f32::from(b.size.height) - 2.0 * PAD) / ROW_H).floor().max(1.0) as usize;
+            let cols = ((f32::from(b.size.width) - 2.0 * PAD) / cell_w)
+                .floor()
+                .max(2.0) as usize;
+            let rows = ((f32::from(b.size.height) - 2.0 * PAD) / ROW_H)
+                .floor()
+                .max(1.0) as usize;
             t.session.resize(cols, rows);
         }
         let screen = t.session.render(font);
@@ -851,7 +938,9 @@ impl SomaApp {
                     if ev.pressed_button != Some(MouseButton::Left) {
                         return;
                     }
-                    let (Some((r0, c0, h0)), Some((r, c, h))) = (this.agent_ui.press, to_cell(ev.position)) else {
+                    let (Some((r0, c0, h0)), Some((r, c, h))) =
+                        (this.agent_ui.press, to_cell(ev.position))
+                    else {
                         return;
                     };
                     let selecting = this.agent_ui.selecting;
@@ -867,9 +956,12 @@ impl SomaApp {
                     cx.notify();
                 })
             })
-            .on_mouse_up(MouseButton::Left, cx.listener(|this, _: &gpui::MouseUpEvent, _, _| {
-                this.agent_ui.press = None;
-            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| {
+                    this.agent_ui.press = None;
+                }),
+            )
             .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| {
                 let lines = (f32::from(ev.delta.pixel_delta(px(ROW_H)).y) / ROW_H).round() as i32;
                 if let Front::Term(id) = this.agent_ui.front {
@@ -904,12 +996,15 @@ impl SomaApp {
     /// Keys of the front terminal. The app's shortcuts do not reach it (they are bound outside the `Terminal` context): there
     /// Ctrl+S and Ctrl+O belong to the program (Claude Code uses Ctrl+O itself).
     fn terminal_key(&mut self, ev: &KeyDownEvent, cx: &mut Context<Self>) {
-        let Front::Term(id) = self.agent_ui.front else { return };
+        let Front::Term(id) = self.agent_ui.front else {
+            return;
+        };
         let k = &ev.keystroke;
         let m = &k.modifiers;
         let mac = cfg!(target_os = "macos");
         let paste = (mac && m.platform && k.key == "v") || (!mac && m.control && k.key == "v");
-        let copy = (mac && m.platform && k.key == "c") || (!mac && m.control && m.shift && k.key == "c");
+        let copy =
+            (mac && m.platform && k.key == "c") || (!mac && m.control && m.shift && k.key == "c");
         if paste {
             // Ctrl+V pastes the text; with no text on the clipboard (a picture) the key goes on, the agent reads it itself
             let text = cx.read_from_clipboard().and_then(|i| i.text());
@@ -920,7 +1015,10 @@ impl SomaApp {
                 }
             }
         } else if copy {
-            let sel = self.agent_ui.tab_mut(id).and_then(|t| t.session.selected_text());
+            let sel = self
+                .agent_ui
+                .tab_mut(id)
+                .and_then(|t| t.session.selected_text());
             if let Some(text) = sel {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
             }
@@ -939,7 +1037,9 @@ impl SomaApp {
     pub(super) fn agent_selftest_tick(&mut self, cx: &mut Context<Self>) {
         use std::sync::atomic::{AtomicU32, Ordering};
         static TICK: AtomicU32 = AtomicU32::new(0);
-        let Some(log) = self.selftest_log.clone() else { return };
+        let Some(log) = self.selftest_log.clone() else {
+            return;
+        };
         if std::env::var("SOMA_SELFTEST_UI").as_deref() != Ok("agent") {
             return;
         }
@@ -948,7 +1048,11 @@ impl SomaApp {
         }
         let n = TICK.fetch_add(1, Ordering::Relaxed);
         // Key strokes are dispatched from outside this update: their actions update the app themselves
-        let m = if cfg!(target_os = "macos") { "cmd" } else { "ctrl" };
+        let m = if cfg!(target_os = "macos") {
+            "cmd"
+        } else {
+            "ctrl"
+        };
         let key = match n {
             16 | 19 => Some(format!("{m}-3")),
             20 | 23 => Some(format!("{m}-2")),
@@ -967,13 +1071,25 @@ impl SomaApp {
                 });
             });
         }
-        self.ext_with_window(cx, move |this, window, cx| this.agent_selftest_step(n, &log, window, cx));
+        self.ext_with_window(cx, move |this, window, cx| {
+            this.agent_selftest_step(n, &log, window, cx)
+        });
     }
 
-    fn agent_selftest_step(&mut self, n: u32, log: &std::path::Path, window: &mut Window, cx: &mut Context<Self>) {
+    fn agent_selftest_step(
+        &mut self,
+        n: u32,
+        log: &std::path::Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         use std::io::Write as _;
         let note = |t: String| {
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(log)
+            {
                 let _ = writeln!(f, "agent: {t}");
             }
         };
@@ -990,22 +1106,38 @@ impl SomaApp {
                     self.agent_ui.tabs.len(),
                     self.agent_ui.ai_tab,
                     self.agent_ui.front,
-                    self.agent_ui.tabs.iter().map(|t| t.title.clone()).collect::<Vec<_>>()
+                    self.agent_ui
+                        .tabs
+                        .iter()
+                        .map(|t| t.title.clone())
+                        .collect::<Vec<_>>()
                 ));
             }
             8 => {
                 // the own-command tab typed its command into its shell (A02/A05)
-                let mine = self.agent_ui.tabs.iter().find(|t| t.title == "Mine").map(|t| t.id);
+                let mine = self
+                    .agent_ui
+                    .tabs
+                    .iter()
+                    .find(|t| t.title == "Mine")
+                    .map(|t| t.id);
                 note(format!(
                     "own-command tab ran its command: {}",
-                    mine.is_some_and(|id| self.agent_ui.terminal_text(id).contains("own-command-tab"))
+                    mine.is_some_and(|id| self
+                        .agent_ui
+                        .terminal_text(id)
+                        .contains("own-command-tab"))
                 ));
-                self.agent_ui.activate(Front::Term(self.agent_ui.tabs[0].id));
+                self.agent_ui
+                    .activate(Front::Term(self.agent_ui.tabs[0].id));
                 self.insert_to_agent("[File: model.py] ".into(), window, cx);
             }
             14 => {
                 let id = self.agent_ui.insert_target();
-                let clip = cx.read_from_clipboard().and_then(|i| i.text()).unwrap_or_default();
+                let clip = cx
+                    .read_from_clipboard()
+                    .and_then(|i| i.text())
+                    .unwrap_or_default();
                 note(format!(
                     "A08 send to agent: target {:?}, terminal shows it: {}, clipboard {:?}",
                     id,
@@ -1019,10 +1151,9 @@ impl SomaApp {
             17 => {
                 use gpui::Action as _;
                 note(format!(
-                    "debug: bindings for ToggleAgent {}, possible for cmd-3 {:?}",
-                    window.bindings_for_action(&super::shortcuts::ToggleAgent).len(),
+                    "debug: bindings for ToggleAgent {}",
                     window
-                        .possible_bindings_for_input(&[gpui::Keystroke::parse("cmd-3").unwrap()])
+                        .bindings_for_action(&super::shortcuts::ToggleAgent)
                         .len()
                 ));
                 window.dispatch_action(super::shortcuts::ToggleAgent.boxed_clone(), cx);
@@ -1033,14 +1164,24 @@ impl SomaApp {
                 self.code_open,
                 self.side,
                 window.focused(cx).is_some(),
-                window.context_stack().iter().map(|c| format!("{c:?}")).collect::<Vec<_>>()
+                window
+                    .context_stack()
+                    .iter()
+                    .map(|c| format!("{c:?}"))
+                    .collect::<Vec<_>>()
             )),
             18 => note(format!("W03 agent after Ctrl 3: {}", self.agent_open)),
-            21 => note(format!("W03 agent restored {}, code after Ctrl 2: {}", self.agent_open, self.code_open)),
+            21 => note(format!(
+                "W03 agent restored {}, code after Ctrl 2: {}",
+                self.agent_open, self.code_open
+            )),
             25 => note(format!("W03 code restored {}", self.code_open)),
             28 => note(format!("W03 side after Ctrl 1: {:?}", self.side)),
             30 => note(format!("W03 side restored: {:?}", self.side)),
-            33 => note(format!("W04 F1 opens help: {}", self.page == Some(panels::Page::Help))),
+            33 => note(format!(
+                "W04 F1 opens help: {}",
+                self.page == Some(panels::Page::Help)
+            )),
             36 => {
                 note(format!("W04 F1 closes help: {}", self.page.is_none()));
                 self.show_start_page(window, cx);
@@ -1051,27 +1192,41 @@ impl SomaApp {
                 self.agent_ui.terminal_count()
             )),
             42 => {
-                note(format!("W07 Esc back to the model: start page {}, model open {}", self.keys.show_start, self.model.is_some()));
+                note(format!(
+                    "W07 Esc back to the model: start page {}, model open {}",
+                    self.keys.show_start,
+                    self.model.is_some()
+                ));
                 self.agent_ui.menu = true;
                 self.start_menu_detect(cx);
             }
             50 => {
                 note(format!(
                     "A02/A03 + menu agents: {:?}",
-                    self.agent_ui
-                        .agents
-                        .as_ref()
-                        .map(|a| a.iter().map(|(k, f)| format!("{}={}", k.id, f)).collect::<Vec<_>>())
+                    self.agent_ui.agents.as_ref().map(|a| a
+                        .iter()
+                        .map(|(k, f)| format!("{}={}", k.id, f))
+                        .collect::<Vec<_>>())
                 ));
                 self.agent_ui.menu = false;
                 // closing: the front terminal goes, a neighbour or SOMA AI comes forward
                 let id = self.agent_ui.tabs[0].id;
                 self.close_agent_tab(Front::Term(id), window, cx);
-                note(format!("A01 closed one tab: {} left, front {:?}", self.agent_ui.tabs.len(), self.agent_ui.front));
+                note(format!(
+                    "A01 closed one tab: {} left, front {:?}",
+                    self.agent_ui.tabs.len(),
+                    self.agent_ui.front
+                ));
                 self.close_agent_tab(Front::Ai, window, cx);
-                note(format!("A01 closed SOMA AI: tab {}, front {:?}", self.agent_ui.ai_tab, self.agent_ui.front));
+                note(format!(
+                    "A01 closed SOMA AI: tab {}, front {:?}",
+                    self.agent_ui.ai_tab, self.agent_ui.front
+                ));
                 self.show_ai_tab(cx);
-                note(format!("A02 + menu SOMA AI: tab {}, front {:?}", self.agent_ui.ai_tab, self.agent_ui.front));
+                note(format!(
+                    "A02 + menu SOMA AI: tab {}, front {:?}",
+                    self.agent_ui.ai_tab, self.agent_ui.front
+                ));
             }
             _ => {}
         }
@@ -1087,12 +1242,32 @@ mod tests {
     fn titles_and_commands_of_open_tabs() {
         assert_eq!(open_tab_title(&json!({"kind": "ai"})), "SOMA AI");
         assert_eq!(open_tab_title(&json!({"kind": "terminal"})), "Terminal");
-        assert_eq!(open_tab_title(&json!({"kind": "agent", "agent": "claude"})), "Claude Code");
-        assert_eq!(open_tab_title(&json!({"kind": "command", "command": "/usr/bin/htop -d 5", "title": ""})), "htop");
-        assert_eq!(open_tab_title(&json!({"kind": "command", "command": "  ", "title": " "})), "Command");
-        assert_eq!(open_tab_title(&json!({"kind": "command", "command": "x", "title": "Mine"})), "Mine");
-        assert_eq!(open_tab_command(&json!({"kind": "agent", "agent": "codex"})).as_deref(), Some("codex"));
-        assert_eq!(open_tab_command(&json!({"kind": "command", "command": " ls "})).as_deref(), Some("ls"));
+        assert_eq!(
+            open_tab_title(&json!({"kind": "agent", "agent": "claude"})),
+            "Claude Code"
+        );
+        assert_eq!(
+            open_tab_title(
+                &json!({"kind": "command", "command": "/usr/bin/htop -d 5", "title": ""})
+            ),
+            "htop"
+        );
+        assert_eq!(
+            open_tab_title(&json!({"kind": "command", "command": "  ", "title": " "})),
+            "Command"
+        );
+        assert_eq!(
+            open_tab_title(&json!({"kind": "command", "command": "x", "title": "Mine"})),
+            "Mine"
+        );
+        assert_eq!(
+            open_tab_command(&json!({"kind": "agent", "agent": "codex"})).as_deref(),
+            Some("codex")
+        );
+        assert_eq!(
+            open_tab_command(&json!({"kind": "command", "command": " ls "})).as_deref(),
+            Some("ls")
+        );
         assert_eq!(open_tab_command(&json!({"kind": "terminal"})), None);
     }
 
@@ -1101,8 +1276,16 @@ mod tests {
         use InsertRoute::*;
         assert_eq!(route_insert(Front::Ai, true, Some(3)), Chat);
         assert_eq!(route_insert(Front::Term(3), true, Some(3)), Terminal(3));
-        assert_eq!(route_insert(Front::Term(3), true, None), Chat, "all terminals ended: SOMA AI");
+        assert_eq!(
+            route_insert(Front::Term(3), true, None),
+            Chat,
+            "all terminals ended: SOMA AI"
+        );
         assert_eq!(route_insert(Front::Term(3), false, None), ClipboardOnly);
-        assert_eq!(route_insert(Front::Ai, false, Some(2)), Terminal(2), "no AI tab: the terminal");
+        assert_eq!(
+            route_insert(Front::Ai, false, Some(2)),
+            Terminal(2),
+            "no AI tab: the terminal"
+        );
     }
 }

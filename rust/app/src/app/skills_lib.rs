@@ -6,8 +6,8 @@ use super::SomaApp;
 use super::skills_panel::mode_label;
 use crate::theme::{ACC, ERR, LINE, LINE2, S2, S3, TERM, TX, TX2, TX3, WARN, c};
 use gpui::{
-    AnyElement, ClickEvent, Context, Entity, SharedString, InteractiveElement as _, IntoElement, ParentElement,
-    StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, Entity, InteractiveElement as _, IntoElement, ParentElement,
+    SharedString, StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
 use gpui_component::{
     Disableable as _, Sizable as _,
@@ -110,13 +110,16 @@ impl SomaApp {
         cx.notify();
     }
 
-    pub(super) fn create_skill(&mut self, from: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_skill(
+        &mut self,
+        from: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let title = self.sl.name.read(cx).value().to_string();
         match lib::create_library_skill(&self.skill_dirs(), &title, from.as_deref()) {
             Ok(id) => {
-                self.sl
-                    .name
-                    .update(cx, |s, cx| s.set_value("", window, cx));
+                self.sl.name.update(cx, |s, cx| s.set_value("", window, cx));
                 self.skills_lib_reload();
                 self.open_in_editor(&id, window, cx);
                 self.sl.note = Some(format!(
@@ -143,7 +146,9 @@ impl SomaApp {
                     Some(None) => self.ws.set_skill_base(&id, None),
                     None => {}
                 }
-                let mut said = "Saved. A model keeps its own copy: Take over under Skills replaces it.".to_string();
+                let mut said =
+                    "Saved. A model keeps its own copy: Take over under Skills replaces it."
+                        .to_string();
                 if let Some(b) = &saved.backup {
                     said.push_str(&format!(" The earlier file is kept: {}", b.display()));
                 }
@@ -179,7 +184,9 @@ impl SomaApp {
                 } else {
                     self.sl.sel = None;
                     self.sl.loaded = None;
-                    self.sl.editor.update(cx, |s, cx| s.set_value("", window, cx));
+                    self.sl
+                        .editor
+                        .update(cx, |s, cx| s.set_value("", window, cx));
                 }
                 self.sl.note = Some(said);
             }
@@ -215,10 +222,9 @@ impl SomaApp {
         });
         // the clash list is in file order; tie each to its file by name
         for (path, c) in clashes.iter_mut() {
-            if let Some(p) = paths
-                .iter()
-                .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy() == c.file) && !seen.contains(p))
-            {
+            if let Some(p) = paths.iter().find(|p| {
+                p.file_name().is_some_and(|n| n.to_string_lossy() == c.file) && !seen.contains(p)
+            }) {
                 seen.push(p.clone());
                 *path = p.clone();
             }
@@ -235,7 +241,10 @@ impl SomaApp {
         self.skills_lib_reload();
         let mut said = match r.ids.len() {
             0 => String::new(),
-            1 => format!("\u{201c}{}\u{201d} imported. In a model, switch it on under Skills.", r.ids[0]),
+            1 => format!(
+                "\u{201c}{}\u{201d} imported. In a model, switch it on under Skills.",
+                r.ids[0]
+            ),
             n => format!("{n} skills imported. In a model, switch them on under Skills."),
         };
         for b in &r.backups {
@@ -275,11 +284,7 @@ impl SomaApp {
         let sel = self.sl.sel.clone();
         let rows = self.sl.rows.clone();
         let text_now = self.sl.editor.read(cx).value().to_string();
-        let dirty = self
-            .sl
-            .loaded
-            .as_ref()
-            .is_some_and(|l| l.text != text_now);
+        let dirty = self.sl.loaded.as_ref().is_some_and(|l| l.text != text_now);
         let check: SkillCheck = if sel.is_some() {
             check_skill_text(&text_now)
         } else {
@@ -383,7 +388,12 @@ impl SomaApp {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .child(div().text_size(px(11.)).text_color(c(TX3)).child("New models:"))
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(c(TX3))
+                                    .child("New models:"),
+                            )
                             .child(levels),
                     ),
             );
@@ -414,9 +424,12 @@ impl SomaApp {
             .as_ref()
             .and_then(|s| rows.iter().find(|r| r.id == *s))
             .cloned();
-        let mut bar = div().flex().flex_wrap().items_center().gap(px(6.)).child(
-            div().w(px(220.)).child(Input::new(&self.sl.name).small()),
-        );
+        let mut bar = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(px(6.))
+            .child(div().w(px(220.)).child(Input::new(&self.sl.name).small()));
         bar = bar
             .child(
                 Button::new("sk-new")
@@ -450,9 +463,9 @@ impl SomaApp {
                     .small()
                     .ghost()
                     .label("Open folder")
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.reveal_skills_folder(cx)
-                    })),
+                    .on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.reveal_skills_folder(cx)),
+                    ),
             );
 
         let mut right = div()
@@ -597,7 +610,12 @@ impl SomaApp {
                 right = right.child(div().text_size(px(12.)).text_color(c(ERR)).child(e.clone()));
             }
             for w in &check.warnings {
-                right = right.child(div().text_size(px(12.)).text_color(c(WARN)).child(w.clone()));
+                right = right.child(
+                    div()
+                        .text_size(px(12.))
+                        .text_color(c(WARN))
+                        .child(w.clone()),
+                );
             }
         } else {
             right = right.child(

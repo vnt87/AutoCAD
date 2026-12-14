@@ -13,9 +13,10 @@ static WAIT: AtomicU32 = AtomicU32::new(0);
 
 /// A 1 x 1 PNG.
 const PNG: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0,
-    0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f, 0, 5,
-    0xfe, 2, 0xfe, 0xa7, 0x35, 0x81, 0x84, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+    1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49, 0x44, 0x41, 0x54,
+    0x78, 0x9c, 0x63, 0xf8, 0xff, 0xff, 0x3f, 0, 5, 0xfe, 2, 0xfe, 0xa7, 0x35, 0x81, 0x84, 0, 0, 0,
+    0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
 ];
 
 impl SomaApp {
@@ -31,12 +32,16 @@ impl SomaApp {
         }
         cx.spawn_in(window, async move |this, cx| {
             loop {
-                cx.background_executor().timer(std::time::Duration::from_millis(100)).await;
+                cx.background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
                 if this
                     .update_in(cx, |this, window, cx| {
                         this.tree_selftest(window, cx);
                         cx.notify(); // keeps frames coming so a name field gets made
-                    }).is_err() {
+                    })
+                    .is_err()
+                {
                     break;
                 }
             }
@@ -49,9 +54,15 @@ impl SomaApp {
         if !self.tree_selftest_on() || self.model.is_none() {
             return;
         }
-        let Some(log) = self.selftest_log.clone() else { return };
+        let Some(log) = self.selftest_log.clone() else {
+            return;
+        };
         let note = |t: String| {
-            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&log) {
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log)
+            {
                 let _ = writeln!(f, "tree: {t}");
             }
         };
@@ -65,12 +76,15 @@ impl SomaApp {
         // a window that is not painted never runs `tree_side`, which is what makes the name field
         self.tree_make_edit_input(window, cx);
         // a name field needs one frame to exist; type into it and press Enter
-        let type_and_enter = |this: &mut Self, text: &str, window: &mut Window, cx: &mut Context<Self>| -> bool {
-            let Some(i) = this.files.tree.edit_input.clone() else { return false };
-            i.update(cx, |s, cx| s.set_value(text.to_string(), window, cx));
-            this.tree_commit_edit(window, cx);
-            true
-        };
+        let type_and_enter =
+            |this: &mut Self, text: &str, window: &mut Window, cx: &mut Context<Self>| -> bool {
+                let Some(i) = this.files.tree.edit_input.clone() else {
+                    return false;
+                };
+                i.update(cx, |s, cx| s.set_value(text.to_string(), window, cx));
+                this.tree_commit_edit(window, cx);
+                true
+            };
         if waited == 40 && stage < 99 {
             note(format!(
                 "waiting at stage {stage}: edit {:?}, input {}, side {:?}",
@@ -85,7 +99,11 @@ impl SomaApp {
                     return;
                 }
                 let m = self.model.as_ref().unwrap();
-                note(format!("start: {} top-level nodes, tabs {}", m.tree.len(), self.files.tree.tabs.len()));
+                note(format!(
+                    "start: {} top-level nodes, tabs {}",
+                    m.tree.len(),
+                    self.files.tree.tabs.len()
+                ));
                 self.tree_start_new("", false, window, cx);
                 set(1);
             }
@@ -95,7 +113,12 @@ impl SomaApp {
                         "new file note.txt on disk {}, open in tab {}, in the tree {}",
                         dir.join("note.txt").is_file(),
                         self.files.tree.tabs.iter().any(|t| t == "note.txt"),
-                        self.model.as_ref().unwrap().tree.iter().any(|n| n.path == "note.txt")
+                        self.model
+                            .as_ref()
+                            .unwrap()
+                            .tree
+                            .iter()
+                            .any(|n| n.path == "note.txt")
                     ));
                     self.tree_start_new("", true, window, cx);
                     set(2);
@@ -103,7 +126,10 @@ impl SomaApp {
             }
             2 => {
                 if type_and_enter(self, "docs", window, cx) {
-                    note(format!("new folder docs on disk {}", dir.join("docs").is_dir()));
+                    note(format!(
+                        "new folder docs on disk {}",
+                        dir.join("docs").is_dir()
+                    ));
                     // a bad name is refused and the field stays open
                     self.tree_start_new("", false, window, cx);
                     set(3);
@@ -119,7 +145,10 @@ impl SomaApp {
                     self.tree_cancel_edit(window, cx);
                     self.tree_start_rename("note.txt", window, cx);
                     // renaming onto a name that exists is refused (the template has notes.md); then a free name
-                    note(format!("rename onto notes.md: field open {}", self.files.tree.edit.is_some()));
+                    note(format!(
+                        "rename onto notes.md: field open {}",
+                        self.files.tree.edit.is_some()
+                    ));
                     set(4);
                 }
             }
@@ -149,7 +178,10 @@ impl SomaApp {
                 let lines = self.tree_lines().len();
                 note(format!("search \"notes\": {lines} line(s)"));
                 self.files.tree.query = "zzz-none".into();
-                note(format!("search with no hit: {} line(s) (a hint)", self.tree_lines().len()));
+                note(format!(
+                    "search with no hit: {} line(s) (a hint)",
+                    self.tree_lines().len()
+                ));
                 self.files.tree.query.clear();
                 // managed group: AGENTS.md etc are in their own closed group
                 let managed = self
@@ -172,7 +204,10 @@ impl SomaApp {
                 if waited > 3 {
                     let text = self.editor.read(cx).value().to_string();
                     if text == "written by an agent\n" {
-                        note(format!("editor followed the disk after {waited} frames, status {:?}", self.status));
+                        note(format!(
+                            "editor followed the disk after {waited} frames, status {:?}",
+                            self.status
+                        ));
                         set(7);
                     } else if waited > 60 {
                         note(format!("editor did NOT follow the disk (editor {text:?})"));
@@ -183,7 +218,8 @@ impl SomaApp {
             // edits of its own plus an outside change: a banner, the edits stay
             7 => {
                 if waited == 0 {
-                    self.editor.update(cx, |s, cx| s.set_value("my edit\n".to_string(), window, cx));
+                    self.editor
+                        .update(cx, |s, cx| s.set_value("my edit\n".to_string(), window, cx));
                     return;
                 }
                 if waited == 3 {
@@ -209,7 +245,9 @@ impl SomaApp {
             // tabs keep unsaved text of the file that is left
             8 => {
                 self.tree_activate("model.py", window, cx);
-                self.editor.update(cx, |s, cx| s.set_value("# unsaved in model.py\n".to_string(), window, cx));
+                self.editor.update(cx, |s, cx| {
+                    s.set_value("# unsaved in model.py\n".to_string(), window, cx)
+                });
                 self.tree_activate("notes.md", window, cx);
                 let kept = self.files.tree.drafts.contains_key("model.py");
                 self.tree_activate("model.py", window, cx);
@@ -225,7 +263,10 @@ impl SomaApp {
                     self.status
                 ));
                 self.tree_close_tab("model.py", window, cx);
-                note(format!("second click discards: still open {}", self.files.tree.tabs.iter().any(|t| t == "model.py")));
+                note(format!(
+                    "second click discards: still open {}",
+                    self.files.tree.tabs.iter().any(|t| t == "model.py")
+                ));
                 set(9);
             }
             9 => {
@@ -233,7 +274,10 @@ impl SomaApp {
                 let _ = std::fs::write(dir.join("inputs").join("pic.png"), PNG);
                 self.tree_refresh(cx);
                 self.tree_activate("inputs/pic.png", window, cx);
-                note(format!("image opened: special {:?}", self.files.tree.special));
+                note(format!(
+                    "image opened: special {:?}",
+                    self.files.tree.special
+                ));
                 self.tree_activate("notes.md", window, cx);
                 set(10);
             }
@@ -243,24 +287,33 @@ impl SomaApp {
                     let _ = std::fs::write(dir.join("agent.txt"), "hi");
                     let git = GitRepo::new(&dir);
                     let _ = git.snapshot("Made by an agent");
-                    note(format!("agent wrote agent.txt and committed; versions in the strip {}", self.model.as_ref().unwrap().versions.len()));
+                    note(format!(
+                        "agent wrote agent.txt and committed; versions in the strip {}",
+                        self.model.as_ref().unwrap().versions.len()
+                    ));
                     return;
                 }
                 let m = self.model.as_ref().unwrap();
                 let seen_file = m.tree.iter().any(|n| n.path == "agent.txt");
                 let seen_commit = m.versions.iter().any(|v| v.subject == "Made by an agent");
                 if (seen_file && seen_commit) || waited > 60 {
-                    note(format!("live refresh after {waited} frames: tree has agent.txt {seen_file}, strip has the commit {seen_commit}"));
+                    note(format!(
+                        "live refresh after {waited} frames: tree has agent.txt {seen_file}, strip has the commit {seen_commit}"
+                    ));
                     set(11);
                 }
             }
             // drop: the window's handler calls import_paths
             11 => {
-                let outside = std::env::temp_dir().join(format!("soma-drop-{}.txt", std::process::id()));
+                let outside =
+                    std::env::temp_dir().join(format!("soma-drop-{}.txt", std::process::id()));
                 let _ = std::fs::write(&outside, "dropped");
                 self.import_paths(vec![outside.clone()], cx);
                 let name = outside.file_name().unwrap().to_string_lossy().into_owned();
-                note(format!("drop -> inputs/{name} exists {}", dir.join("inputs").join(&name).is_file()));
+                note(format!(
+                    "drop -> inputs/{name} exists {}",
+                    dir.join("inputs").join(&name).is_file()
+                ));
                 let _ = std::fs::remove_file(&outside);
                 set(12);
             }
@@ -269,25 +322,44 @@ impl SomaApp {
                 let _ = std::fs::write(dir.join("junk-selftest.txt"), "x");
                 self.tree_refresh(cx);
                 self.tree_ask_delete("junk-selftest.txt", cx);
-                note(format!("delete asked: {:?}", self.files.tree.confirm_delete));
+                note(format!(
+                    "delete asked: {:?}",
+                    self.files.tree.confirm_delete
+                ));
                 self.tree_delete_confirmed(window, cx);
-                note(format!("after confirm: file gone {}, status {:?}", !dir.join("junk-selftest.txt").exists(), self.status));
+                note(format!(
+                    "after confirm: file gone {}, status {:?}",
+                    !dir.join("junk-selftest.txt").exists(),
+                    self.status
+                ));
                 // the project's own protected files cannot be deleted
                 self.tree_ask_delete(".git", cx);
-                note(format!("delete .git refused: question open {}", self.files.tree.confirm_delete.is_some()));
+                note(format!(
+                    "delete .git refused: question open {}",
+                    self.files.tree.confirm_delete.is_some()
+                ));
                 self.files.tree.confirm_delete = None;
                 set(13);
             }
             // cancel of a version preview
             13 => {
                 if waited == 0 {
-                    let first = self.model.as_ref().unwrap().versions.first().map(|v| v.hash.clone());
+                    let first = self
+                        .model
+                        .as_ref()
+                        .unwrap()
+                        .versions
+                        .first()
+                        .map(|v| v.hash.clone());
                     let Some(h) = first else {
                         note("no version to preview".into());
                         return set(99);
                     };
                     self.preview_version(h, cx);
-                    note(format!("preview started: loading {}", viewer_ext::loading()));
+                    note(format!(
+                        "preview started: loading {}",
+                        viewer_ext::loading()
+                    ));
                     return;
                 }
                 if waited == 1 {
@@ -301,7 +373,10 @@ impl SomaApp {
                     ));
                 }
                 if waited == 40 {
-                    note(format!("40 frames later: showing {:?} (a cancelled load must not appear)", viewer_ext::showing_version()));
+                    note(format!(
+                        "40 frames later: showing {:?} (a cancelled load must not appear)",
+                        viewer_ext::showing_version()
+                    ));
                     set(14);
                 }
             }

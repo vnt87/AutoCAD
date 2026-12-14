@@ -204,7 +204,10 @@ impl TerminalSession {
     /// The cell under a pane position (row and column counted from the top left of the text).
     fn point_at(t: &Term<Listener>, row: usize, col: usize) -> Point {
         let offset = t.grid().display_offset() as i32;
-        Point::new(Line(row as i32 - offset), Column(col.min(t.columns().saturating_sub(1))))
+        Point::new(
+            Line(row as i32 - offset),
+            Column(col.min(t.columns().saturating_sub(1))),
+        )
     }
 
     /// A drag starts: the selection begins in this cell.

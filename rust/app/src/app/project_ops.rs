@@ -45,7 +45,11 @@ impl CreateKind {
     /// Title, note and file shown on the loading card.
     fn card(&self) -> (&'static str, &'static str, String) {
         match self {
-            Self::New => ("Creating a new model", "Setting up a new model takes a few seconds.", String::new()),
+            Self::New => (
+                "Creating a new model",
+                "Setting up a new model takes a few seconds.",
+                String::new(),
+            ),
             Self::Tutorial => (
                 "Creating the example model",
                 "The tour starts when the model is loaded.",
@@ -54,7 +58,9 @@ impl CreateKind {
             Self::CadQuery(f) => (
                 "Loading CadQuery script",
                 "The first build runs the script once. Large models can take a while.",
-                f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+                f.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
             ),
         }
     }
@@ -73,7 +79,11 @@ pub fn create_core(kind: &CreateKind, step: &(dyn Fn(&str) + Sync)) -> Result<Cr
     let backups = ws.dirs.backups();
     let python = soma_core::paths::python_exe(None);
     step("Creating the model");
-    let limit = if matches!(kind, CreateKind::CadQuery(_)) { 600 } else { 90 };
+    let limit = if matches!(kind, CreateKind::CadQuery(_)) {
+        600
+    } else {
+        90
+    };
     let result = ws.create_project(
         &platform::template_dir(),
         &kind.name(),
@@ -114,7 +124,10 @@ pub fn create_core(kind: &CreateKind, step: &(dyn Fn(&str) + Sync)) -> Result<Cr
                 std::time::Duration::from_secs(limit),
             );
             if !r.ok {
-                eprintln!("[soma] The first build did not work: {}", r.err.lines().last().unwrap_or(""));
+                eprintln!(
+                    "[soma] The first build did not work: {}",
+                    r.err.lines().last().unwrap_or("")
+                );
             }
         },
         |s| step(s),
@@ -158,7 +171,12 @@ impl SomaApp {
     // ---- creating ----
 
     /// "New model": behind the loading card.
-    pub(super) fn create_model(&mut self, kind: CreateKind, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn create_model(
+        &mut self,
+        kind: CreateKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         // a second Ctrl+N while one is being created
         if self.start_ui.loading.is_some() {
             return;
@@ -185,7 +203,13 @@ impl SomaApp {
     }
 
     /// The model exists: open it, close the card, say what happened.
-    fn created(&mut self, kind: &CreateKind, r: Result<Created, String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn created(
+        &mut self,
+        kind: &CreateKind,
+        r: Result<Created, String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let steps = |this: &mut Self| {
             if let Some(l) = this.start_ui.loading.take() {
                 if let Ok(g) = l.lock() {
@@ -267,7 +291,12 @@ impl SomaApp {
         self.start_ui.problems = problems.to_vec();
         // auto build is per session of a model in the Electron app: it is on again for every model
         self.auto_build = true;
-        if let Some(prev) = self.model.as_ref().map(|m| m.id.clone()).filter(|p| p != id) {
+        if let Some(prev) = self
+            .model
+            .as_ref()
+            .map(|m| m.id.clone())
+            .filter(|p| p != id)
+        {
             if self.ws.is_untouched(&prev) {
                 self.agent_ui.close_all();
                 if self.ws.discard_workspace(&prev) {
@@ -287,7 +316,11 @@ impl SomaApp {
                     bundled: platform::skills_dir(),
                     user: self.ws.dirs.user_skills(),
                 };
-                let env = folders::FolderEnv { ws: &self.ws, template: &tpl, skills: &skills };
+                let env = folders::FolderEnv {
+                    ws: &self.ws,
+                    template: &tpl,
+                    skills: &skills,
+                };
                 folders::refresh_section(&env, &dir, &entry, id);
             }
         }
@@ -296,7 +329,12 @@ impl SomaApp {
     // ---- Open folder ----
 
     /// "Open folder": the entry file first, then what is created and changed (with Cancel), then the model opens.
-    pub(super) fn open_folder_flow(&mut self, dir: &Path, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_folder_flow(
+        &mut self,
+        dir: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !dir.is_dir() {
             return self.say(format!("Not a folder: {}", dir.display()), cx);
         }
@@ -307,17 +345,28 @@ impl SomaApp {
             return self.say(format!("The folder could not be set up: {e}"), cx);
         }
         match folders::find_entry(dir) {
-            folders::EntryChoice::Known { entry, create_model } => {
-                self.folder_plan(dir, &entry, create_model, window, cx)
-            }
+            folders::EntryChoice::Known {
+                entry,
+                create_model,
+            } => self.folder_plan(dir, &entry, create_model, window, cx),
             folders::EntryChoice::Ask { scripts } => {
-                self.start_ui.dialog = Some(StartDialog::FolderEntry { dir: dir.to_path_buf(), scripts });
+                self.start_ui.dialog = Some(StartDialog::FolderEntry {
+                    dir: dir.to_path_buf(),
+                    scripts,
+                });
                 cx.notify();
             }
         }
     }
 
-    fn folder_plan(&mut self, dir: &Path, entry: &str, create_model: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn folder_plan(
+        &mut self,
+        dir: &Path,
+        entry: &str,
+        create_model: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match folders::plan_folder(dir, entry, create_model) {
             Err(e) => self.say(format!("The folder could not be set up: {e}"), cx),
             Ok(plan) if plan.needs_question() => {
@@ -329,13 +378,22 @@ impl SomaApp {
         }
     }
 
-    fn folder_apply(&mut self, plan: folders::FolderPlan, window: &mut Window, cx: &mut Context<Self>) {
+    fn folder_apply(
+        &mut self,
+        plan: folders::FolderPlan,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tpl = platform::template_dir();
         let skills = SkillDirs {
             bundled: platform::skills_dir(),
             user: self.ws.dirs.user_skills(),
         };
-        let env = folders::FolderEnv { ws: &self.ws, template: &tpl, skills: &skills };
+        let env = folders::FolderEnv {
+            ws: &self.ws,
+            template: &tpl,
+            skills: &skills,
+        };
         let id = match folders::apply_folder(&env, &plan) {
             Ok((id, _new)) => id,
             Err(e) => return self.say(format!("The folder could not be set up: {e}"), cx),
@@ -357,7 +415,10 @@ impl SomaApp {
     /// The bin on a card: asks what is lost, then moves the working folder to the backups (never deletes it).
     pub(super) fn remove_model_clicked(&mut self, id: &str, cx: &mut Context<Self>) {
         if self.model.as_ref().is_some_and(|m| m.id == id) {
-            return self.say("The open model cannot be removed. Open another one first.", cx);
+            return self.say(
+                "The open model cannot be removed. Open another one first.",
+                cx,
+            );
         }
         let Some(entry) = self.projects.iter().find(|p| p.id == id).cloned() else {
             return self.say("This model no longer exists on this computer.", cx);
@@ -368,7 +429,10 @@ impl SomaApp {
                 id: id.to_string(),
                 title: "Remove model".into(),
                 message: format!("Remove \u{201c}{name}\u{201d} from the list?"),
-                detail: format!("The folder stays as it is: {}\n\u{201c}Open folder\u{201d} brings it back.", folder.display()),
+                detail: format!(
+                    "The folder stays as it is: {}\n\u{201c}Open folder\u{201d} brings it back.",
+                    folder.display()
+                ),
                 folder: true,
             });
             return cx.notify();
@@ -396,11 +460,17 @@ impl SomaApp {
         let (message, detail) = match (&zip, in_zip) {
             (Some(z), true) => (
                 format!("Remove \u{201c}{name}\u{201d} from this computer?"),
-                format!("{where_} The model file stays ({}), opening it brings the model back.", z.display()),
+                format!(
+                    "{where_} The model file stays ({}), opening it brings the model back.",
+                    z.display()
+                ),
             ),
             (Some(z), false) => (
                 format!("\u{201c}{name}\u{201d} has changes that are not in the saved file."),
-                format!("{where_} The model file ({}) stays, but it lacks the changes since the last save.", z.display()),
+                format!(
+                    "{where_} The model file ({}) stays, but it lacks the changes since the last save.",
+                    z.display()
+                ),
             ),
             (None, _) => (
                 format!("\u{201c}{name}\u{201d} was never saved."),
@@ -427,7 +497,10 @@ impl SomaApp {
             .unwrap_or_else(|| id.chars().take(8).collect());
         if folder {
             self.ws.forget_project(id);
-            self.say(format!("\u{201c}{name}\u{201d} removed from the list. The folder stays as it is."), cx);
+            self.say(
+                format!("\u{201c}{name}\u{201d} removed from the list. The folder stays as it is."),
+                cx,
+            );
         } else if self.ws.is_untouched(id) && self.ws.discard_workspace(id) {
             self.say(format!("\u{201c}{name}\u{201d} removed."), cx);
         } else {
@@ -435,7 +508,10 @@ impl SomaApp {
                 Ok(to) => {
                     self.ws.forget_project(id);
                     self.say(
-                        format!("\u{201c}{name}\u{201d} removed. The working folder is in {}.", to.display()),
+                        format!(
+                            "\u{201c}{name}\u{201d} removed. The working folder is in {}.",
+                            to.display()
+                        ),
                         cx,
                     );
                 }
@@ -447,8 +523,15 @@ impl SomaApp {
     }
 
     /// A button of the open question.
-    pub(super) fn answer_start_dialog(&mut self, code: u8, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(d) = self.start_ui.dialog.take() else { return };
+    pub(super) fn answer_start_dialog(
+        &mut self,
+        code: u8,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(d) = self.start_ui.dialog.take() else {
+            return;
+        };
         cx.notify();
         match d {
             StartDialog::FolderEntry { dir, .. } => match code {
@@ -464,7 +547,9 @@ impl SomaApp {
                             if let Some(p) = paths.into_iter().next() {
                                 let _ = this.update_in(cx, |this, window, cx| {
                                     match folders::entry_from_pick(&dir, &p) {
-                                        Ok(entry) => this.folder_plan(&dir, &entry, false, window, cx),
+                                        Ok(entry) => {
+                                            this.folder_plan(&dir, &entry, false, window, cx)
+                                        }
                                         Err(e) => this.say(e, cx),
                                     }
                                 });
@@ -488,7 +573,9 @@ impl SomaApp {
                     self.do_remove(&id, folder, cx)
                 }
             }
-            StartDialog::CqReplace { made, plan, dest, .. } => {
+            StartDialog::CqReplace {
+                made, plan, dest, ..
+            } => {
                 if code == 0 {
                     self.cq_apply(made, plan, dest, cx)
                 } else {
@@ -525,10 +612,12 @@ impl SomaApp {
             .unwrap_or_default();
         cx.spawn_in(window, async move |this, cx| {
             let n = name.clone();
-            let made = cx
-                .background_executor()
-                .spawn(async move { cqio::export_script(&soma_core::paths::python_exe(None), &dir, &n) })
-                .await;
+            let made =
+                cx.background_executor()
+                    .spawn(async move {
+                        cqio::export_script(&soma_core::paths::python_exe(None), &dir, &n)
+                    })
+                    .await;
             let made = match made {
                 Ok(m) => m,
                 Err(e) => {
@@ -547,7 +636,9 @@ impl SomaApp {
                         files: false,
                         directories: true,
                         multiple: false,
-                        prompt: Some(format!("A folder \u{201c}{name}\u{201d} is created in it").into()),
+                        prompt: Some(
+                            format!("A folder \u{201c}{name}\u{201d} is created in it").into(),
+                        ),
                     }))
                 } else {
                     Ok(cx.prompt_for_new_path(&start, Some(&format!("{name}.py"))))
@@ -575,22 +666,46 @@ impl SomaApp {
     }
 
     /// The person chose the target: copy, after asking about everything that exists already.
-    pub(super) fn cq_target(&mut self, made: cqio::CqMade, target: PathBuf, id: String, cx: &mut Context<Self>) {
+    pub(super) fn cq_target(
+        &mut self,
+        made: cqio::CqMade,
+        target: PathBuf,
+        id: String,
+        cx: &mut Context<Self>,
+    ) {
         let (plan, dest) = cqio::plan_export(&made, &target);
-        let keep = if made.folder { target.clone() } else { dest.parent().map(Path::to_path_buf).unwrap_or_default() };
+        let keep = if made.folder {
+            target.clone()
+        } else {
+            dest.parent().map(Path::to_path_buf).unwrap_or_default()
+        };
         let mut patch = serde_json::Map::new();
-        patch.insert("exportDir".into(), serde_json::json!(keep.to_string_lossy()));
+        patch.insert(
+            "exportDir".into(),
+            serde_json::json!(keep.to_string_lossy()),
+        );
         self.ws.patch_app_state(&id, &patch);
         let names = cqio::existing(&made, &plan, &dest);
         if names.is_empty() {
             return self.cq_apply(made, plan, dest, cx);
         }
         // nothing is replaced unasked
-        self.start_ui.dialog = Some(StartDialog::CqReplace { made, plan, dest, names });
+        self.start_ui.dialog = Some(StartDialog::CqReplace {
+            made,
+            plan,
+            dest,
+            names,
+        });
         cx.notify();
     }
 
-    fn cq_apply(&mut self, made: cqio::CqMade, plan: Vec<(PathBuf, PathBuf)>, dest: PathBuf, cx: &mut Context<Self>) {
+    fn cq_apply(
+        &mut self,
+        made: cqio::CqMade,
+        plan: Vec<(PathBuf, PathBuf)>,
+        dest: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
         match cqio::apply(&plan) {
             Err(e) => self.say(e, cx),
             Ok(()) => {
@@ -620,9 +735,10 @@ impl SomaApp {
         let cancel = self.start_ui.cancel.clone();
         let installing = self.start_ui.installing.clone();
         self.say("Building...", cx);
-        let minutes = soma_core::settings::read_settings(&self.ws.dirs).settings["build"]["timeLimit"]
-            .as_u64()
-            .unwrap_or(10);
+        let minutes =
+            soma_core::settings::read_settings(&self.ws.dirs).settings["build"]["timeLimit"]
+                .as_u64()
+                .unwrap_or(10);
         cx.spawn(async move |this, cx| {
             let started = std::time::Instant::now();
             let run_dir = dir.clone();
@@ -632,7 +748,9 @@ impl SomaApp {
                     let python = soma_core::paths::python_exe(None);
                     let warm = AppDirs::new(platform::user_data_dir()).warm();
                     installing.store(true, Ordering::Relaxed);
-                    if !cancel.load(Ordering::Relaxed) && !soma_core::packages::env_is_current(&run_dir, &python) {
+                    if !cancel.load(Ordering::Relaxed)
+                        && !soma_core::packages::env_is_current(&run_dir, &python)
+                    {
                         if let Some(e) = soma_core::packages::ensure_env(&run_dir, &python, &warm) {
                             eprintln!("[soma] {e}");
                         }
@@ -645,7 +763,13 @@ impl SomaApp {
                     installing.store(false, Ordering::Relaxed);
                     buildrun::run_cancellable(
                         &python,
-                        &["-m", "soma", "build", "--project", &run_dir.to_string_lossy()],
+                        &[
+                            "-m",
+                            "soma",
+                            "build",
+                            "--project",
+                            &run_dir.to_string_lossy(),
+                        ],
                         &run_dir,
                         std::time::Duration::from_secs(minutes * 60),
                         &cancel,
@@ -657,7 +781,14 @@ impl SomaApp {
                 let secs = started.elapsed().as_secs_f32();
                 this.watch_seen = seen_at_start;
                 let log = format!("{}{}", r.run.out, r.run.err);
-                this.start_ui.last_log = log.chars().rev().take(4000).collect::<Vec<_>>().into_iter().rev().collect();
+                this.start_ui.last_log = log
+                    .chars()
+                    .rev()
+                    .take(4000)
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .rev()
+                    .collect();
                 if r.cancelled {
                     // not a failure: the last good version stays, and nothing builds again until the code changes
                     this.start_ui.cancelled = true;
@@ -717,7 +848,9 @@ impl SomaApp {
             return;
         }
         let stale = match &self.model {
-            Some(m) if !self.auto_build && !self.building => soma_core::build::build_is_stale(&m.dir),
+            Some(m) if !self.auto_build && !self.building => {
+                soma_core::build::build_is_stale(&m.dir)
+            }
             _ => false,
         };
         if stale != self.start_ui.stale {
@@ -736,9 +869,16 @@ impl SomaApp {
         } else if self.building {
             (ACC, "Building ...".to_string(), String::new())
         } else if stale {
-            (WARN, "Code changed".to_string(), "Auto build is off".to_string())
+            (
+                WARN,
+                "Code changed".to_string(),
+                "Auto build is off".to_string(),
+            )
         } else if self.build_failed {
-            let last = self.model.as_ref().and_then(|m| soma_core::build::read_last_build(&m.dir));
+            let last = self
+                .model
+                .as_ref()
+                .and_then(|m| soma_core::build::read_last_build(&m.dir));
             let place = last
                 .as_ref()
                 .map(|b| &b["error"])
@@ -752,9 +892,22 @@ impl SomaApp {
                 .unwrap_or_default();
             (ERR, "Build failed".to_string(), place)
         } else if self.parts.is_empty() {
-            (TX3, if self.start_ui.cancelled { "Cancelled" } else { "Not built" }.to_string(), String::new())
+            (
+                TX3,
+                if self.start_ui.cancelled {
+                    "Cancelled"
+                } else {
+                    "Not built"
+                }
+                .to_string(),
+                String::new(),
+            )
         } else {
-            let mut d = format!("{} part{}", self.parts.len(), if self.parts.len() == 1 { "" } else { "s" });
+            let mut d = format!(
+                "{} part{}",
+                self.parts.len(),
+                if self.parts.len() == 1 { "" } else { "s" }
+            );
             if let Some(s) = self.last_build_secs {
                 d.push_str(&format!(" \u{b7} {s:.1} s"));
             }
@@ -787,11 +940,23 @@ impl SomaApp {
                     .hover(|d| d.bg(c(S3)))
                     .tooltip(super::start_ui::tip("Details of the last build"))
                     .child(if self.building {
-                        div().text_color(c(ACC)).child(icon("spin", 14.)).into_any_element()
+                        div()
+                            .text_color(c(ACC))
+                            .child(icon("spin", 14.))
+                            .into_any_element()
                     } else {
-                        div().size(px(8.)).rounded_full().bg(c(dot)).into_any_element()
+                        div()
+                            .size(px(8.))
+                            .rounded_full()
+                            .bg(c(dot))
+                            .into_any_element()
                     })
-                    .child(div().text_size(px(13.)).font_weight(FontWeight::MEDIUM).child(label))
+                    .child(
+                        div()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(label),
+                    )
                     .when(!detail.is_empty(), |d| {
                         d.child(div().text_size(px(13.)).text_color(c(TX2)).child(detail))
                     })
@@ -865,17 +1030,29 @@ impl SomaApp {
 
     /// The pill's menu: when the last build ran, how it went, its warnings or its error, the auto switch, Build now.
     pub(super) fn build_menu_view(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let last = self.model.as_ref().and_then(|m| soma_core::build::read_last_build(&m.dir));
+        let last = self
+            .model
+            .as_ref()
+            .and_then(|m| soma_core::build::read_last_build(&m.dir));
         let warnings: Vec<String> = last
             .as_ref()
             .and_then(|b| b["warnings"].as_array())
-            .map(|a| a.iter().filter_map(|w| w.as_str().map(String::from)).collect())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|w| w.as_str().map(String::from))
+                    .collect()
+            })
             .unwrap_or_default();
         let error = last
             .as_ref()
             .filter(|b| b["status"] == "error")
             .and_then(|b| b["error"]["message"].as_str().map(String::from))
-            .or_else(|| self.start_ui.last_error.clone().filter(|_| self.build_failed));
+            .or_else(|| {
+                self.start_ui
+                    .last_error
+                    .clone()
+                    .filter(|_| self.build_failed)
+            });
         let when = last
             .as_ref()
             .and_then(|b| b["started"].as_f64())
@@ -895,12 +1072,19 @@ impl SomaApp {
                     if warnings.is_empty() {
                         "no warnings".to_string()
                     } else {
-                        format!("{} warning{}", warnings.len(), if warnings.len() == 1 { "" } else { "s" })
+                        format!(
+                            "{} warning{}",
+                            warnings.len(),
+                            if warnings.len() == 1 { "" } else { "s" }
+                        )
                     }
                 ),
             )
         } else if self.start_ui.cancelled {
-            ("Build cancelled".to_string(), "The last good version stays.".to_string())
+            (
+                "Build cancelled".to_string(),
+                "The last good version stays.".to_string(),
+            )
         } else {
             ("Not built yet".to_string(), String::new())
         };
@@ -918,9 +1102,21 @@ impl SomaApp {
             .shadow_lg()
             .text_size(px(13.))
             .occlude()
-            .child(div().px(px(8.)).pt(px(4.)).font_weight(FontWeight::SEMIBOLD).child(title));
+            .child(
+                div()
+                    .px(px(8.))
+                    .pt(px(4.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(title),
+            );
         if !sub.is_empty() {
-            panel = panel.child(div().px(px(8.)).text_size(px(12.)).text_color(c(TX3)).child(sub));
+            panel = panel.child(
+                div()
+                    .px(px(8.))
+                    .text_size(px(12.))
+                    .text_color(c(TX3))
+                    .child(sub),
+            );
         }
         if let Some(e) = error {
             let shown: String = e.chars().take(400).collect();
@@ -1000,7 +1196,13 @@ impl SomaApp {
                     .hover(|d| d.bg(c(S3)))
                     .child(icon("play", 15.))
                     .child(div().flex_1().child("Build now"))
-                    .child(div().text_size(px(11.)).text_color(c(TX3)).child(if cfg!(target_os = "macos") { "\u{2318}B" } else { "Ctrl B" }))
+                    .child(div().text_size(px(11.)).text_color(c(TX3)).child(
+                        if cfg!(target_os = "macos") {
+                            "\u{2318}B"
+                        } else {
+                            "Ctrl B"
+                        },
+                    ))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.start_ui.build_menu = false;
                         this.build(cx);
@@ -1081,7 +1283,13 @@ impl SomaApp {
                 .gap(px(18.))
                 .occlude()
                 .child(div().text_color(c(ACC)).child(icon("logo", 72.)))
-                .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TX)).child("SOMA"))
+                .child(
+                    div()
+                        .text_size(px(22.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c(TX))
+                        .child("SOMA"),
+                )
                 .child(div().text_color(c(ACC)).child(icon("spin", 22.)))
                 .into_any_element(),
         )
@@ -1119,8 +1327,14 @@ mod tests {
 
     #[test]
     fn a_script_names_its_model() {
-        assert_eq!(CreateKind::CadQuery(PathBuf::from("/x/bracket v2.py")).name(), "bracket v2");
-        assert_eq!(CreateKind::CadQuery(PathBuf::from("/x/ .py")).name(), "New model");
+        assert_eq!(
+            CreateKind::CadQuery(PathBuf::from("/x/bracket v2.py")).name(),
+            "bracket v2"
+        );
+        assert_eq!(
+            CreateKind::CadQuery(PathBuf::from("/x/ .py")).name(),
+            "New model"
+        );
         assert_eq!(CreateKind::Tutorial.name(), "Tutorial");
         assert_eq!(CreateKind::New.name(), "New model");
     }

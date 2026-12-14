@@ -7,20 +7,20 @@
 //! sheet without a DXF shows its facts and a button that opens the PDF in the system's viewer. The link between a view
 //! in the drawing and the 3D model or the code (`drawlink.ts`) is not ported.
 
-use super::import::{chip, tool_btn};
 use super::SomaApp;
-use crate::theme::{c, ACC_TX, ERR, LINE, S1, S2, S3, TX, TX2, TX3, WARN};
+use super::import::{chip, tool_btn};
+use crate::theme::{ACC_TX, ERR, LINE, S1, S2, S3, TX, TX2, TX3, WARN, c};
 use gpui::{
-    canvas, div, fill, point, px, rgb, AnyElement, Bounds, ClickEvent, ContentMask, Context,
-    FontWeight, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, PathBuilder, Pixels, Point, ScrollWheelEvent,
-    StatefulInteractiveElement as _, Styled, Window, prelude::FluentBuilder as _,
+    AnyElement, Bounds, ClickEvent, ContentMask, Context, FontWeight, InteractiveElement as _,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement,
+    PathBuilder, Pixels, Point, ScrollWheelEvent, StatefulInteractiveElement as _, Styled, Window,
+    canvas, div, fill, point, prelude::FluentBuilder as _, px, rgb,
 };
 use gpui_component::{
-    button::{Button, ButtonVariants as _},
     Sizable as _,
+    button::{Button, ButtonVariants as _},
 };
-use soma_core::dxf::{self, fmt_step, hex_color, BatchKind, DxfDrawing, DxfResult, Seg};
+use soma_core::dxf::{self, BatchKind, DxfDrawing, DxfResult, Seg, fmt_step, hex_color};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -85,11 +85,7 @@ impl DxfView {
             1.0
         };
         let s = ((w - 2.0 * PAD) / bw.max(floor)).min((h - 2.0 * PAD) / bh.max(floor));
-        if s.is_finite() && s > 0.0 {
-            s
-        } else {
-            1.0
-        }
+        if s.is_finite() && s > 0.0 { s } else { 1.0 }
     }
 
     pub fn fit(&mut self, bbox: Option<[f64; 4]>) {
@@ -1052,26 +1048,35 @@ impl SomaApp {
             col = col.child(head("DIMENSIONS"));
             for (di, dm) in dims.iter().enumerate().take(30) {
                 let sheet = d.clone();
-                col = col.child(div().id(("dw-dim-row", di)).px(px(4.)).rounded(px(4.)).cursor_pointer().hover(|x| x.bg(c(S3)))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        let m = super::drawings_ext::Marked {
-                            sheet: sheet["id"].as_str().unwrap_or("").to_string(),
-                            hit: super::drawings_ext::Hit::Dim(di),
-                        };
-                        this.drawing_select(&sheet, Some(m), cx)
-                    }))
-                    .text_size(px(12.)).text_color(c(TX2)).child(format!(
-                        "{}{}",
-                        dm["text"]
-                            .as_str()
-                            .or(dm["label"].as_str())
-                            .or(dm["name"].as_str())
-                            .unwrap_or("dimension"),
-                        dm["value"]
-                            .as_f64()
-                            .map(|v| format!(" = {v}"))
-                            .unwrap_or_default()
-                    )));
+                col = col.child(
+                    div()
+                        .id(("dw-dim-row", di))
+                        .px(px(4.))
+                        .rounded(px(4.))
+                        .cursor_pointer()
+                        .hover(|x| x.bg(c(S3)))
+                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            let m = super::drawings_ext::Marked {
+                                sheet: sheet["id"].as_str().unwrap_or("").to_string(),
+                                hit: super::drawings_ext::Hit::Dim(di),
+                            };
+                            this.drawing_select(&sheet, Some(m), cx)
+                        }))
+                        .text_size(px(12.))
+                        .text_color(c(TX2))
+                        .child(format!(
+                            "{}{}",
+                            dm["text"]
+                                .as_str()
+                                .or(dm["label"].as_str())
+                                .or(dm["name"].as_str())
+                                .unwrap_or("dimension"),
+                            dm["value"]
+                                .as_f64()
+                                .map(|v| format!(" = {v}"))
+                                .unwrap_or_default()
+                        )),
+                );
             }
         }
         let warns = d["warnings"].as_array().cloned().unwrap_or_default();
@@ -1079,7 +1084,9 @@ impl SomaApp {
             col = col.child(head("WARNINGS"));
             for (wi, w) in warns.iter().enumerate() {
                 // a warning with a place in the code opens it there
-                let at = w["file"].as_str().map(|f| (f.to_string(), w["line"].as_u64().unwrap_or(1).max(1)));
+                let at = w["file"]
+                    .as_str()
+                    .map(|f| (f.to_string(), w["line"].as_u64().unwrap_or(1).max(1)));
                 let has = at.is_some();
                 col = col.child(
                     div()

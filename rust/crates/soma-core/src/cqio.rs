@@ -39,10 +39,7 @@ fn warnings_of(res: &Value) -> Vec<String> {
         .as_array()
         .map(|a| {
             a.iter()
-                .map(|w| {
-                    w.as_str()
-                        .map_or_else(|| w.to_string(), str::to_string)
-                })
+                .map(|w| w.as_str().map_or_else(|| w.to_string(), str::to_string))
                 .collect()
         })
         .unwrap_or_default()
@@ -218,10 +215,7 @@ pub fn apply(plan: &[(PathBuf, PathBuf)]) -> Result<(), String> {
 /// The message after an export.
 pub fn report(dest: &Path, count: usize, warnings: &[String]) -> String {
     let mut s = if count > 1 {
-        format!(
-            "Exported {count} files for CadQuery: {}.",
-            dest.display()
-        )
+        format!("Exported {count} files for CadQuery: {}.", dest.display())
     } else {
         format!("Exported as a CadQuery script: {}.", dest.display())
     };

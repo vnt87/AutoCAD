@@ -4,16 +4,15 @@
 //! Anything off is reported, not repaired (E28).
 
 use super::import::chip;
-use super::{shell, SomaApp};
+use super::{SomaApp, shell};
 use crate::icons::icon;
-use crate::theme::{acc_line, acc_tint, c, ACC, ACC_TX, LINE, S2, S3, TX, TX2, TX3, WARN};
+use crate::theme::{ACC, ACC_TX, LINE, S2, S3, TX, TX2, TX3, WARN, acc_line, acc_tint, c};
 use gpui::{
-    div, prelude::*, px, AnyElement, ClickEvent, Context, Entity, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement, StatefulInteractiveElement as _, Styled,
-    Window,
+    AnyElement, ClickEvent, Context, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement, StatefulInteractiveElement as _, Styled, Window, div, prelude::*, px,
 };
 use gpui_component::input::{Input, InputEvent, InputState};
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use soma_core::skills::{
     self, LibSkill, OnMode, Parsed, SkillDirs, SkillMode, SkillModes, SkillSource, SkillValue,
     SkillValues, VarDef,
@@ -1041,10 +1040,11 @@ mod tests {
             demand: vec![],
         };
         let l = list_info(&root, &dirs, &modes, &Value::Null);
-        assert!(l[0]
-            .problems
-            .iter()
-            .any(|p| p.contains("missing or unreadable")));
+        assert!(
+            l[0].problems
+                .iter()
+                .any(|p| p.contains("missing or unreadable"))
+        );
         // with the copy written and AGENTS.md naming it, nothing is wrong
         let values = SkillValues::new();
         skills::copy_skill(

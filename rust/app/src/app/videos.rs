@@ -13,12 +13,12 @@
 use super::import::tool_btn;
 use super::*;
 use crate::icons::icon;
-use crate::theme::{c, ACC_TX, S3, TX, TX2, TX3};
-use crate::viewer::{model_url, ViewerMessage};
+use crate::theme::{ACC_TX, S3, TX, TX2, TX3, c};
+use crate::viewer::{ViewerMessage, model_url};
 use gpui::FontWeight;
 use gpui_component::menu::{ContextMenuExt as _, PopupMenu, PopupMenuItem};
-use serde_json::{json, Value};
-use soma_core::files::{list_files, FileNode};
+use serde_json::{Value, json};
+use soma_core::files::{FileNode, list_files};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::time::Instant;

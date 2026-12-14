@@ -71,7 +71,12 @@ pub fn is_plain_script(file: &Path) -> bool {
 /// The section for `AGENTS.md`, built from the template's `AGENTS.md`: from "Project layout" on, with its own head, without
 /// the rules about committing (the app does not manage Git here), with the entry file instead of `model.py` and the package
 /// list in `.soma/`. `skills`: the current list of skills (between its markers), else the empty one of the template.
-pub fn folder_section(template: &Path, entry: &str, plain: bool, skills_block: Option<&str>) -> String {
+pub fn folder_section(
+    template: &Path,
+    entry: &str,
+    plain: bool,
+    skills_block: Option<&str>,
+) -> String {
     let tpl = read(&template.join("AGENTS.md"))
         .unwrap_or_default()
         .replace("\r\n", "\n");
@@ -357,10 +362,7 @@ pub fn plan_folder(dir: &Path, entry: &str, create_model: bool) -> Result<Folder
 /// A copy of a file of the user in the backups, before the app changes it.
 fn backup_file(file: &Path, backup_dir: &Path) -> std::io::Result<()> {
     fs::create_dir_all(backup_dir)?;
-    fs::copy(
-        file,
-        backup_dir.join(file.file_name().unwrap_or_default()),
-    )?;
+    fs::copy(file, backup_dir.join(file.file_name().unwrap_or_default()))?;
     Ok(())
 }
 
@@ -432,9 +434,10 @@ pub fn apply_folder(env: &FolderEnv, plan: &FolderPlan) -> Result<(String, bool)
             o
         }
         _ => {
-            let name = dir
-                .file_name()
-                .map_or_else(|| "Folder".to_string(), |n| n.to_string_lossy().into_owned());
+            let name = dir.file_name().map_or_else(
+                || "Folder".to_string(),
+                |n| n.to_string_lossy().into_owned(),
+            );
             let mut o = Map::new();
             o.insert("id".into(), json!(id));
             o.insert("name".into(), json!(name));

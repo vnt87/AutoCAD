@@ -27,8 +27,10 @@ pub fn base_url() -> &'static str {
     }
 }
 
-/// What the app tells the viewer.
+/// What the app tells the viewer. `Fit`, `View` and `Markup` are sent as `Raw` json today; the variants stay
+/// so the protocol stays whole (and the tests below shape them).
 #[derive(Debug, Clone, PartialEq)]
+#[allow(dead_code)]
 pub enum ViewerMessage {
     /// Load a GLB from a project file (path relative to the model folder).
     LoadModel(String),
@@ -249,7 +251,9 @@ fn respond(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Cow<'stati
         .expect("response")
 }
 
-/// Answers a request of the viewer: the page, the script, or a file of the open model.
+/// Answers a request of the viewer: the page, the script, or a file of the open model. The app calls
+/// `serve_in` with the previews root; `serve` stays for the tests below.
+#[allow(dead_code)]
 pub fn serve(project: &Option<PathBuf>, path: &str) -> Response<Cow<'static, [u8]>> {
     serve_in(project, &None, path)
 }
@@ -411,7 +415,9 @@ mod tests {
         let ev = ViewerEvent::parse(r#"{"type":"anim_state","t":2,"playing":true}"#);
         assert_eq!(
             ev,
-            Some(ViewerEvent::Overlay(json!({"type": "anim_state", "t": 2, "playing": true})))
+            Some(ViewerEvent::Overlay(
+                json!({"type": "anim_state", "t": 2, "playing": true})
+            ))
         );
         assert!(matches!(
             ViewerEvent::parse(r#"{"type":"result_error","message":"x"}"#),
@@ -518,9 +524,18 @@ mod feature_tests {
         .to_json();
         assert_eq!(src["type"], "source");
         assert_eq!(src["source"]["preview"], "abc1234");
-        assert!(src["mapUrl"].as_str().unwrap().ends_with("/preview/abc1234/model.map.json"));
+        assert!(
+            src["mapUrl"]
+                .as_str()
+                .unwrap()
+                .ends_with("/preview/abc1234/model.map.json")
+        );
         assert_eq!(
-            ViewerMessage::Reply { rid: 7, response: json!({"ok": true}) }.to_json(),
+            ViewerMessage::Reply {
+                rid: 7,
+                response: json!({"ok": true})
+            }
+            .to_json(),
             json!({"type": "ext_reply", "rid": 7, "response": {"ok": true}})
         );
         assert_eq!(
@@ -531,15 +546,33 @@ mod feature_tests {
             ViewerMessage::BuildError(Some(json!({"message": "boom"}))).to_json()["error"]["message"],
             "boom"
         );
-        let b = ViewerMessage::Banner { kind: "file".into(), info: Some(json!({"title": "a.step"})) }.to_json();
-        assert_eq!((b["kind"].as_str(), b["info"]["title"].as_str()), (Some("file"), Some("a.step")));
-        assert_eq!(ViewerMessage::Raw(json!({"type": "measure_demo"})).to_json(), json!({"type": "measure_demo"}));
+        let b = ViewerMessage::Banner {
+            kind: "file".into(),
+            info: Some(json!({"title": "a.step"})),
+        }
+        .to_json();
         assert_eq!(
-            ViewerMessage::Units { decimals: 2, units: "in".into() }.to_json(),
+            (b["kind"].as_str(), b["info"]["title"].as_str()),
+            (Some("file"), Some("a.step"))
+        );
+        assert_eq!(
+            ViewerMessage::Raw(json!({"type": "measure_demo"})).to_json(),
+            json!({"type": "measure_demo"})
+        );
+        assert_eq!(
+            ViewerMessage::Units {
+                decimals: 2,
+                units: "in".into()
+            }
+            .to_json(),
             json!({"type": "units", "decimals": 2, "units": "in"})
         );
         // every message is a valid JS expression in the delivering script
-        assert!(ViewerMessage::BuildError(None).script().starts_with("window.soma&&window.soma.receive({"));
+        assert!(
+            ViewerMessage::BuildError(None)
+                .script()
+                .starts_with("window.soma&&window.soma.receive({")
+        );
     }
 
     #[test]
@@ -547,11 +580,18 @@ mod feature_tests {
         let t = r#"{"type":"ext","op":"measure_query","rid":3,"source":"live"}"#;
         match ViewerEvent::parse(t) {
             Some(ViewerEvent::Ext(v)) => {
-                assert_eq!((v["op"].as_str(), v["rid"].as_u64()), (Some("measure_query"), Some(3)));
+                assert_eq!(
+                    (v["op"].as_str(), v["rid"].as_u64()),
+                    (Some("measure_query"), Some(3))
+                );
             }
             other => panic!("{other:?}"),
         }
-        assert_eq!(ViewerEvent::parse(r#"{"type":"ext"}"#), None, "no op, no request");
+        assert_eq!(
+            ViewerEvent::parse(r#"{"type":"ext"}"#),
+            None,
+            "no op, no request"
+        );
     }
 
     #[test]
@@ -559,15 +599,24 @@ mod feature_tests {
         let d = std::env::temp_dir().join(format!("soma-serve-{}", std::process::id()));
         std::fs::create_dir_all(d.join("abc1234")).unwrap();
         std::fs::write(d.join("abc1234/model.glb"), b"glb").unwrap();
-        let secret = d.parent().unwrap().join(format!("soma-serve-secret-{}.txt", std::process::id()));
+        let secret = d
+            .parent()
+            .unwrap()
+            .join(format!("soma-serve-secret-{}.txt", std::process::id()));
         std::fs::write(&secret, b"secret").unwrap();
         let root = Some(d.clone());
         let ok = serve_in(&None, &root, "/preview/abc1234/model.glb");
         assert_eq!(ok.status(), StatusCode::OK);
         assert_eq!(ok.body().as_ref(), b"glb");
         let name = secret.file_name().unwrap().to_string_lossy().into_owned();
-        assert_eq!(serve_in(&None, &root, &format!("/preview/../{name}")).status(), StatusCode::NOT_FOUND);
-        assert_eq!(serve_in(&None, &None, "/preview/abc1234/model.glb").status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            serve_in(&None, &root, &format!("/preview/../{name}")).status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            serve_in(&None, &None, "/preview/abc1234/model.glb").status(),
+            StatusCode::NOT_FOUND
+        );
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_file(&secret);
     }
