@@ -223,7 +223,7 @@ impl SomaApp {
                     div()
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(crate::i18n::tr("SOMA")),
+                        .child(crate::i18n::tr("LazyCAD")),
                 )
                 .child(div().flex_1())
                 .child(self.appearance_switches(cx))
@@ -877,7 +877,7 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The agent column: the SOMA AI chat of the open model.
+    /// The agent column: the LazyCAD AI chat of the open model.
     fn agent_column(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let chat = self.agent_area(window, cx);
         div()

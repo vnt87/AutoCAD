@@ -1,4 +1,4 @@
-//! SOMA's colours and sizes, taken from the `:root` tokens in `app/src/renderer/style.css` so the Rust shell and the
+//! LazyCAD's colours and sizes, taken from the `:root` tokens in `app/src/renderer/style.css` so the Rust shell and the
 //! Electron app look the same. Meaning is fixed (CLAUDE.md): orange = action and selection, violet = preview of an older
 //! version, green/yellow/red = status. `apply` also overrides gpui-component's palette, otherwise its buttons, inputs and
 //! lists keep the stock look.
@@ -107,7 +107,7 @@ pub fn raw(hexa: u32) -> Hsla {
     rgba(hexa).into()
 }
 
-/// Make gpui-component's global theme dark or light and map its slots to SOMA's tokens. Called at start and on every toggle.
+/// Make gpui-component's global theme dark or light and map its slots to LazyCAD's tokens. Called at start and on every toggle.
 pub fn apply(cx: &mut App, light: bool) {
     set_light(light);
     Theme::change(

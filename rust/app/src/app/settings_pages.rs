@@ -1,5 +1,5 @@
-//! The Settings window with its tabs (`settings.ts`, `settingspages.ts`): General, Viewer, SOMA AI, Skills, Shortcuts, Storage,
-//! About. The logic (tab lists, shortcuts, sizes) is `soma_core::somaai_settings`; the SOMA AI tab is `aisettings.rs`.
+//! The Settings window with its tabs (`settings.ts`, `settingspages.ts`): General, Viewer, LazyCAD AI, Skills, Shortcuts, Storage,
+//! About. The logic (tab lists, shortcuts, sizes) is `soma_core::somaai_settings`; the LazyCAD AI tab is `aisettings.rs`.
 //! Everything is changed one click at a time and written through `set_setting` (settings.json, backed up when it was broken).
 
 use super::SomaApp;
@@ -18,7 +18,7 @@ use soma_core::somaai_settings as pages;
 use soma_core::storage::{self, StorageArea};
 use std::path::PathBuf;
 
-const REPO: &str = "https://github.com/Kai-Jungsthoefel/SOMA";
+const REPO: &str = "https://github.com/vnt87/AutoCAD";
 
 /// Versions for the About tab, collected in the background when the tab opens.
 #[derive(Clone, Default)]
@@ -124,7 +124,7 @@ fn collect_storage(dirs: &soma_core::paths::AppDirs) -> Vec<StorageRow> {
             StorageArea::Backups,
             crate::i18n::tr("Backups"),
             crate::i18n::tr(
-                "Replaced working folders and earlier versions of files and skills. SOMA never deletes them: remove what you no longer need in the folder.",
+                "Replaced working folders and earlier versions of files and skills. LazyCAD never deletes them: remove what you no longer need in the folder.",
             ),
         ),
         area(
@@ -150,7 +150,7 @@ fn collect_storage(dirs: &soma_core::paths::AppDirs) -> Vec<StorageRow> {
         area(
             "somaai",
             StorageArea::Somaai,
-            crate::i18n::tr("SOMA AI"),
+            crate::i18n::tr("LazyCAD AI"),
             crate::i18n::tr("pi's folder: sign-ins, settings and conversations."),
         ),
         area(
@@ -372,7 +372,7 @@ impl SomaApp {
         body = match pages::TABS[tab] {
             "General" => body.child(self.general_tab(&s, cx)),
             "Viewer" => body.child(self.viewer_tab(&s, cx)),
-            "SOMA AI" => body.child(self.ai_settings_tab(cx)),
+            "LazyCAD AI" => body.child(self.ai_settings_tab(cx)),
             "Skills" => body.child(self.skills_tab(cx)),
             "Shortcuts" => body.child(self.shortcuts_tab(&s)),
             "Storage" => body.child(self.storage_tab(cx)),
@@ -477,7 +477,7 @@ impl SomaApp {
         };
         let mut add = Self::st_row(crate::i18n::tr("Add a tab"));
         let mut options: Vec<(String, String)> = vec![
-            ("ai".into(), crate::i18n::tr("SOMA AI").into()),
+            ("ai".into(), crate::i18n::tr("LazyCAD AI").into()),
             ("terminal".into(), "Terminal".into()),
         ];
         for a in soma_core::agents::KNOWN_AGENTS {
@@ -534,7 +534,7 @@ impl SomaApp {
         col = col.child(
             Self::st_group(crate::i18n::tr("Start page and building"))
                 .child(Self::st_flag(
-                    crate::i18n::tr("Show the \"New to SOMA?\" card"),
+                    crate::i18n::tr("Show the \"New to LazyCAD?\" card"),
                     "tut",
                     "start",
                     "tutorialCard",
@@ -566,7 +566,7 @@ impl SomaApp {
         let allow = s["external"]["allow"].as_bool().unwrap_or(true);
         let mut ext = Self::st_group(crate::i18n::tr("External agents"))
             .child(Self::st_flag(crate::i18n::tr("Allow external agents"), "ext", "external", "allow", s, cx))
-            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server. Off, SOMA no longer offers itself to them.")));
+            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Agents outside LazyCAD, such as Claude Code, Codex or Cursor, can use LazyCAD through its MCP server. Off, LazyCAD no longer offers itself to them.")));
         if let Some(b) = &self.settings_ui.bridge.running {
             ext = ext.child(
                 div()
@@ -841,7 +841,7 @@ impl SomaApp {
     fn about_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let about = self.settings_ui.about.clone();
         let mut rows: Vec<(String, Option<String>)> = vec![(
-            crate::i18n::tr("SOMA app").into(),
+            crate::i18n::tr("LazyCAD app").into(),
             Some(super::SOMA_VERSION.into()),
         )];
         if let Some(a) = &about {
@@ -869,9 +869,9 @@ impl SomaApp {
                 .collect::<Vec<_>>(),
         );
         let mut col = div().flex().flex_col().gap_2()
-            .child(div().text_lg().child(crate::tf!("SOMA {}", super::SOMA_VERSION)))
+            .child(div().text_lg().child(crate::tf!("LazyCAD {}", super::SOMA_VERSION)))
             .child(div().text_color(c(TX2)).child(crate::i18n::tr("Solid Object Modeling with Agents")))
-            .child(div().text_color(c(TX2)).child(crate::i18n::tr("Author: Kai Jungsthoefel")))
+            .child(div().text_color(c(TX2)).child(crate::i18n::tr("Based on SOMA by Kai Jungsthoefel")))
             .child(div().flex().gap_2()
                 .child(Button::new("ab-copy").small().primary().label(crate::i18n::tr("Copy system info")).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
@@ -879,7 +879,7 @@ impl SomaApp {
                 })))
                 .child(Button::new("ab-repo").small().label(crate::i18n::tr("Project page")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(REPO))))
                 .child(Button::new("ab-log").small().ghost().label(crate::i18n::tr("Changelog")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/CHANGELOG.md"))))))
-            .child(div().text_xs().text_color(c(TX2)).child(crate::i18n::tr("SOMA is free software under the GNU GPL, version 3 or later. The SOMA Model Exception makes sure that what you design belongs to you.")))
+            .child(div().text_xs().text_color(c(TX2)).child(crate::i18n::tr("LazyCAD is free software under the GNU GPL, version 3 or later. The Model Exception makes sure that what you design belongs to you.")))
             .child(div().flex().gap_2()
                 .child(Button::new("ab-lic").small().ghost().label(crate::i18n::tr("License")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/LICENSE")))))
                 .child(Button::new("ab-mex").small().ghost().label(crate::i18n::tr("Model Exception")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/MODEL-EXCEPTION.md"))))));

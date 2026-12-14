@@ -50,7 +50,7 @@ const CSS = `
 export function webglFailureCard(error: unknown): HTMLElement {
   return el('div', { className: 'fatal-gl', role: 'alert' } as Partial<HTMLDivElement>,
     el('h1', { textContent: '3D view unavailable' }),
-    el('p', { textContent: 'SOMA needs WebGL 2 for the 3D view, but this system could not provide it. Install or update the graphics driver, or start SOMA on a machine with graphics acceleration.' }),
+    el('p', { textContent: 'LazyCAD needs WebGL 2 for the 3D view, but this system could not provide it. Install or update the graphics driver, or start SOMA on a machine with graphics acceleration.' }),
     el('pre', { textContent: String(error instanceof Error ? error.message : error) }));
 }
 

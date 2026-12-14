@@ -1,4 +1,4 @@
-//! SOMA on GPUI (`rust/`, ADR-001 to ADR-008). The shell: projects, file tree, editor, viewer, versions.
+//! LazyCAD on GPUI (`rust/`, ADR-001 to ADR-008). The shell: projects, file tree, editor, viewer, versions.
 
 mod app;
 mod i18n;
@@ -49,6 +49,7 @@ fn main() {
                     ..Default::default()
                 },
                 |window, cx| {
+                    window.set_window_title("LazyCAD");
                     let view = cx.new(|cx| app::SomaApp::new(window, cx));
                     cx.new(|cx| Root::new(view, window, cx))
                 },

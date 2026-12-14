@@ -1,15 +1,17 @@
-# SOMA trên Rust
+<p align="center"><img src="docs/images/lazycad-icon.png" alt="Biểu tượng LazyCAD" width="128"></p>
+
+<h1 align="center">LazyCAD</h1>
 
 [English](README.en.md) · **Tiếng Việt**
 
-**SOMA** (*Solid Object Modeling with Agents*) là ứng dụng desktop để thiết kế mô hình 3D tham số cùng với một trợ lý AI. Bạn mô tả chi tiết cần làm, trợ lý viết nó thành mã Python bằng [CadQuery](https://github.com/CadQuery/cadquery), SOMA dựng và hiển thị kết quả ngay trong cửa sổ. Bạn xoay xem, đo đạc, chỉ vào chỗ chưa ổn rồi nhờ trợ lý sửa tiếp. Mô hình của bạn luôn là mã nguồn thật, sửa được, nên đổi một kích thước là cả mô hình cập nhật theo.
+**LazyCAD** là ứng dụng desktop để thiết kế mô hình 3D tham số cùng với một trợ lý AI. Bạn mô tả chi tiết cần làm, trợ lý viết nó thành mã Python bằng [CadQuery](https://github.com/CadQuery/cadquery), LazyCAD dựng và hiển thị kết quả ngay trong cửa sổ. Bạn xoay xem, đo đạc, chỉ vào chỗ chưa ổn rồi nhờ trợ lý sửa tiếp. Mô hình của bạn luôn là mã nguồn thật, sửa được, nên đổi một kích thước là cả mô hình cập nhật theo.
 
-Đây là bản fork của [Kai-Jungsthoefel/SOMA](https://github.com/Kai-Jungsthoefel/SOMA). **Điểm khác của fork này: ứng dụng chính là bản viết lại hoàn toàn bằng Rust**, nằm trong thư mục [`rust/`](rust/). Không còn Electron: một chương trình native duy nhất, giao diện vẽ bằng [GPUI](https://www.gpui.rs), khởi động nhanh và nhẹ hơn nhiều so với một trình duyệt đóng gói kèm. Ứng dụng Electron gốc vẫn được giữ trong [`app/`](app/) làm bản đối chiếu.
+LazyCAD là bản fork của [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*Solid Object Modeling with Agents*) do Kai Jungsthoefel viết, và đã được đổi tên. **Điểm khác của fork này: ứng dụng chính là bản viết lại hoàn toàn bằng Rust**, nằm trong thư mục [`rust/`](rust/). Không còn Electron: một chương trình native duy nhất, giao diện vẽ bằng [GPUI](https://www.gpui.rs), khởi động nhanh và nhẹ hơn nhiều so với một trình duyệt đóng gói kèm. Ứng dụng Electron gốc vẫn được giữ trong [`app/`](app/) làm bản đối chiếu.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/rust-dark.png" alt="SOMA ở chế độ tối, giao diện tiếng Việt"></td>
-    <td width="50%"><img src="docs/images/rust-light.png" alt="SOMA ở chế độ sáng, giao diện tiếng Việt"></td>
+    <td width="50%"><img src="docs/images/rust-dark.png" alt="LazyCAD ở chế độ tối, giao diện tiếng Việt"></td>
+    <td width="50%"><img src="docs/images/rust-light.png" alt="LazyCAD ở chế độ sáng, giao diện tiếng Việt"></td>
   </tr>
   <tr>
     <td align="center"><sub>Chế độ tối</sub></td>
@@ -31,6 +33,10 @@
 - Cả hai đều có trong **Cài đặt, mục Chung, nhóm Giao diện**, và được ghi nhớ cho lần mở sau.
 - Phần dịch bao gồm menu, nút, hộp thoại, chú thích và thông báo của ứng dụng. Nội dung gửi cho trợ lý và tài liệu kỹ năng giữ nguyên tiếng Anh vì trợ lý đọc bằng tiếng Anh.
 
+## Về cái tên
+
+Giao diện, tài liệu và bộ cài mang tên **LazyCAD**. Một số tên kỹ thuật vẫn giữ là `soma` để mô hình và công cụ cũ tiếp tục chạy được: định dạng tệp `.soma`, thư viện và lệnh `soma` (`soma build`, `soma mcp`...), các biến môi trường `SOMA_*`, tên crate (`soma-app`, `soma-core`) và thư mục dữ liệu `SOMA-rs`. Có thể đổi dần ở các bản sau.
+
 ## Tính năng
 
 - Mở và lưu tệp mô hình `.soma` (có Git bên trong), mở thẳng một thư mục làm mô hình, lịch sử phiên bản có khôi phục, xuất ra ZIP, STEP, STL, 3MF và nhiều định dạng khác
@@ -38,9 +44,9 @@
 - Bảng **Tham số** để chỉnh kích thước mà không cần sửa mã
 - Công cụ đo, mặt cắt, bung rời, đánh dấu để chỉ cho trợ lý biết chỗ cần sửa
 - Trình soạn mã tô màu Python, xem trước Markdown, PDF, DXF và terminal tích hợp
-- **SOMA AI**: trợ lý có sẵn (chạy qua `pi`), hỏi quyền trước khi làm việc, hoặc dùng trợ lý của bạn như Claude Code, Codex, OpenCode, Gemini CLI ngay trong terminal
+- **LazyCAD AI**: trợ lý có sẵn (chạy qua `pi`), hỏi quyền trước khi làm việc, hoặc dùng trợ lý của bạn như Claude Code, Codex, OpenCode, Gemini CLI ngay trong terminal
 - Phân tích độ bền (FEM với CalculiX), hoạt cảnh, bản vẽ kỹ thuật, kỹ năng cho trợ lý, thành phần lắp ghép
-- Cho phép các trợ lý bên ngoài điều khiển SOMA qua máy chủ MCP (`soma mcp`)
+- Cho phép các trợ lý bên ngoài điều khiển LazyCAD qua máy chủ MCP (`soma mcp`)
 - Bố cục riêng cho cửa sổ hẹp
 
 ## Kiến trúc
@@ -60,7 +66,7 @@ flowchart TB
             panels["Các bảng<br/>tệp · tham số · phiên bản · phân tích<br/>hoạt cảnh · bản vẽ · kỹ năng · trợ giúp"]
             settings["Cài đặt<br/>theme.rs (sáng/tối)<br/>i18n.rs (EN/VI)"]
             term["Terminal<br/>alacritty_terminal + PTY"]
-            chat["Trò chuyện SOMA AI<br/>và các thẻ trợ lý"]
+            chat["Trò chuyện LazyCAD AI<br/>và các thẻ trợ lý"]
         end
 
         subgraph VIEW["rust/viewer — khung nhìn 3D"]
@@ -90,7 +96,7 @@ flowchart TB
     out[("STEP · GLB · model.map.json")]
 
     subgraph AGENTS["Trợ lý AI"]
-        somaai["SOMA AI<br/>pi (Node, RPC)"]
+        somaai["LazyCAD AI<br/>pi (Node, RPC)"]
         ext["Claude Code · Codex · OpenCode<br/>chạy trong terminal"]
         mcp["Trợ lý bên ngoài<br/>qua soma mcp"]
     end
@@ -144,7 +150,7 @@ Các quyết định thiết kế nằm trong [`rust/DECISIONS.md`](rust/DECISIO
 
 - **Chỉ được thử trên Windows.** Bản dựng, kiểm thử và lượt chạy thử giao diện đều đã chạy trên Windows. macOS từng được dùng ở giai đoạn đầu, còn Linux chưa ai chạy thử.
 - Chưa có bộ cài để tải về, hãy chạy từ mã nguồn (xem bên dưới).
-- Danh sách việc còn dang dở nằm trong [`rust/ISSUES.md`](rust/ISSUES.md), ví dụ đo chính xác trong khung nhìn, đăng nhập SOMA AI bằng ChatGPT hoặc GitHub Copilot, nhập bằng giọng nói, đóng gói sẵn Python và Node, ký mã.
+- Danh sách việc còn dang dở nằm trong [`rust/ISSUES.md`](rust/ISSUES.md), ví dụ đo chính xác trong khung nhìn, đăng nhập LazyCAD AI bằng ChatGPT hoặc GitHub Copilot, nhập bằng giọng nói, đóng gói sẵn Python và Node, ký mã.
 - Bản dịch tiếng Việt do AI soạn, đã được rà qua giao diện thật nhưng chưa có người bản ngữ kiểm tra từng câu. Nếu thấy chỗ nào chưa tự nhiên, hãy mở issue hoặc sửa trực tiếp trong `rust/app/src/i18n_vi.rs`.
 
 ## Chạy từ mã nguồn
@@ -196,4 +202,4 @@ Xem [CONTRIBUTING.md](CONTRIBUTING.md). Khi thêm chữ mới vào giao diện R
 
 ## Giấy phép
 
-Phần mềm tự do theo [GNU General Public License v3.0](LICENSE) hoặc bản mới hơn, giống bản gốc. Áp dụng [ngoại lệ mô hình của SOMA](MODEL-EXCEPTION.md): những gì bạn thiết kế bằng SOMA thuộc về bạn, và các tệp xuất ra như STEP hay STL không bị ràng buộc bởi GPL. SOMA là của Kai Jungsthoefel, xem [kho gốc](https://github.com/Kai-Jungsthoefel/SOMA) và [somacad.app](https://somacad.app). Các thành phần bên thứ ba giữ giấy phép riêng, xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bản GPUI kèm trong `rust/vendor/gpui` theo giấy phép Apache 2.0.
+Phần mềm tự do theo [GNU General Public License v3.0](LICENSE) hoặc bản mới hơn, giống bản gốc SOMA. Áp dụng [ngoại lệ mô hình](MODEL-EXCEPTION.md): những gì bạn thiết kế bằng LazyCAD thuộc về bạn, và các tệp xuất ra như STEP hay STL không bị ràng buộc bởi GPL. SOMA là của Kai Jungsthoefel, xem [kho gốc](https://github.com/Kai-Jungsthoefel/SOMA) và [somacad.app](https://somacad.app). Các thành phần bên thứ ba giữ giấy phép riêng, xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bản GPUI kèm trong `rust/vendor/gpui` theo giấy phép Apache 2.0.

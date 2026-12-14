@@ -213,9 +213,9 @@ impl FolderPlan {
             .file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
         if self.change.is_empty() {
-            format!("SOMA creates files in {name}.")
+            format!("LazyCAD creates files in {name}.")
         } else {
-            format!("SOMA creates and changes files in {name}.")
+            format!("LazyCAD creates and changes files in {name}.")
         }
     }
 }
@@ -250,7 +250,7 @@ pub fn check_location(dir: &Path, user_data: &Path) -> Result<(), String> {
     let real = |p: &Path| fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
     let (d, u) = (real(dir), real(user_data));
     if d.starts_with(&u) || u.starts_with(&d) {
-        return Err("This folder holds the app data of SOMA. Choose another folder.".into());
+        return Err("This folder holds the app data of LazyCAD. Choose another folder.".into());
     }
     Ok(())
 }
@@ -338,7 +338,7 @@ pub fn plan_folder(dir: &Path, entry: &str, create_model: bool) -> Result<Folder
         if agents.is_none() {
             create.push("AGENTS.md  instructions for the agent".into());
         } else if !has_section(agents.as_deref()) {
-            change.push("AGENTS.md  adds a section for SOMA at the end".into());
+            change.push("AGENTS.md  adds a section for LazyCAD at the end".into());
         }
         let claude = read(&dir.join("CLAUDE.md"));
         if claude.is_none() {

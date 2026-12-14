@@ -1,62 +1,207 @@
-# SOMA on Rust and GPUI
+<p align="center"><img src="docs/images/lazycad-icon.png" alt="LazyCAD icon" width="128"></p>
+
+<h1 align="center">LazyCAD</h1>
 
 **English** · [Tiếng Việt](README.md)
 
-> The main README of this fork is the Vietnamese [README.md](README.md). This page is the English version of the earlier text.
+> The main README of this fork is the Vietnamese [README.md](README.md). This page is its English version.
 
-A port of **SOMA** (*Solid Object Modeling with Agents*) from Electron to a native Rust app on [GPUI](https://www.gpui.rs). SOMA is a desktop app for designing parametric 3D models together with an AI agent: you describe the part, the agent writes it as Python code with [CadQuery](https://github.com/CadQuery/cadquery), SOMA builds it and shows the result, you look, measure and point at what is wrong, and the agent changes the code.
+**LazyCAD** is a desktop app for designing parametric 3D models together with an AI assistant. You describe the part, the assistant writes it as Python code with [CadQuery](https://github.com/CadQuery/cadquery), and LazyCAD builds it and shows the result in the window. You orbit, measure, point at what is wrong and ask the assistant to fix it. Your model is always real, editable source code, so changing one dimension updates the whole model.
 
-This is a fork of [Kai-Jungsthoefel/SOMA](https://github.com/Kai-Jungsthoefel/SOMA). The original Electron app and its releases live there. This repository keeps that app in `app/` as the reference for the port and adds the Rust app in `rust/`.
+LazyCAD is a renamed fork of [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*Solid Object Modeling with Agents*) by Kai Jungsthoefel. **What sets this fork apart: the main app is a complete rewrite in Rust**, in [`rust/`](rust/). No Electron: one native program with an interface drawn by [GPUI](https://www.gpui.rs), faster to start and much lighter than a bundled browser. The original Electron app stays in [`app/`](app/) as a reference.
 
-![SOMA on GPUI showing a 14-part console case, the file tree and the agent panel](docs/images/rust-port.png)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/rust-dark.png" alt="LazyCAD in dark mode, Vietnamese interface"></td>
+    <td width="50%"><img src="docs/images/rust-light.png" alt="LazyCAD in light mode, Vietnamese interface"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Dark mode</sub></td>
+    <td align="center"><sub>Light mode</sub></td>
+  </tr>
+</table>
+
+## Why a rewrite in Rust
+
+- **One native program.** No Chromium, no Node in the interface process. The window, file tree, code editor, terminal and panels are drawn directly by GPUI.
+- **Separate, tested logic.** Project handling, Git, builds and settings live in the `soma-core` library, independent of the interface, with more than 200 tests.
+- **Existing models keep working.** The `soma` library and CadQuery are still Python, run as a child process, so current `.soma` files and `model.py` need no changes.
+- **The 3D view keeps its quality.** The viewer is still three.js (view cube, section, explode, measure, markup), placed in a webview inside the window.
+
+## Light and dark mode, and Vietnamese
+
+- **Light / dark:** click the sun or moon icon in the top bar and the interface changes at once, including the 3D viewer, the terminal and the menus. There are only two modes, none that follows the system.
+- **English / Vietnamese:** click the `EN` / `VI` button next to it to change the language instantly.
+- Both are also under **Settings, General, Appearance**, and are remembered for the next start.
+- The translation covers the app's menus, buttons, dialogs, hints and messages. Text sent to the agent and the skill documents stay English because the agent reads English.
+
+## About the name
+
+The interface, the documents and the installers say **LazyCAD**. Some technical names stay `soma` so that old models and tools keep working: the `.soma` file format, the `soma` library and command (`soma build`, `soma mcp`, ...), the `SOMA_*` environment variables, the crate names (`soma-app`, `soma-core`) and the data folder `SOMA-rs`. They can change gradually in later versions.
+
+## Features
+
+- Open and save `.soma` model files (Git inside), open a folder as a model, version history with restore, export to ZIP, STEP, STL, 3MF and more
+- Builds with Python (`soma build`), rebuilds whenever the code changes, shows the result in the 3D viewer with a part tree
+- A **Parameters** panel to change dimensions without editing code
+- Measure, section, explode and markup tools to show the assistant what to fix
+- Code editor with Python highlighting, Markdown, PDF and DXF previews, and an integrated terminal
+- **LazyCAD AI**: the built-in assistant (runs through `pi`), asks permission before it works, or use your own agent such as Claude Code, Codex, OpenCode or Gemini CLI in the terminal
+- Strength analysis (FEM with CalculiX), animation, technical drawings, skills for the agent, assembled components
+- Lets external agents control LazyCAD through an MCP server (`soma mcp`)
+- A layout for narrow windows
+
+## Architecture
+
+The diagram shows the parts of the project and how they talk to each other.
+
+```mermaid
+flowchart TB
+    user(["User"])
+
+    subgraph RUST["rust/ — the main app (Rust)"]
+        direction TB
+
+        subgraph APP["rust/app — GPUI shell (soma-app)"]
+            direction LR
+            shell["Window, top bar, menus<br/>(shell, menus)"]
+            panels["Panels<br/>files · parameters · versions · analysis<br/>animation · drawings · skills · help"]
+            settings["Settings<br/>theme.rs (light/dark)<br/>i18n.rs (EN/VI)"]
+            term["Terminal<br/>alacritty_terminal + PTY"]
+            chat["LazyCAD AI chat<br/>and agent tabs"]
+        end
+
+        subgraph VIEW["rust/viewer — 3D viewer"]
+            three["three.js in a wry webview<br/>part tree · section · explode<br/>measure · markup · animation"]
+        end
+
+        subgraph CORE["rust/crates/soma-core — logic, independent of the UI"]
+            direction LR
+            proj["Projects<br/>projects · zipio · git<br/>workspace · folders"]
+            build["Build<br/>build · buildrun · params<br/>previews · measure"]
+            cfg["Settings and data<br/>settings · storage · paths"]
+            ai["Agents<br/>agents · somaai · skills<br/>aiauth · updates"]
+            eng["Analysis and documents<br/>analysis · drawings · dxf<br/>animations · render · export"]
+        end
+
+        shared["rust/crates/shared-rs<br/>shared code, ported from app/src/shared"]
+    end
+
+    subgraph PY["python/soma — library and CLI (child process)"]
+        direction TB
+        cq["CadQuery · OCCT<br/>add_part · param · component"]
+        cli["soma build · export · render<br/>analyze · drawing · mcp"]
+        fem["FEM with CalculiX"]
+    end
+
+    files[("Model file .soma<br/>model.py · Git · output/")]
+    out[("STEP · GLB · model.map.json")]
+
+    subgraph AGENTS["AI agents"]
+        somaai["LazyCAD AI<br/>pi (Node, RPC)"]
+        ext["Claude Code · Codex · OpenCode<br/>run in the terminal"]
+        mcp["External agents<br/>through soma mcp"]
+    end
+
+    legacy["app/ — the original Electron app<br/>kept as a reference"]
+
+    user --> APP
+    APP <-->|"JSON messages"| VIEW
+    APP --> CORE
+    CORE --> shared
+    CORE -->|"spawns process"| PY
+    cq --> out
+    cli --> out
+    fem --> cli
+    out -->|"GLB"| VIEW
+    CORE <--> files
+    PY <--> files
+    chat <--> somaai
+    term <--> ext
+    mcp -->|"bridge bridges/pid.json"| APP
+    ext -.->|"edits model.py"| files
+    somaai -.->|"edits model.py"| files
+    legacy -.->|"compare behavior"| RUST
+
+    classDef main fill:#fff3e0,stroke:#e5800f,color:#1b2027
+    classDef outer fill:#eef0fb,stroke:#5a67e0,color:#1b2027
+    class APP,VIEW,CORE,shared main
+    class PY,AGENTS outer
+```
+
+Folder structure:
+
+```
+rust/
+  app/             GPUI shell: window, panels, theme.rs, i18n.rs, i18n_vi.rs, menus.rs, terminal.rs
+  crates/
+    soma-core/     logic: projects, Git, builds, settings, agents, analysis, drawings
+    shared-rs/     code shared with the Electron app, checked against 4180 recorded cases
+  viewer/          3D viewer (three.js), bundled by esbuild into dist/viewer.js
+  vendor/gpui/     GPUI 0.2.2 with one small patch so Vietnamese does not wrap mid-word
+python/soma/       library and CLI: build, export, analysis, drawings, MCP
+app/               the original Electron app (reference)
+docs/              images for the README
+```
+
+Design decisions are in [`rust/DECISIONS.md`](rust/DECISIONS.md), the roadmap in [`rust/ROADMAP.md`](rust/ROADMAP.md), the state of each part in [`rust/MAP.md`](rust/MAP.md), open problems in [`rust/ISSUES.md`](rust/ISSUES.md).
 
 ## Status
 
-Work in progress. The Rust app opens, builds and shows models, but it is not at feature parity with the Electron app yet, and nobody has released it.
+Work in progress, not released. The Rust app opens, builds, shows and edits models, but it is not at feature parity with the Electron app everywhere.
 
-- Developed and tested on macOS only. Windows and Linux have not run the app (the continuous integration workflow has never run either)
-- No installer you can download. Run it from source (below)
-- The window layout follows the Electron app: top bar, rail, file tree, code column, 3D viewer with history strip, agent column
-- Not done yet, in rough order: exact measuring in the viewer, STEP and mesh preview, animation playback, the analysis and drawings views, sign-in to SOMA AI with ChatGPT or GitHub Copilot, voice input, a bundled Python and Node, code signing
-
-`rust/ISSUES.md` lists every open problem, `rust/ROADMAP.md` the phases, `rust/parity.md` what replaces which Electron test.
-
-## What works today
-
-- Open and save `.soma` model files, open a folder as a model, history with restore, export as ZIP or STEP
-- Build with the Python environment (`soma build`) and show the result in the 3D viewer, with automatic rebuilds when the code changes
-- The viewer is the Electron app's three.js code in a webview: view cube, parts tree, section, explode, markup
-- Code editor with Python highlighting, Markdown preview and a terminal
-- SOMA AI chat through the `pi` agent: permission questions, model menu, earlier conversations
-- Settings, skills for the agent, components, a guided tour, a layout for narrow windows
-
-## How it is built
-
-- `rust/crates/shared-rs`: the Electron app's `src/shared` code, ported with [rust-anything](https://crates.io/crates/rust-anything) and checked against 4180 recorded cases of the original
-- `rust/crates/soma-core`: the logic of `app/src/main` (projects, Git, builds, settings, SOMA AI client) as plain Rust with tests
-- `rust/app`: the GPUI window
-- `rust/viewer`: the 3D viewer, bundled from the Electron renderer code and shown in a [wry](https://github.com/tauri-apps/wry) webview inside the window
-- `python/soma` stays Python and runs as a subprocess, so existing models keep working
-
-The decisions behind this are in `rust/DECISIONS.md`, a guide for the next person working on it in `rust/HANDOFF.md`.
+- **Tested on Windows only.** The build, the tests and the interface walk-through all ran on Windows. macOS was used early on, Linux has not been run by anyone.
+- No installer to download yet, run it from source (below).
+- Open work is listed in [`rust/ISSUES.md`](rust/ISSUES.md), for example exact measuring in the viewer, signing in to LazyCAD AI with ChatGPT or GitHub Copilot, voice input, a bundled Python and Node, code signing.
+- The Vietnamese translation was written by an AI. It was checked in the running interface but no native speaker has read every sentence. If something sounds unnatural, open an issue or fix it in `rust/app/src/i18n_vi.rs`.
 
 ## Run from source
 
-Needs a recent stable Rust, Node.js 22 (only to rebuild the viewer), Python 3.12 with [uv](https://github.com/astral-sh/uv), and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+You need a recent stable Rust, Node.js 22 (only to rebuild the viewer), Python 3.12 and, on Windows, the Visual Studio Build Tools.
+
+**Windows**
+
+```powershell
+# Python environment with CadQuery, soma and CalculiX (once)
+powershell -File python/scripts/setup_env.ps1
+
+# run the app
+cd rust
+$env:SOMA_PYTHON = "$env:LOCALAPPDATA\soma-dev\venv\Scripts\python.exe"
+cargo run -p soma-app
+```
+
+**macOS / Linux**
 
 ```
-# Python environment with CadQuery and soma
 uv venv --python 3.12 ~/.venvs/soma
 uv pip install --python ~/.venvs/soma/bin/python -r python/requirements-base.txt
 uv pip install --python ~/.venvs/soma/bin/python -e python
 
-# run the app
 cd rust
 SOMA_PYTHON=~/.venvs/soma/bin/python cargo run -p soma-app
 ```
 
-The app keeps its data in its own folder (`SOMA-rs`), separate from the Electron app. Run the tests with `cargo test --workspace` in `rust/`. If you change `rust/viewer/src`, run `npm install` and `npm run build` in `rust/viewer` before `cargo build`. The Electron app still runs as before, see [app/README.md](app/README.md).
+The app keeps its data in its own folder (`SOMA-rs`), separate from the Electron app.
+
+**Tests and rebuilding the viewer**
+
+```
+cd rust
+cargo test --workspace      # logic and interface tests
+cargo clippy --workspace
+cargo fmt --check
+
+# after changing rust/viewer/src
+cd viewer && npm install && npm run build
+```
+
+The Electron app still runs as before, see [app/README.md](app/README.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). When you add text to the Rust interface, wrap it in `tr("English text")` or `tf!(...)` and add the translation to `rust/app/src/i18n_vi.rs`. A test fails if you forget.
 
 ## License
 
-Free software under the [GNU General Public License v3.0](LICENSE) or any later version, like the original. The [SOMA Model Exception](MODEL-EXCEPTION.md) applies: what you design with SOMA is yours, and exported files like STEP or STL are not affected by the GPL. SOMA is by Kai Jungsthoefel, see the [original repository](https://github.com/Kai-Jungsthoefel/SOMA) and [somacad.app](https://somacad.app). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Free software under the [GNU General Public License v3.0](LICENSE) or any later version, like the original SOMA. The [Model Exception](MODEL-EXCEPTION.md) applies: what you design with LazyCAD is yours, and exported files such as STEP or STL are not bound by the GPL. SOMA is by Kai Jungsthoefel, see the [original repository](https://github.com/Kai-Jungsthoefel/SOMA) and [somacad.app](https://somacad.app). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The GPUI copy in `rust/vendor/gpui` is under the Apache 2.0 license.

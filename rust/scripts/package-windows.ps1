@@ -1,4 +1,4 @@
-# Builds a zip of SOMA for Windows: soma.exe and resources\ side by side (the program finds resources\ next to itself).
+# Builds a zip of LazyCAD for Windows: soma.exe and resources\ side by side (the program finds resources\ next to itself).
 # UNTESTED: written on macOS; CI runs it (.github/workflows/rust.yml, job package). Needs the WebView2 runtime on the
 # target computer. Run from PowerShell.
 #   -WithPython   also bundles the standalone Python runtime in resources\python (needs uv)

@@ -497,7 +497,7 @@ impl SomaApp {
                         div()
                             .text_size(px(22.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(crate::i18n::tr("SOMA")),
+                            .child(crate::i18n::tr("LazyCAD")),
                     )
                     .child(
                         div()
@@ -697,7 +697,7 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// "New to SOMA?": the tutorial with its example model, the video, and "Got it" to hide the card for good.
+    /// "New to LazyCAD?": the tutorial with its example model, the video, and "Got it" to hide the card for good.
     fn tutorial_card_ui(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let show =
             soma_core::settings::read_settings(&self.ws.dirs).settings["start"]["tutorialCard"]
@@ -716,7 +716,7 @@ impl SomaApp {
                 .border_1()
                 .border_color(c(LINE2))
                 .bg(c(S1))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::i18n::tr("New to SOMA?")))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::i18n::tr("New to LazyCAD?")))
                 .child(
                     div()
                         .text_size(px(12.))
@@ -824,7 +824,7 @@ impl SomaApp {
                 div()
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child(crate::i18n::tr("SOMA only finds them, it installs nothing. Any other command line agent starts in an empty terminal.")),
+                    .child(crate::i18n::tr("LazyCAD only finds them, it installs nothing. Any other command line agent starts in an empty terminal.")),
             )
             .into_any_element()
     }

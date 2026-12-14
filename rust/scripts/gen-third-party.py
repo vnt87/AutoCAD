@@ -65,7 +65,7 @@ def render():
          "edit by hand; run the script again after a dependency changes (CI checks that this file is current).", "",
          "This file complements the root `THIRD_PARTY_NOTICES.md`, which covers Python, CalculiX, Git, pi and the other",
          "components that the Electron packages and the bundled runtime also ship. The Rust program itself is licensed like",
-         "SOMA (GPL-3.0-or-later with the model exception, see `LICENSE`).", "",
+         "LazyCAD (GPL-3.0-or-later with the model exception, see `LICENSE`).", "",
          "## Main components", "", "| Component | Version | License | Purpose |", "|---|---|---|---|"]
     for n, why in HEADLINE.items():
         for p in pk:

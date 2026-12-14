@@ -189,7 +189,7 @@ export function setLanguage(next: Lang): void {
   applying = true;
   try {
     walk(document.body);
-    document.title = 'SOMA viewer';
+    document.title = 'LazyCAD viewer';
   } finally {
     observer.takeRecords();
     applying = false;

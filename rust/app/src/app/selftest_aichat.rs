@@ -1,4 +1,4 @@
-//! Development self test of the SOMA AI chat extras and the skill library
+//! Development self test of the LazyCAD AI chat extras and the skill library
 //! (`SOMA_SELFTEST=<log> SOMA_SELFTEST_UI=aichat SOMA_SELFTEST_SECS=60`, with a scratch `SOMA_USER_DATA`; unix only). It starts a
 //! fake `pi` (a Python script that speaks pi's RPC lines, no network, no sign-in of the user's) and drives the same
 //! methods the buttons call: the first message, a three-step block that merges, the `ask_user` card with all its answers, a
@@ -49,7 +49,7 @@ for line in sys.stdin:
         q = {"questions": [
             {"question": "Which material?", "header": "Material", "options": [{"label": "PLA", "description": "easy"}, {"label": "PETG"}]},
             {"question": "Which extras?", "header": "Extras", "multiSelect": True, "options": [{"label": "Lid"}, {"label": "Hinge"}]}]}
-        send({"type": "extension_ui_request", "id": "ask1", "method": "input", "title": "SOMA AI asks:\n" + json.dumps(q)})
+        send({"type": "extension_ui_request", "id": "ask1", "method": "input", "title": "LazyCAD AI asks:\n" + json.dumps(q)})
     elif t == "extension_ui_response":
         log.write("ui " + json.dumps({k: v for k, v in m.items() if k != "type"}) + "\n"); log.flush()
         if m["id"] == "ask1":

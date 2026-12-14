@@ -720,7 +720,7 @@ impl SomaApp {
                 .into_any_element();
         }
         col = col
-            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Other SOMA models inside this one. Linked: follows the original. Copy: independent.")))
+            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Other LazyCAD models inside this one. Linked: follows the original. Copy: independent.")))
             .child(
                 div().flex().gap_2()
                     .child(Button::new("comp-linked").small().primary().label(crate::i18n::tr("Insert linked ...")).on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.insert_dialog(false, window, cx))))

@@ -1,4 +1,4 @@
-//! The conversation of SOMA AI as the chat shows it: pi's records folded into items (`renderer/chat.ts`, `case` on the
+//! The conversation of LazyCAD AI as the chat shows it: pi's records folded into items (`renderer/chat.ts`, `case` on the
 //! record type). Text arrives in deltas and is replaced by the final text at its end; tools show as steps that run and
 //! end; a question of an extension waits for the person. The words and shapes (steps in plain words, permission
 //! questions, ask_user cards, problems) are in `chatview.rs`.
@@ -14,7 +14,7 @@ pub enum ToolState {
     Running,
     Done,
     Failed,
-    /// SOMA's rules stopped the call (the agent was told why and tries another way).
+    /// LazyCAD's rules stopped the call (the agent was told why and tries another way).
     Stopped,
     /// The person did not allow it.
     Denied,
@@ -175,7 +175,7 @@ impl ChatLog {
         if any {
             self.items.push(ChatItem::Answered {
                 ok: false,
-                text: "Not answered: SOMA AI stopped.".into(),
+                text: "Not answered: LazyCAD AI stopped.".into(),
             });
         }
     }
@@ -231,7 +231,7 @@ impl ChatLog {
                     });
                 } else if m["role"] == "assistant" && m["stopReason"] == "aborted" {
                     self.items.push(ChatItem::Notice(
-                        "You stopped SOMA AI. What it did up to here is kept and in the History.".into(),
+                        "You stopped LazyCAD AI. What it did up to here is kept and in the History.".into(),
                     ));
                 }
             }
@@ -267,7 +267,7 @@ impl ChatLog {
             }
             "extension_ui_request" => {
                 let id = r["id"].as_str().unwrap_or("").to_string();
-                let title = r["title"].as_str().unwrap_or("SOMA AI asks").to_string();
+                let title = r["title"].as_str().unwrap_or("LazyCAD AI asks").to_string();
                 match r["method"].as_str().unwrap_or("") {
                     "select" => {
                         let options: Vec<String> = r["options"].as_array().map_or_else(Vec::new, |a| {
@@ -302,9 +302,9 @@ impl ChatLog {
                 }
             }
             "compaction_start" => self.items.push(ChatItem::Notice(
-                "The conversation is getting long. SOMA AI is summarizing the older part to keep going.".into(),
+                "The conversation is getting long. LazyCAD AI is summarizing the older part to keep going.".into(),
             )),
-            "auto_retry_start" => self.items.push(ChatItem::Notice("The AI service did not answer. SOMA AI tries again ...".into())),
+            "auto_retry_start" => self.items.push(ChatItem::Notice("The AI service did not answer. LazyCAD AI tries again ...".into())),
             _ => {}
         }
     }
@@ -500,7 +500,9 @@ mod tests {
         assert_eq!(
             l.items,
             [
-                ChatItem::Notice("The AI service did not answer. SOMA AI tries again ...".into()),
+                ChatItem::Notice(
+                    "The AI service did not answer. LazyCAD AI tries again ...".into()
+                ),
                 ChatItem::Problem {
                     text: "rate limited".into(),
                     crash: false
@@ -540,7 +542,9 @@ mod tests {
             ],
         );
         assert!(!l.running && l.run_started.is_none());
-        assert!(matches!(&l.items[0], ChatItem::Notice(t) if t.starts_with("You stopped SOMA AI")));
+        assert!(
+            matches!(&l.items[0], ChatItem::Notice(t) if t.starts_with("You stopped LazyCAD AI"))
+        );
         assert!(matches!(&l.items[1], ChatItem::Notice(t) if t == "Worked for 12 s"));
     }
 

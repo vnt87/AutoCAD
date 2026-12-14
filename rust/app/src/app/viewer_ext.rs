@@ -91,7 +91,11 @@ pub(super) fn build_error_json(dir: &Path) -> Option<Value> {
 pub(super) fn version_banner(versions: &[soma_core::git::Commit], hash: &str) -> Option<Value> {
     let i = versions.iter().position(|c| c.hash == hash)?;
     let c = &versions[i];
-    let who = if c.by_app { "SOMA" } else { c.author.as_str() };
+    let who = if c.by_app {
+        "LazyCAD"
+    } else {
+        c.author.as_str()
+    };
     // the date as the history gives it (ISO 8601): day and minute are enough
     let when = c.date.replace('T', " ");
     let when = when.get(..16).unwrap_or(&when);
@@ -669,7 +673,7 @@ mod tests {
         ];
         let b = version_banner(&v, "aaaaaaa1").unwrap();
         assert_eq!(b["title"], "Preview \u{b7} version 1 of 3");
-        assert_eq!(b["sub"], "First \u{b7} SOMA \u{b7} 2026-12-03 10:15");
+        assert_eq!(b["sub"], "First \u{b7} LazyCAD \u{b7} 2026-12-03 10:15");
         assert!(version_banner(&v, "cccccc3").is_none());
         assert!(
             version_banner(&v, "bbbbbbb2").unwrap()["sub"]

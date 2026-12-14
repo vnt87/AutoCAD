@@ -1,7 +1,7 @@
 //! What the agent column needs beyond the plain conversation (`renderer/chat.ts`): stop with a button or Esc, the working
 //! indicator, the sign-in gate and the note about risks before the first message, the cards for permission questions and
 //! for `ask_user` (all questions at once, own answers, Send answers, Skip), steps merged into one row with Details and
-//! Show changes, a crash card with "Start SOMA AI again", usage of the conversation, pictures pasted or dropped into the
+//! Show changes, a crash card with "Start LazyCAD AI again", usage of the conversation, pictures pasted or dropped into the
 //! chat, and the search fields of the conversation and model menus. The logic is `soma_core::chatview`; this file keeps
 //! the state and draws the cards.
 
@@ -38,7 +38,7 @@ pub struct AgentUi {
     /// Search fields of the "Earlier conversations" and the model menu.
     pub session_q: Entity<InputState>,
     pub model_q: Entity<InputState>,
-    /// The note about risks was confirmed (a file in SOMA AI's folder), and whether the person asked to read it again.
+    /// The note about risks was confirmed (a file in LazyCAD AI's folder), and whether the person asked to read it again.
     pub note_seen: bool,
     pub note_forced: bool,
     /// At least one sign-in exists (checked once a second).
@@ -105,7 +105,7 @@ fn tool_label(name: &str, state: &ToolState, args: &Value) -> (String, Option<St
         ),
         ToolState::Stopped => (
             crate::tf!(
-                "SOMA stopped this: {}. SOMA AI was told why and will do it another way.",
+                "LazyCAD stopped this: {}. LazyCAD AI was told why and will do it another way.",
                 plain(&w.run)
             ),
             None,
@@ -116,7 +116,7 @@ fn tool_label(name: &str, state: &ToolState, args: &Value) -> (String, Option<St
 impl SomaApp {
     // ---- stop, tick, gate ------------------------------------------------------------------------------------------
 
-    /// "Stop SOMA AI": pi's `abort`. What it did up to here is kept; the run ends with `agent_settled`.
+    /// "Stop LazyCAD AI": pi's `abort`. What it did up to here is kept; the run ends with `agent_settled`.
     pub(super) fn agent_stop(&mut self, cx: &mut Context<Self>) {
         self.aix.stops += 1;
         let Some(ai) = self.ai.clone() else { return };
@@ -157,7 +157,7 @@ impl SomaApp {
             self.aix.signed_in = signed;
             cx.notify();
         }
-        // pi ended by itself: a card with "Start SOMA AI again" instead of a dead chat
+        // pi ended by itself: a card with "Start LazyCAD AI again" instead of a dead chat
         if let Some(why) = self.ai.as_ref().and_then(|a| a.crashed()) {
             self.ai = None;
             self.ai_starting = false;
@@ -214,13 +214,15 @@ impl SomaApp {
     /// Whether a message may go out now. Says why not in the chat, in plain words.
     pub(super) fn agent_can_send(&mut self, cx: &mut Context<Self>) -> bool {
         let why = if !self.aix.signed_in {
-            Some(crate::i18n::tr("Sign in first: Settings > SOMA AI."))
+            Some(crate::i18n::tr("Sign in first: Settings > LazyCAD AI."))
         } else if !self.aix.note_seen {
             Some(crate::i18n::tr(
                 "Read the note above and press \u{201c}Got it\u{201d} first.",
             ))
         } else if self.chat.asking() {
-            Some(crate::i18n::tr("SOMA AI is waiting for your answer above."))
+            Some(crate::i18n::tr(
+                "LazyCAD AI is waiting for your answer above.",
+            ))
         } else {
             None
         };
@@ -239,7 +241,7 @@ impl SomaApp {
         self.page = None;
         let at = soma_core::somaai_settings::TABS
             .iter()
-            .position(|n| *n == crate::i18n::tr("SOMA AI"))
+            .position(|n| *n == crate::i18n::tr("LazyCAD AI"))
             .unwrap_or(0);
         self.select_settings_tab(at, cx);
     }
@@ -435,10 +437,10 @@ impl SomaApp {
                     .text_size(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(icon("user", 18.))
-                    .child(crate::i18n::tr("Sign in to use SOMA AI")),
+                    .child(crate::i18n::tr("Sign in to use LazyCAD AI")),
             )
             .child(div().text_color(c(TX2)).child(
-                crate::i18n::tr("SOMA AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do."),
+                crate::i18n::tr("LazyCAD AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do."),
             ))
             .child(
                 div().child(
@@ -497,7 +499,7 @@ impl SomaApp {
                     .child(crate::i18n::tr("Before you start")),
             )
             .child(div().text_color(c(TX2)).child(
-                crate::i18n::tr("SOMA AI works on your computer with your permissions. SOMA keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything."),
+                crate::i18n::tr("LazyCAD AI works on your computer with your permissions. LazyCAD keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything."),
             ))
             .child(item("history", crate::i18n::tr("It can make mistakes."), crate::i18n::tr("Every step is saved in the History, so you can go back. Files outside the model are not covered.").into()))
             .child(item("file", crate::i18n::tr("Files can contain hidden instructions."), crate::i18n::tr("Only give it downloads, STEP files or PDFs from sources you trust.").into()))
@@ -720,7 +722,9 @@ impl SomaApp {
                     this.answer_permission(
                         &i1,
                         deny.clone(),
-                        crate::i18n::tr("Not allowed. SOMA AI was told and will try another way."),
+                        crate::i18n::tr(
+                            "Not allowed. LazyCAD AI was told and will try another way.",
+                        ),
                         cx,
                     )
                 })),
@@ -915,7 +919,7 @@ impl SomaApp {
                     .child(if one {
                         qs[0].question.clone()
                     } else {
-                        crate::tf!("SOMA AI has {} questions", qs.len())
+                        crate::tf!("LazyCAD AI has {} questions", qs.len())
                     }),
             )
             .child(blocks)
@@ -934,7 +938,7 @@ impl SomaApp {
         let (icon_name, title, body, action, button) = if crash {
             (
                 "xcirc",
-                crate::i18n::tr("SOMA AI stopped unexpectedly"),
+                crate::i18n::tr("LazyCAD AI stopped unexpectedly"),
                 crate::i18n::tr(
                     "Your conversation and your model are kept. Starting it again usually helps.",
                 ),
@@ -953,7 +957,7 @@ impl SomaApp {
                 Button::new(("prob-start", n))
                     .small()
                     .primary()
-                    .label(crate::i18n::tr("Start SOMA AI again"))
+                    .label(crate::i18n::tr("Start LazyCAD AI again"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restart_agent(cx))),
             );
         } else {
@@ -1040,7 +1044,7 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// "Start SOMA AI again": pi starts and the last conversation of the model comes back.
+    /// "Start LazyCAD AI again": pi starts and the last conversation of the model comes back.
     pub(super) fn restart_agent(&mut self, cx: &mut Context<Self>) {
         self.chat
             .items

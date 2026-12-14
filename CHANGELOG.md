@@ -8,6 +8,7 @@ the version is bumped.
 
 ### Added
 
+- The Rust app is renamed LazyCAD (interface, window title, installers, README) and has a new icon: an orange cube with a sleepy "z" (`rust/scripts/make-icon.py`). The `.soma` format, the `soma` command and library, the `SOMA_*` environment variables, the crate names and the `SOMA-rs` data folder keep their names so that existing models and tools keep working. The Electron app in `app/` is unchanged
 - Rust app: light mode next to dark mode, switched instantly from the sun/moon button in the top bar or under Settings, General, Appearance (two modes only, no "follow the system"). It covers the shell, the terminal, the menus and the 3D viewer
 - Rust app: Vietnamese interface (about 820 texts), switched instantly with the EN/VI button in the top bar or in Settings. The chosen theme and language are remembered
 - The root README is now Vietnamese and presents the Rust app as the main product of this fork, with an architecture diagram and screenshots in both themes; the English version is `README.en.md`

@@ -26,7 +26,7 @@ const post = (m: object): void => { try { (window as unknown as { ipc?: { postMe
 
 // The page: styles, then the markup of the Electron viewer
 for (const text of [css, extra]) document.head.append(Object.assign(document.createElement('style'), { textContent: text }));
-document.title = 'SOMA viewer';
+document.title = 'LazyCAD viewer';
 const mount = document.createElement('div');
 mount.id = 'app';
 mount.innerHTML = VIEWER_HTML;

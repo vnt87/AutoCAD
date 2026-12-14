@@ -2,7 +2,7 @@
 //!
 //! Terms: model = mô hình, part = chi tiết, assembly = cụm lắp, build = dựng, sheet/drawing = bản vẽ, section = mặt cắt,
 //! parameter = tham số, skill = kỹ năng, history = lịch sử, version = phiên bản, export/import = xuất/nhập, folder = thư mục,
-//! file = tệp, sign in = đăng nhập. "agent", "terminal", SOMA, STEP, CadQuery, Git and Python stay as they are.
+//! file = tệp, sign in = đăng nhập. "agent", "terminal", LazyCAD, STEP, CadQuery, Git and Python stay as they are.
 //! A text with `{}` keeps the same number of `{}` in Vietnamese (a test checks it). The key is the English text exactly as it
 //! is written in the source, escapes included.
 
@@ -69,8 +69,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Sẽ tạo thư mục “{}” bên trong",
     ),
     (
-        "A plain script that runs in CadQuery without SOMA, a folder when the model has parts.",
-        "Một tập lệnh thuần chạy được trong CadQuery mà không cần SOMA; nếu mô hình có nhiều chi tiết thì xuất ra một thư mục.",
+        "A plain script that runs in CadQuery without LazyCAD, a folder when the model has parts.",
+        "Một tập lệnh thuần chạy được trong CadQuery mà không cần LazyCAD; nếu mô hình có nhiều chi tiết thì xuất ra một thư mục.",
     ),
     (
         "A short tour of the window, two minutes.",
@@ -103,8 +103,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Add to inputs/", "Thêm vào inputs/"),
     ("Added to inputs/: {}.", "Đã thêm vào inputs/: {}."),
     (
-        "Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard.",
-        "Đã thêm vào ô nhập của SOMA AI. Nhấn Enter để gửi. Cũng đã sao chép vào bộ nhớ tạm.",
+        "Added to the input of LazyCAD AI. Enter sends it. Also copied to the clipboard.",
+        "Đã thêm vào ô nhập của LazyCAD AI. Nhấn Enter để gửi. Cũng đã sao chép vào bộ nhớ tạm.",
     ),
     (
         "Added to the input of {}. Enter sends it. Also copied to the clipboard.",
@@ -112,8 +112,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ),
     ("Agents", "Agent"),
     (
-        "Agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server. Off, SOMA no longer offers itself to them.",
-        "Các agent bên ngoài SOMA như Claude Code, Codex hay Cursor có thể dùng SOMA qua máy chủ MCP của nó. Khi tắt, SOMA không còn mời gọi họ nữa.",
+        "Agents outside LazyCAD, such as Claude Code, Codex or Cursor, can use LazyCAD through its MCP server. Off, LazyCAD no longer offers itself to them.",
+        "Các agent bên ngoài LazyCAD như Claude Code, Codex hay Cursor có thể dùng LazyCAD qua máy chủ MCP của nó. Khi tắt, LazyCAD không còn mời gọi họ nữa.",
     ),
     ("All analyses {}", "Tất cả phân tích {}"),
     (
@@ -152,11 +152,14 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Appearance", "Giao diện"),
     ("As CadQuery script ...", "Thành tập lệnh CadQuery ..."),
     ("As one STEP file ...", "Thành một tệp STEP ..."),
-    ("Ask SOMA AI ...", "Hỏi SOMA AI ..."),
+    ("Ask LazyCAD AI ...", "Hỏi LazyCAD AI ..."),
     ("Ask before websites", "Hỏi trước khi truy cập trang web"),
     ("Ask the agent", "Hỏi agent"),
     ("Attach", "Đính kèm"),
-    ("Author: Kai Jungsthoefel", "Tác giả: Kai Jungsthoefel"),
+    (
+        "Based on SOMA by Kai Jungsthoefel",
+        "Dựa trên SOMA của Kai Jungsthoefel",
+    ),
     ("Auto", "Tự động"),
     ("Auto build is off", "Tự động dựng đang tắt"),
     (
@@ -341,8 +344,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Mức suy nghĩ cho các cuộc trò chuyện mới: {}.",
     ),
     (
-        "Effort: how long SOMA AI thinks before it answers",
-        "Mức suy nghĩ: SOMA AI nghĩ lâu đến đâu trước khi trả lời",
+        "Effort: how long LazyCAD AI thinks before it answers",
+        "Mức suy nghĩ: LazyCAD AI nghĩ lâu đến đâu trước khi trả lời",
     ),
     ("Empty terminal", "Terminal trống"),
     ("Error", "Lỗi"),
@@ -388,8 +391,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Folder", "Thư mục"),
     ("Folders", "Thư mục"),
     (
-        "For Claude Desktop, the Codex app and others: open this folder there. SOMA shows their changes.",
-        "Dành cho Claude Desktop, ứng dụng Codex và các ứng dụng khác: hãy mở thư mục này ở đó. SOMA sẽ hiện các thay đổi của họ.",
+        "For Claude Desktop, the Codex app and others: open this folder there. LazyCAD shows their changes.",
+        "Dành cho Claude Desktop, ứng dụng Codex và các ứng dụng khác: hãy mở thư mục này ở đó. LazyCAD sẽ hiện các thay đổi của họ.",
     ),
     (
         "For STL, 3MF, AMF, OBJ, GLB and GLTF. Auto: GLB and GLTF in meters with Y up, the others in millimeters with Z up.",
@@ -565,7 +568,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ),
     ("New models:", "Mô hình mới:"),
     ("New skill", "Kỹ năng mới"),
-    ("New to SOMA?", "Mới dùng SOMA?"),
+    ("New to LazyCAD?", "Mới dùng LazyCAD?"),
     ("Next", "Tiếp"),
     (
         "No DXF for this sheet; open it alone to see its picture.",
@@ -596,8 +599,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("No file open", "Không có tệp nào đang mở"),
     ("No files yet.", "Chưa có tệp nào."),
     (
-        "No model is open in this SOMA window.",
-        "Cửa sổ SOMA này chưa mở mô hình nào.",
+        "No model is open in this LazyCAD window.",
+        "Cửa sổ LazyCAD này chưa mở mô hình nào.",
     ),
     ("No model is open.", "Chưa mở mô hình nào."),
     (
@@ -609,8 +612,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Không có mô hình nào khớp với từ khóa.",
     ),
     (
-        "No models: sign in first (Settings > SOMA AI).",
-        "Chưa có mô hình: hãy đăng nhập trước (Cài đặt > SOMA AI).",
+        "No models: sign in first (Settings > LazyCAD AI).",
+        "Chưa có mô hình: hãy đăng nhập trước (Cài đặt > LazyCAD AI).",
     ),
     ("No sheet is built yet.", "Chưa dựng bản vẽ nào."),
     (
@@ -627,12 +630,12 @@ pub const TABLE: &[(&str, &str)] = &[
         "Chưa có video. Agent tạo video bằng soma render (kỹ năng “Hoạt cảnh và video”); video sẽ xuất hiện ở đây và phát trong khung nhìn.",
     ),
     ("Normal", "Vừa"),
-    ("Not a SOMA model: {}", "Không phải mô hình SOMA: {}"),
+    ("Not a LazyCAD model: {}", "Không phải mô hình LazyCAD: {}"),
     ("Not a folder: {}", "Không phải thư mục: {}"),
     ("Not added: {}", "Không thêm được: {}"),
     (
-        "Not allowed. SOMA AI was told and will try another way.",
-        "Không được cho phép. SOMA AI đã được báo và sẽ thử cách khác.",
+        "Not allowed. LazyCAD AI was told and will try another way.",
+        "Không được cho phép. LazyCAD AI đã được báo và sẽ thử cách khác.",
     ),
     ("Not built", "Chưa dựng"),
     ("Not built yet", "Chưa dựng"),
@@ -681,8 +684,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Hãy mở một mô hình trước, rồi nhập tệp vào đó.",
     ),
     (
-        "Open a model first: SOMA AI works in the folder of a model.",
-        "Hãy mở một mô hình trước: SOMA AI làm việc trong thư mục của mô hình.",
+        "Open a model first: LazyCAD AI works in the folder of a model.",
+        "Hãy mở một mô hình trước: LazyCAD AI làm việc trong thư mục của mô hình.",
     ),
     (
         "Open a model or create a new one.",
@@ -747,8 +750,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Orthographic", "Trực giao"),
     ("Other", "Khác"),
     (
-        "Other SOMA models inside this one. Linked: follows the original. Copy: independent.",
-        "Các mô hình SOMA khác nằm bên trong mô hình này. Liên kết: đi theo bản gốc. Bản sao: độc lập.",
+        "Other LazyCAD models inside this one. Linked: follows the original. Copy: independent.",
+        "Các mô hình LazyCAD khác nằm bên trong mô hình này. Liên kết: đi theo bản gốc. Bản sao: độc lập.",
     ),
     ("PARTS {}", "CHI TIẾT {}"),
     ("Parameters", "Tham số"),
@@ -794,7 +797,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Project check", "Kiểm tra dự án"),
     ("Project page", "Trang dự án"),
     ("Projection", "Phép chiếu"),
-    ("Quit SOMA", "Thoát SOMA"),
+    ("Quit LazyCAD", "Thoát LazyCAD"),
     ("Radius", "Bán kính"),
     (
         "Read the note above and press \u{201c}Got it\u{201d} first.",
@@ -840,8 +843,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Thay thế: phiên bản hiện tại của bạn được đưa vào sao lưu. Nhập thành bản sao: tệp có tên riêng.",
     ),
     (
-        "Replaced working folders and earlier versions of files and skills. SOMA never deletes them: remove what you no longer need in the folder.",
-        "Các thư mục làm việc đã bị thay thế và các phiên bản cũ của tệp và kỹ năng. SOMA không bao giờ xóa chúng: hãy tự xóa trong thư mục những gì bạn không cần nữa.",
+        "Replaced working folders and earlier versions of files and skills. LazyCAD never deletes them: remove what you no longer need in the folder.",
+        "Các thư mục làm việc đã bị thay thế và các phiên bản cũ của tệp và kỹ năng. LazyCAD không bao giờ xóa chúng: hãy tự xóa trong thư mục những gì bạn không cần nữa.",
     ),
     ("Reset all", "Đặt lại tất cả"),
     ("Reset to built-in", "Về bản có sẵn"),
@@ -857,65 +860,71 @@ pub const TABLE: &[(&str, &str)] = &[
     ("SCOPE", "PHẠM VI"),
     ("SETTINGS", "CÀI ĐẶT"),
     (
-        "SOMA AI could not write its settings: {}",
-        "SOMA AI không ghi được cài đặt của nó: {}",
+        "LazyCAD AI could not write its settings: {}",
+        "LazyCAD AI không ghi được cài đặt của nó: {}",
     ),
-    ("SOMA AI has {} questions", "SOMA AI có {} câu hỏi"),
-    ("SOMA AI is not available.", "SOMA AI không khả dụng."),
+    ("LazyCAD AI has {} questions", "LazyCAD AI có {} câu hỏi"),
+    ("LazyCAD AI is not available.", "LazyCAD AI không khả dụng."),
     (
-        "SOMA AI is still starting. Send the message again in a moment.",
-        "SOMA AI vẫn đang khởi động. Hãy gửi lại tin nhắn sau giây lát.",
-    ),
-    (
-        "SOMA AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do.",
-        "SOMA AI là agent có sẵn. Hãy đăng nhập bằng ChatGPT hoặc GitHub Copilot, hoặc dán khóa API. Không có gì được gửi đi cho đến khi bạn làm vậy.",
+        "LazyCAD AI is still starting. Send the message again in a moment.",
+        "LazyCAD AI vẫn đang khởi động. Hãy gửi lại tin nhắn sau giây lát.",
     ),
     (
-        "SOMA AI is waiting for your answer above.",
-        "SOMA AI đang chờ câu trả lời của bạn ở phía trên.",
+        "LazyCAD AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do.",
+        "LazyCAD AI là agent có sẵn. Hãy đăng nhập bằng ChatGPT hoặc GitHub Copilot, hoặc dán khóa API. Không có gì được gửi đi cho đến khi bạn làm vậy.",
     ),
     (
-        "SOMA AI reads this after its current step.",
-        "SOMA AI sẽ đọc tin này sau bước hiện tại.",
-    ),
-    ("SOMA AI refused the message.", "SOMA AI từ chối tin nhắn."),
-    ("SOMA AI stopped unexpectedly", "SOMA AI đã dừng bất ngờ"),
-    (
-        "SOMA AI works in the folder of the open model.",
-        "SOMA AI làm việc trong thư mục của mô hình đang mở.",
+        "LazyCAD AI is waiting for your answer above.",
+        "LazyCAD AI đang chờ câu trả lời của bạn ở phía trên.",
     ),
     (
-        "SOMA AI works on your computer with your permissions. SOMA keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything.",
-        "SOMA AI chạy trên máy của bạn với quyền của bạn. SOMA giữ nó trong thư mục của mô hình này và chặn các lệnh đã biết là nguy hiểm, nhưng không thể bắt hết mọi thứ.",
-    ),
-    ("SOMA app", "Ứng dụng SOMA"),
-    (
-        "SOMA does not draw a {} itself yet. Your system opens it.",
-        "SOMA chưa tự vẽ được {}. Hệ thống của bạn sẽ mở nó.",
+        "LazyCAD AI reads this after its current step.",
+        "LazyCAD AI sẽ đọc tin này sau bước hiện tại.",
     ),
     (
-        "SOMA does not restore versions in a folder you opened. Use Git or your agent for that.",
-        "SOMA không khôi phục phiên bản trong thư mục bạn đã mở. Hãy dùng Git hoặc agent của bạn.",
+        "LazyCAD AI refused the message.",
+        "LazyCAD AI từ chối tin nhắn.",
     ),
     (
-        "SOMA is free software under the GNU GPL, version 3 or later. The SOMA Model Exception makes sure that what you design belongs to you.",
-        "SOMA là phần mềm tự do theo GNU GPL phiên bản 3 trở lên. Ngoại lệ về mô hình của SOMA bảo đảm rằng những gì bạn thiết kế thuộc về bạn.",
+        "LazyCAD AI stopped unexpectedly",
+        "LazyCAD AI đã dừng bất ngờ",
     ),
     (
-        "SOMA only finds them, it installs nothing. Any other command line agent starts in an empty terminal.",
-        "SOMA chỉ tìm ra chúng, không cài gì cả. Mọi agent dòng lệnh khác sẽ khởi động trong một terminal trống.",
+        "LazyCAD AI works in the folder of the open model.",
+        "LazyCAD AI làm việc trong thư mục của mô hình đang mở.",
     ),
     (
-        "SOMA stopped this: {}. SOMA AI was told why and will do it another way.",
-        "SOMA đã chặn việc này: {}. SOMA AI đã được báo lý do và sẽ làm theo cách khác.",
+        "LazyCAD AI works on your computer with your permissions. LazyCAD keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything.",
+        "LazyCAD AI chạy trên máy của bạn với quyền của bạn. LazyCAD giữ nó trong thư mục của mô hình này và chặn các lệnh đã biết là nguy hiểm, nhưng không thể bắt hết mọi thứ.",
+    ),
+    ("LazyCAD app", "Ứng dụng LazyCAD"),
+    (
+        "LazyCAD does not draw a {} itself yet. Your system opens it.",
+        "LazyCAD chưa tự vẽ được {}. Hệ thống của bạn sẽ mở nó.",
     ),
     (
-        "SOMA {} is available (you have {}): {}",
-        "Đã có SOMA {} (bạn đang dùng {}): {}",
+        "LazyCAD does not restore versions in a folder you opened. Use Git or your agent for that.",
+        "LazyCAD không khôi phục phiên bản trong thư mục bạn đã mở. Hãy dùng Git hoặc agent của bạn.",
     ),
     (
-        "SOMA {} is the newest version.",
-        "SOMA {} là phiên bản mới nhất.",
+        "LazyCAD is free software under the GNU GPL, version 3 or later. The Model Exception makes sure that what you design belongs to you.",
+        "LazyCAD là phần mềm tự do theo GNU GPL phiên bản 3 trở lên. Ngoại lệ về mô hình bảo đảm rằng những gì bạn thiết kế thuộc về bạn.",
+    ),
+    (
+        "LazyCAD only finds them, it installs nothing. Any other command line agent starts in an empty terminal.",
+        "LazyCAD chỉ tìm ra chúng, không cài gì cả. Mọi agent dòng lệnh khác sẽ khởi động trong một terminal trống.",
+    ),
+    (
+        "LazyCAD stopped this: {}. LazyCAD AI was told why and will do it another way.",
+        "LazyCAD đã chặn việc này: {}. LazyCAD AI đã được báo lý do và sẽ làm theo cách khác.",
+    ),
+    (
+        "LazyCAD {} is available (you have {}): {}",
+        "Đã có LazyCAD {} (bạn đang dùng {}): {}",
+    ),
+    (
+        "LazyCAD {} is the newest version.",
+        "LazyCAD {} là phiên bản mới nhất.",
     ),
     ("START", "BẮT ĐẦU"),
     ("STEP file", "Tệp STEP"),
@@ -962,8 +971,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Selected: {}", "Đã chọn: {}"),
     ("Send", "Gửi"),
     (
-        "Send a message first: SOMA AI starts with it, then the models can be listed.",
-        "Hãy gửi một tin nhắn trước: SOMA AI khởi động cùng tin đó, sau đó mới liệt kê được các mô hình.",
+        "Send a message first: LazyCAD AI starts with it, then the models can be listed.",
+        "Hãy gửi một tin nhắn trước: LazyCAD AI khởi động cùng tin đó, sau đó mới liệt kê được các mô hình.",
     ),
     ("Send answers", "Gửi các câu trả lời"),
     ("Send sheet to agent", "Gửi bản vẽ cho agent"),
@@ -991,14 +1000,14 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Show in Finder", "Hiện trong Finder"),
     ("Show in file manager", "Hiện trong trình quản lý tệp"),
     (
-        "Show the \"New to SOMA?\" card",
-        "Hiện thẻ “Mới dùng SOMA?”",
+        "Show the \"New to LazyCAD?\" card",
+        "Hiện thẻ “Mới dùng LazyCAD?”",
     ),
     (
-        "Sign in first: Settings > SOMA AI.",
-        "Hãy đăng nhập trước: Cài đặt > SOMA AI.",
+        "Sign in first: Settings > LazyCAD AI.",
+        "Hãy đăng nhập trước: Cài đặt > LazyCAD AI.",
     ),
-    ("Sign in to use SOMA AI", "Đăng nhập để dùng SOMA AI"),
+    ("Sign in to use LazyCAD AI", "Đăng nhập để dùng LazyCAD AI"),
     ("Sign in with {}", "Đăng nhập bằng {}"),
     ("Sign out", "Đăng xuất"),
     ("Sign-in cancelled.", "Đã hủy đăng nhập."),
@@ -1024,7 +1033,7 @@ pub const TABLE: &[(&str, &str)] = &[
         "Solid Object Modeling with Agents",
         "Thiết kế vật thể rắn cùng với agent",
     ),
-    ("Start SOMA AI again", "Khởi động lại SOMA AI"),
+    ("Start LazyCAD AI again", "Khởi động lại LazyCAD AI"),
     (
         "Start from a box with a lid. Tell the agent what to change.",
         "Bắt đầu từ một chiếc hộp có nắp. Hãy bảo agent cần đổi gì.",
@@ -1054,12 +1063,12 @@ pub const TABLE: &[(&str, &str)] = &[
         "Không dùng được khung nhìn 3D: hệ thống này không cấp ngữ cảnh WebGL 2 ({}).",
     ),
     (
-        "The 3D view of the SOMA window (the menus and panels are not part of the picture).",
-        "Khung nhìn 3D của cửa sổ SOMA (menu và các bảng không nằm trong ảnh).",
+        "The 3D view of the LazyCAD window (the menus and panels are not part of the picture).",
+        "Khung nhìn 3D của cửa sổ LazyCAD (menu và các bảng không nằm trong ảnh).",
     ),
     (
-        "The SOMA window did not answer in time.",
-        "Cửa sổ SOMA không trả lời kịp.",
+        "The LazyCAD window did not answer in time.",
+        "Cửa sổ LazyCAD không trả lời kịp.",
     ),
     (
         "The agent can now use them in the script.",
@@ -1225,8 +1234,8 @@ pub const TABLE: &[(&str, &str)] = &[
     ),
     ("This file already exists:", "Tệp này đã tồn tại:"),
     (
-        "This file is a copy of a model you opened as a folder ({}). SOMA does not replace a folder of yours with a file.",
-        "Tệp này là bản sao của một mô hình bạn đã mở dưới dạng thư mục ({}). SOMA không thay thế thư mục của bạn bằng một tệp.",
+        "This file is a copy of a model you opened as a folder ({}). LazyCAD does not replace a folder of yours with a file.",
+        "Tệp này là bản sao của một mô hình bạn đã mở dưới dạng thư mục ({}). LazyCAD không thay thế thư mục của bạn bằng một tệp.",
     ),
     (
         "This model has no parameters yet",
@@ -1237,8 +1246,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Mô hình này đã có thành phần như vậy. Chèn lần thứ hai với tên “{}”?",
     ),
     (
-        "This model is a folder opened in SOMA: its files are the model and are saved in place, there is no file to save.",
-        "Mô hình này là một thư mục mở trong SOMA: các tệp của nó chính là mô hình và được lưu tại chỗ, không có tệp nào để lưu.",
+        "This model is a folder opened in LazyCAD: its files are the model and are saved in place, there is no file to save.",
+        "Mô hình này là một thư mục mở trong LazyCAD: các tệp của nó chính là mô hình và được lưu tại chỗ, không có tệp nào để lưu.",
     ),
     (
         "This model is a folder: its files are saved in place.",
@@ -1389,8 +1398,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Đã nhập “{}”. Trong mô hình, bật nó ở mục Kỹ năng.",
     ),
     (
-        "\u{201c}{}\u{201d} is a SOMA model. Insert it as a component of this model, or add the file to inputs/?",
-        "“{}” là một mô hình SOMA. Chèn nó thành một thành phần của mô hình này, hay thêm tệp vào inputs/?",
+        "\u{201c}{}\u{201d} is a LazyCAD model. Insert it as a component of this model, or add the file to inputs/?",
+        "“{}” là một mô hình LazyCAD. Chèn nó thành một thành phần của mô hình này, hay thêm tệp vào inputs/?",
     ),
     (
         "\u{201c}{}\u{201d} removed from the list. The folder stays as it is.",
@@ -1454,7 +1463,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("today {}", "hôm nay {}"),
     ("unknown error", "lỗi không xác định"),
     ("up to date", "đã cập nhật"),
-    ("works with SOMA", "làm việc với SOMA"),
+    ("works with LazyCAD", "làm việc với LazyCAD"),
     ("yesterday {}", "hôm qua {}"),
     ("{} (not installed)", "{} (chưa cài đặt)"),
     ("{} ({} files)", "{} ({} tệp)"),
@@ -1567,8 +1576,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Không tìm thấy {} trong PATH. Hãy tự cài agent, khi đó nó sẽ hiện ở đây.",
     ),
     (
-        "{} was removed or renamed outside SOMA. Your text is still here.",
-        "{} đã bị xóa hoặc đổi tên bên ngoài SOMA. Văn bản của bạn vẫn còn ở đây.",
+        "{} was removed or renamed outside LazyCAD. Your text is still here.",
+        "{} đã bị xóa hoặc đổi tên bên ngoài LazyCAD. Văn bản của bạn vẫn còn ở đây.",
     ),
     (
         "{} {} x {} {} \u{b7} scale {} \u{b7} {} views \u{b7} {} dimensions",
@@ -1693,10 +1702,10 @@ pub const TABLE: &[(&str, &str)] = &[
         "Rotate with the mouse, zoom with the wheel. The cube at the top right turns the view. Parts lists every part: click one to hide it. Section cuts the model open, Explode pulls it apart.",
         "Xoay bằng chuột, thu phóng bằng con lăn. Khối lập phương ở góc trên bên phải đổi góc nhìn. Danh sách chi tiết liệt kê mọi chi tiết: bấm vào một chi tiết để ẩn nó. “Mặt cắt” cắt mở mô hình, “Tách rời” kéo các chi tiết ra xa nhau.",
     ),
-    ("SOMA AI, your agent", "SOMA AI, agent của bạn"),
+    ("LazyCAD AI, your agent", "LazyCAD AI, agent của bạn"),
     (
-        "SOMA is a place to design 3D models in CadQuery together with an AI agent. Left: your models and files. Middle: the code. Right: the 3D view and the agent. A model is a folder with code, results and history.",
-        "SOMA là nơi bạn thiết kế mô hình 3D bằng CadQuery cùng với một agent AI. Bên trái: các mô hình và tệp của bạn. Ở giữa: mã nguồn. Bên phải: khung nhìn 3D và agent. Một mô hình là một thư mục gồm mã nguồn, kết quả và lịch sử.",
+        "LazyCAD is a place to design 3D models in CadQuery together with an AI agent. Left: your models and files. Middle: the code. Right: the 3D view and the agent. A model is a folder with code, results and history.",
+        "LazyCAD là nơi bạn thiết kế mô hình 3D bằng CadQuery cùng với một agent AI. Bên trái: các mô hình và tệp của bạn. Ở giữa: mã nguồn. Bên phải: khung nhìn 3D và agent. Một mô hình là một thư mục gồm mã nguồn, kết quả và lịch sử.",
     ),
     ("Save and export", "Lưu và xuất"),
     ("Save as", "Lưu thành"),
@@ -1729,10 +1738,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ),
     ("The model is code", "Mô hình chính là mã nguồn"),
     (
-        "Under the 3D view is SOMA AI. Tell it in your own words what you want, for example \u{201c}Make the lid 5 mm thicker\u{201d}. The first time it needs a sign-in: an API key under Settings > SOMA AI.",
-        "Bên dưới khung nhìn 3D là SOMA AI. Hãy nói bằng lời của bạn điều bạn muốn, ví dụ “Làm nắp dày thêm 5 mm”. Lần đầu cần đăng nhập: nhập khóa API trong Cài đặt > SOMA AI.",
+        "Under the 3D view is LazyCAD AI. Tell it in your own words what you want, for example \u{201c}Make the lid 5 mm thicker\u{201d}. The first time it needs a sign-in: an API key under Settings > LazyCAD AI.",
+        "Bên dưới khung nhìn 3D là LazyCAD AI. Hãy nói bằng lời của bạn điều bạn muốn, ví dụ “Làm nắp dày thêm 5 mm”. Lần đầu cần đăng nhập: nhập khóa API trong Cài đặt > LazyCAD AI.",
     ),
-    ("Welcome to SOMA", "Chào mừng đến với SOMA"),
+    ("Welcome to LazyCAD", "Chào mừng đến với LazyCAD"),
     ("While dragging: ignore the grid", "Khi kéo: bỏ qua lưới"),
     (
         "While drawing: square, circle, 15 degree steps. While scaling: keep the aspect ratio",

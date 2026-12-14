@@ -90,7 +90,7 @@ pub fn bind_keys(cx: &mut App) {
 /// A model opened at start while the port is developed; empty means the start page. `SOMA_DEFAULT_MODEL=<path>` sets one for a run.
 const DEFAULT_MODEL: &str = "";
 
-/// The version of SOMA this port follows (the Electron app's version number).
+/// The version of LazyCAD this port follows (the Electron app's version number).
 const SOMA_VERSION: &str = "1.1.0";
 
 /// Questions the shell asks before it replaces or loads anything.
@@ -109,7 +109,7 @@ enum Decision {
         why: String,
         info_head: Option<String>,
     },
-    /// The file is a copy of a folder the person opened: SOMA never replaces a folder with a file.
+    /// The file is a copy of a folder the person opened: LazyCAD never replaces a folder with a file.
     FolderCopy { id: String, folder: PathBuf },
     /// Components changed in this model would be replaced by their originals.
     UpdateChanged { names: Vec<String> },
@@ -143,7 +143,7 @@ pub struct SomaApp {
     viewer: Option<viewer::Viewer>,
     /// Markdown files show rendered; "Edit" switches to the text.
     preview: bool,
-    /// The agent area: SOMA AI and terminal tabs (agent_tabs.rs), and the window shortcuts' state (shortcuts.rs).
+    /// The agent area: LazyCAD AI and terminal tabs (agent_tabs.rs), and the window shortcuts' state (shortcuts.rs).
     agent_ui: agent_tabs::AgentTabsUi,
     keys: shortcuts::ShortcutsUi,
     status: SharedString,
@@ -223,8 +223,9 @@ impl SomaApp {
                 .masked(true)
                 .placeholder(crate::i18n::tr("Paste an API key"))
         });
-        let chat_input = cx
-            .new(|cx| InputState::new(window, cx).placeholder(crate::i18n::tr("Ask SOMA AI ...")));
+        let chat_input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(crate::i18n::tr("Ask LazyCAD AI ..."))
+        });
         cx.subscribe_in(
             &chat_input,
             window,
@@ -547,7 +548,7 @@ impl SomaApp {
         self.models = None;
     }
 
-    /// Opening a model brings back its last conversation, as the Electron app does. Quiet when SOMA AI cannot start here.
+    /// Opening a model brings back its last conversation, as the Electron app does. Quiet when LazyCAD AI cannot start here.
     fn resume_last_chat(&mut self, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
         let dir = m.dir.clone();
@@ -569,8 +570,8 @@ impl SomaApp {
         }
     }
 
-    /// How SOMA AI starts for the open model, or why it cannot. pi and its permission extension come from the
-    /// installation: `SOMA_PI` (default `pi` on the PATH) and `SOMA_PI_GUARD`. SOMA AI never starts without the guard.
+    /// How LazyCAD AI starts for the open model, or why it cannot. pi and its permission extension come from the
+    /// installation: `SOMA_PI` (default `pi` on the PATH) and `SOMA_PI_GUARD`. LazyCAD AI never starts without the guard.
     fn ai_launch(
         &self,
         dir: &std::path::Path,
@@ -595,7 +596,7 @@ impl SomaApp {
         })?;
         let ai_dir = self.ws.dirs.user_data.join("somaai");
         prepare_ai_dir(&ai_dir)
-            .map_err(|e| crate::tf!("SOMA AI could not write its settings: {}", e))?;
+            .map_err(|e| crate::tf!("LazyCAD AI could not write its settings: {}", e))?;
         let mut env = pi_process_env(&ai_dir);
         env.push(("PI_OFFLINE".into(), "1".into()));
         env.push(("SOMA_VERSION".into(), SOMA_VERSION.into()));
@@ -612,7 +613,7 @@ impl SomaApp {
         Ok((program, args, env, ai_dir))
     }
 
-    /// Sends the text of the chat field to SOMA AI. pi starts on the first message and runs until the model is left.
+    /// Sends the text of the chat field to LazyCAD AI. pi starts on the first message and runs until the model is left.
     fn send_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let text = self.chat_input.read(cx).value().trim().to_string();
         if text.is_empty() && self.composer.images.is_empty() {
@@ -626,7 +627,7 @@ impl SomaApp {
             .update(cx, |s, cx| s.set_value("", window, cx));
         let Some(m) = &self.model else {
             self.chat.items.push(ChatItem::Notice(
-                crate::i18n::tr("Open a model first: SOMA AI works in the folder of a model.")
+                crate::i18n::tr("Open a model first: LazyCAD AI works in the folder of a model.")
                     .into(),
             ));
             return cx.notify();
@@ -643,15 +644,17 @@ impl SomaApp {
         let steer = self.chat.running;
         if steer {
             self.chat.items.push(ChatItem::Notice(
-                crate::i18n::tr("SOMA AI reads this after its current step.").into(),
+                crate::i18n::tr("LazyCAD AI reads this after its current step.").into(),
             ));
         }
         let dir = m.dir.clone();
         let existing = self.ai.clone();
         if existing.is_none() && self.ai_starting {
             self.chat.items.push(ChatItem::Notice(
-                crate::i18n::tr("SOMA AI is still starting. Send the message again in a moment.")
-                    .into(),
+                crate::i18n::tr(
+                    "LazyCAD AI is still starting. Send the message again in a moment.",
+                )
+                .into(),
             ));
             return cx.notify();
         }
@@ -676,7 +679,9 @@ impl SomaApp {
                         (None, Some(Ok((program, args, env, _)))) => {
                             Arc::new(PiClient::start(&program, &args, &dir, &env)?)
                         }
-                        _ => return Err(crate::i18n::tr("SOMA AI is not available.").to_string()),
+                        _ => {
+                            return Err(crate::i18n::tr("LazyCAD AI is not available.").to_string());
+                        }
                     };
                     let mut cmd = soma_core::somaai_ext::prompt_command(&msg, &images)?;
                     if steer {
@@ -687,7 +692,7 @@ impl SomaApp {
                         Ok(client)
                     } else {
                         Err(r.error.unwrap_or_else(|| {
-                            crate::i18n::tr("SOMA AI refused the message.").into()
+                            crate::i18n::tr("LazyCAD AI refused the message.").into()
                         }))
                     }
                 })
@@ -775,7 +780,9 @@ impl SomaApp {
                         (None, Some(Ok((program, args, env, _)))) => {
                             Arc::new(PiClient::start(&program, &args, &dir, &env)?)
                         }
-                        _ => return Err(crate::i18n::tr("SOMA AI is not available.").to_string()),
+                        _ => {
+                            return Err(crate::i18n::tr("LazyCAD AI is not available.").to_string());
+                        }
                     };
                     client.switch_session(&path)?;
                     let messages = client.messages()?;
@@ -804,7 +811,7 @@ impl SomaApp {
         let Some(ai) = self.ai.clone() else {
             self.chat.items.push(ChatItem::Notice(
                 crate::i18n::tr(
-                    "Send a message first: SOMA AI starts with it, then the models can be listed.",
+                    "Send a message first: LazyCAD AI starts with it, then the models can be listed.",
                 )
                 .into(),
             ));
@@ -1103,7 +1110,7 @@ impl SomaApp {
             ),
             Decision::FolderCopy { folder, .. } => (
                 crate::tf!(
-                    "This file is a copy of a model you opened as a folder ({}). SOMA does not replace a folder of yours with a file.",
+                    "This file is a copy of a model you opened as a folder ({}). LazyCAD does not replace a folder of yours with a file.",
                     folder.display()
                 ),
                 vec![
@@ -1174,12 +1181,12 @@ impl SomaApp {
     /// The steps of the tour, adapted to what this app has.
     const TOUR: [(&'static str, &'static str); 9] = [
         (
-            "Welcome to SOMA",
-            "SOMA is a place to design 3D models in CadQuery together with an AI agent. Left: your models and files. Middle: the code. Right: the 3D view and the agent. A model is a folder with code, results and history.",
+            "Welcome to LazyCAD",
+            "LazyCAD is a place to design 3D models in CadQuery together with an AI agent. Left: your models and files. Middle: the code. Right: the 3D view and the agent. A model is a folder with code, results and history.",
         ),
         (
-            "SOMA AI, your agent",
-            "Under the 3D view is SOMA AI. Tell it in your own words what you want, for example \u{201c}Make the lid 5 mm thicker\u{201d}. The first time it needs a sign-in: an API key under Settings > SOMA AI.",
+            "LazyCAD AI, your agent",
+            "Under the 3D view is LazyCAD AI. Tell it in your own words what you want, for example \u{201c}Make the lid 5 mm thicker\u{201d}. The first time it needs a sign-in: an API key under Settings > LazyCAD AI.",
         ),
         (
             "Or your own agent",
@@ -1211,7 +1218,7 @@ impl SomaApp {
         ),
     ];
 
-    /// "New to SOMA?" on the start page (E94): start the tour or dismiss the card for good. The start page
+    /// "New to LazyCAD?" on the start page (E94): start the tour or dismiss the card for good. The start page
     /// lives in `start_ui.rs` and draws its own `tutorial_card_ui`; this older copy stays (I-029 kept
     /// `settings_panel_legacy` the same way, nothing is deleted in a shared file).
     #[allow(dead_code)]
@@ -1232,7 +1239,7 @@ impl SomaApp {
                 .rounded_md()
                 .border_1()
                 .border_color(cx.theme().border)
-                .child(div().text_sm().child(crate::i18n::tr("New to SOMA?")))
+                .child(div().text_sm().child(crate::i18n::tr("New to LazyCAD?")))
                 .child(
                     div()
                         .text_xs()
@@ -1343,7 +1350,7 @@ impl SomaApp {
             return self.say(crate::i18n::tr("The folder of this model is missing."), cx);
         }
         self.start_before_open(id, &self.ws.inspect_project(id).1);
-        // SOMA AI works in the folder of the open model: the process of the previous model must not live on. The terminals
+        // LazyCAD AI works in the folder of the open model: the process of the previous model must not live on. The terminals
         // end with the model too (the Electron app kills them on a model change)
         self.agent_ui.close_all();
         self.keys.show_start = false;
@@ -1386,7 +1393,7 @@ impl SomaApp {
             self.watch_seen = soma_core::build::newest_build_input(&m.dir);
         }
         self.resume_last_chat(cx);
-        // the tabs of the settings (open.tabs): SOMA AI, terminals, agents, own commands
+        // the tabs of the settings (open.tabs): LazyCAD AI, terminals, agents, own commands
         self.open_agent_tabs(window, cx);
     }
 
@@ -1430,7 +1437,7 @@ impl SomaApp {
             self.say(e, cx);
         } else {
             m.base = Some(text);
-            // A folder the person opened has its own Git history: SOMA never commits into it (folders.ts)
+            // A folder the person opened has its own Git history: LazyCAD never commits into it (folders.ts)
             if self.ws.is_folder_project(&m.id) {
                 return self.say(crate::tf!("Saved {}", rel), cx);
             }
@@ -1913,7 +1920,7 @@ impl SomaApp {
     }
 
     #[allow(dead_code)]
-    /// SOMA AI: the saved sign-ins, an API key to save, the effort for new conversations.
+    /// LazyCAD AI: the saved sign-ins, an API key to save, the effort for new conversations.
     fn ai_settings(&mut self, cx: &mut Context<Self>) -> AnyElement {
         use soma_core::aiauth;
         let muted = cx.theme().muted_foreground;
@@ -1923,7 +1930,7 @@ impl SomaApp {
             .flex_col()
             .gap_2()
             .pt_3()
-            .child(div().text_lg().child(crate::i18n::tr("SOMA AI")));
+            .child(div().text_lg().child(crate::i18n::tr("LazyCAD AI")));
         let accounts = aiauth::accounts(&ai_dir);
         if accounts.is_empty() {
             col = col.child(div().text_xs().text_color(muted).child(crate::i18n::tr("No sign-in yet. Paste an API key below. Signing in with ChatGPT or GitHub Copilot is not in the Rust app yet.")));
@@ -2005,7 +2012,7 @@ impl SomaApp {
                                 Ok(()) => {
                                     this.key_input
                                         .update(cx, |s, cx| s.set_value("", window, cx));
-                                    // a running SOMA AI uses the new sign-in at its next start
+                                    // a running LazyCAD AI uses the new sign-in at its next start
                                     this.ai = None;
                                     this.say(crate::tf!("API key for {} saved.", provider), cx);
                                 }
@@ -2145,9 +2152,9 @@ impl SomaApp {
                     Skipped => {
                         crate::i18n::tr("Update check is switched off in the settings.").to_string()
                     }
-                    Current => crate::tf!("SOMA {} is the newest version.", info.current),
+                    Current => crate::tf!("LazyCAD {} is the newest version.", info.current),
                     Newer => crate::tf!(
-                        "SOMA {} is available (you have {}): {}",
+                        "LazyCAD {} is available (you have {}): {}",
                         info.latest.unwrap_or_default(),
                         info.current,
                         info.url
@@ -2165,7 +2172,7 @@ impl SomaApp {
         let Some(m) = &mut self.model else { return };
         if self.ws.is_folder_project(&m.id) {
             return self.say(
-                crate::i18n::tr("SOMA does not restore versions in a folder you opened. Use Git or your agent for that."),
+                crate::i18n::tr("LazyCAD does not restore versions in a folder you opened. Use Git or your agent for that."),
                 cx,
             );
         }

@@ -68,7 +68,7 @@ pub fn headless_start() -> bool {
     start_args().headless
 }
 
-/// The command line that starts another SOMA window of this program: a model file or folder, or a new model.
+/// The command line that starts another LazyCAD window of this program: a model file or folder, or a new model.
 pub fn spawn_args(target: &str, create: bool, headless: bool) -> Vec<String> {
     let mut v = vec!["--soma-window".to_string()];
     if headless {
@@ -137,7 +137,7 @@ pub fn note_text(route: &str) -> String {
         "show" => crate::i18n::tr("shows you the model"),
         "open" => crate::i18n::tr("opens a model in a new window"),
         "new" => crate::i18n::tr("creates a new model in a new window"),
-        _ => crate::i18n::tr("works with SOMA"),
+        _ => crate::i18n::tr("works with LazyCAD"),
     };
     crate::tf!(
         "An external agent {}. Settings \u{203a} General \u{203a} External agents turns this off.",
@@ -255,7 +255,7 @@ pub fn ask(c: impl FnOnce(Sender<ExtResult>) -> Cmd, wait: Duration) -> ExtResul
     let (tx, rx) = std::sync::mpsc::channel();
     shared().push(c(tx));
     rx.recv_timeout(wait)
-        .map_err(|_| crate::i18n::tr("The SOMA window did not answer in time.").to_string())?
+        .map_err(|_| crate::i18n::tr("The LazyCAD window did not answer in time.").to_string())?
 }
 
 /// The picture of the viewer as the `screenshot` route returns it: raw base64 PNG, at most 1600 pixels wide (a
@@ -266,7 +266,7 @@ pub fn screenshot_reply(png: &[u8], width: u64, height: u64, visible: bool) -> V
         "ok": true,
         "png": base64::engine::general_purpose::STANDARD.encode(png),
         "width": width, "height": height, "visible": visible,
-        "note": crate::i18n::tr("The 3D view of the SOMA window (the menus and panels are not part of the picture)."),
+        "note": crate::i18n::tr("The 3D view of the LazyCAD window (the menus and panels are not part of the picture)."),
     })
 }
 
@@ -309,7 +309,7 @@ impl SomaApp {
         } else if target.is_file() && projects::is_model_file(&target.to_string_lossy()) {
             self.open_model_file(target, window, cx);
         } else {
-            self.say(crate::tf!("Not a SOMA model: {}", target.display()), cx);
+            self.say(crate::tf!("Not a LazyCAD model: {}", target.display()), cx);
         }
         if self.model.is_none() && self.decision.is_none() {
             shared().set_open_error(crate::tf!(
@@ -457,7 +457,7 @@ impl SomaApp {
     ) {
         let Some(m) = &self.model else {
             let _ = reply.send(Err(crate::i18n::tr(
-                "No model is open in this SOMA window.",
+                "No model is open in this LazyCAD window.",
             )
             .into()));
             return;
@@ -465,7 +465,7 @@ impl SomaApp {
         let id = m.id.clone();
         if self.ws.is_folder_project(&id) {
             let _ = reply.send(Err(
-                crate::i18n::tr("This model is a folder opened in SOMA: its files are the model and are saved in place, there is no file to save.").into(),
+                crate::i18n::tr("This model is a folder opened in LazyCAD: its files are the model and are saved in place, there is no file to save.").into(),
             ));
             return;
         }
@@ -675,7 +675,7 @@ mod tests {
             note_text("save"),
             "An external agent saves the model. Settings \u{203a} General \u{203a} External agents turns this off."
         );
-        assert!(note_text("other").contains("works with SOMA"));
+        assert!(note_text("other").contains("works with LazyCAD"));
     }
 
     #[test]

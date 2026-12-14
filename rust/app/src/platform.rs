@@ -62,7 +62,7 @@ pub fn skills_dir() -> PathBuf {
         .unwrap_or_else(|| resources_dir().join("skills"))
 }
 
-/// SOMA AI's own files for pi (`soma.ts`, `system.md`): `SOMA_AI_RESOURCES`, else `somaai/` of the resources.
+/// LazyCAD AI's own files for pi (`soma.ts`, `system.md`): `SOMA_AI_RESOURCES`, else `somaai/` of the resources.
 pub fn ai_resources_dir() -> PathBuf {
     std::env::var_os("SOMA_AI_RESOURCES")
         .map(PathBuf::from)

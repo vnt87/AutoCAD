@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a tar.gz of SOMA for Linux: the program and its resources side by side (the program finds `resources/` next to
+# Builds a tar.gz of LazyCAD for Linux: the program and its resources side by side (the program finds `resources/` next to
 # itself). UNTESTED: written on macOS; CI runs it (.github/workflows/rust.yml, job package). Needs the system libraries
 # listed in that workflow.
 #   SOMA_WITH_PYTHON=1 scripts/package-linux.sh    also bundles the standalone Python runtime in resources/python (needs uv)
@@ -26,7 +26,7 @@ fi
 cat > "$out/soma.desktop" <<DESKTOP
 [Desktop Entry]
 Type=Application
-Name=SOMA
+Name=LazyCAD
 Comment=Solid Object Modeling with Agents
 Exec=soma %F
 Icon=resources/icon.png

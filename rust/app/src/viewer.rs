@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const VIEWER_JS: &str = include_str!("../../viewer/dist/viewer.js");
-const INDEX: &str = "<!doctype html><meta charset=utf-8><title>SOMA viewer</title><body><script src=\"/viewer.js\"></script></body>";
+const INDEX: &str = "<!doctype html><meta charset=utf-8><title>LazyCAD viewer</title><body><script src=\"/viewer.js\"></script></body>";
 
 /// Windows (WebView2) maps a custom protocol to `http://<name>.localhost`, elsewhere it is `<name>://localhost`.
 pub fn base_url() -> &'static str {

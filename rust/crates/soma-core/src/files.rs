@@ -444,7 +444,7 @@ pub fn entry_path(root: &Path, rel: &str, for_open: bool) -> Result<PathBuf, Str
     if for_open && st.is_file() && runnable(&p) {
         let base = p.rsplit('/').next().unwrap_or(&p);
         return Err(format!(
-            "{base} could start a program when opened. SOMA does not open such files, “Show in Explorer” works."
+            "{base} could start a program when opened. LazyCAD does not open such files, “Show in Explorer” works."
         ));
     }
     Ok(abs)

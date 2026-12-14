@@ -1,4 +1,4 @@
-//! Settings > SOMA AI (`aisettings.ts`, `aiparts.ts`): the saved sign-ins, "Sign in with ChatGPT" and "with GitHub Copilot"
+//! Settings > LazyCAD AI (`aisettings.ts`, `aiparts.ts`): the saved sign-ins, "Sign in with ChatGPT" and "with GitHub Copilot"
 //! (pi's own login through `soma_core::somaai_signin`), API keys, the effort for new conversations and the question before
 //! websites. Keys and tokens never reach this file's state: it shows which providers are signed in and how, nothing more.
 
@@ -51,7 +51,7 @@ impl SomaApp {
         };
         let ai_dir = self.ws.dirs.user_data.join("somaai");
         let started = soma_core::somaai::prepare_ai_dir(&ai_dir)
-            .map_err(|e| crate::tf!("SOMA AI could not write its settings: {}", e))
+            .map_err(|e| crate::tf!("LazyCAD AI could not write its settings: {}", e))
             .and_then(|()| signin::sign_in_parts(&platform::ai_resources_dir()))
             .and_then(|(index, helper)| {
                 signin::start_sign_in(&ai_dir, p.id, &signin::node_program(), &helper, &index)
@@ -105,7 +105,7 @@ impl SomaApp {
             self.settings_ui.signin = None;
             match o {
                 SignInOutcome::Ok => {
-                    // a running SOMA AI uses the new sign-in at its next start
+                    // a running LazyCAD AI uses the new sign-in at its next start
                     self.ai = None;
                     self.say(crate::tf!("Signed in with {}.", label), cx);
                 }

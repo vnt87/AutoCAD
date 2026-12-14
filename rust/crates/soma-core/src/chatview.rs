@@ -1,4 +1,4 @@
-//! Words and shapes of SOMA AI's chat that are pure logic (`renderer/chat.ts`): what a tool step says in plain words, the
+//! Words and shapes of LazyCAD AI's chat that are pure logic (`renderer/chat.ts`): what a tool step says in plain words, the
 //! permission questions of pi's extension as people read them, the questions of `ask_user`, steps merged into one row with a
 //! count, the diff behind "Show changes", problems in plain words and durations ("Worked for 12 s"). The GPUI side
 //! (`app/src/app/agent.rs`) only draws what these functions return.
@@ -617,7 +617,7 @@ fn host_of(url: &str) -> String {
         .to_string()
 }
 
-/// One of the four questions, or a command SOMA cannot judge.
+/// One of the four questions, or a command LazyCAD cannot judge.
 pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
     let f = |k: &str| facts.get(k).cloned().unwrap_or_default();
     let (surface, rule) = (f("surface"), f("rule"));
@@ -641,16 +641,16 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
     if surface.starts_with("external_directory_read") {
         return q(
             "file",
-            "SOMA AI wants to look at a file outside this model",
+            "LazyCAD AI wants to look at a file outside this model",
             short_place(&place),
             place,
         );
     }
     if surface.starts_with("external_directory") {
         let title = if surface.ends_with("_write") {
-            "SOMA AI wants to change files outside this model"
+            "LazyCAD AI wants to change files outside this model"
         } else {
-            "SOMA AI wants to work with files outside this model"
+            "LazyCAD AI wants to work with files outside this model"
         };
         return q("pen", title, short_place(&place), place);
     }
@@ -664,18 +664,18 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
         if !f("library").is_empty() {
             return q(
                 "globe",
-                "SOMA AI wants to use an online parts library",
+                "LazyCAD AI wants to use an online parts library",
                 format!("{} ({site})", f("library")),
                 url,
             );
         }
         let save = f("save to");
         return if save.is_empty() {
-            q("globe", "SOMA AI wants to open a website", site, url)
+            q("globe", "LazyCAD AI wants to open a website", site, url)
         } else {
             q(
                 "globe",
-                "SOMA AI wants to download a file from the internet",
+                "LazyCAD AI wants to download a file from the internet",
                 format!("{site} \u{203a} {save}"),
                 url,
             )
@@ -702,7 +702,7 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
         };
         return q(
             "globe",
-            "SOMA AI wants to download something from the internet",
+            "LazyCAD AI wants to download something from the internet",
             host,
             cmd,
         );
@@ -713,14 +713,14 @@ pub fn plain_question(facts: &BTreeMap<String, String>) -> PlainQuestion {
             .map_or(cmd.clone(), |i| cmd[i + 8..].trim_start().to_string());
         return q(
             "pkg",
-            "SOMA AI wants to install extra software for this model",
+            "LazyCAD AI wants to install extra software for this model",
             what,
             cmd,
         );
     }
     q(
         "alert",
-        "SOMA AI wants to run a command that SOMA cannot check",
+        "LazyCAD AI wants to run a command that LazyCAD cannot check",
         cmd.clone(),
         cmd,
     )
@@ -775,7 +775,7 @@ pub fn is_permission_title(title: &str) -> bool {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProblemAction {
-    /// Sign in again or choose another sign-in (Settings > SOMA AI).
+    /// Sign in again or choose another sign-in (Settings > LazyCAD AI).
     Setup,
     Retry,
     None,
@@ -837,7 +837,7 @@ pub fn plain_problem(msg: &str) -> PlainProblem {
         return p(
             "alert",
             "No connection to the AI service",
-            "SOMA AI needs the internet to think. Your model is not affected, SOMA still builds and shows it.",
+            "LazyCAD AI needs the internet to think. Your model is not affected, LazyCAD still builds and shows it.",
             ProblemAction::Retry,
             None,
         );
@@ -863,7 +863,7 @@ pub fn plain_problem(msg: &str) -> PlainProblem {
     if has(r"no model|model not found|unknown model") {
         return p(
             "alert",
-            "SOMA AI has no model to work with",
+            "LazyCAD AI has no model to work with",
             "Choose a sign-in, or pick another model below.",
             ProblemAction::Setup,
             None,
@@ -880,7 +880,7 @@ pub fn plain_problem(msg: &str) -> PlainProblem {
 
 // ---- menus ------------------------------------------------------------------------------------------------------
 
-/// The models SOMA recommends (`isRecommendedModel`), under every provider that offers them.
+/// The models LazyCAD recommends (`isRecommendedModel`), under every provider that offers them.
 pub fn is_recommended(model_id: &str) -> bool {
     crate::shared::is_recommended_model(model_id.to_string()).is_ok_and(|v| v == Value::Bool(true))
 }
@@ -1045,7 +1045,7 @@ mod tests {
         let q = plain_question(&facts);
         assert_eq!(
             q.title,
-            "SOMA AI wants to look at a file outside this model"
+            "LazyCAD AI wants to look at a file outside this model"
         );
         assert_eq!(q.what, "Downloads \u{203a} bracket.step");
         let opts: Vec<String> = ["Yes", "Yes, allow for this session", "No"]
@@ -1062,7 +1062,7 @@ mod tests {
         let qw = plain_question(&web);
         assert_eq!(
             (qw.title.as_str(), qw.what.as_str()),
-            ("SOMA AI wants to open a website", "a.org")
+            ("LazyCAD AI wants to open a website", "a.org")
         );
         assert_eq!(
             permission_buttons(&opts, &web).session_label,
@@ -1078,7 +1078,7 @@ mod tests {
         let other = question_facts("Permission Required\nrule : rm\ncommand : rm -rf x");
         assert_eq!(
             plain_question(&other).title,
-            "SOMA AI wants to run a command that SOMA cannot check"
+            "LazyCAD AI wants to run a command that LazyCAD cannot check"
         );
         assert!(is_permission_title(title));
     }

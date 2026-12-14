@@ -5,7 +5,7 @@
 //! use `tf!("{} parts", n)`: the template is looked up, then each `{}` is replaced in order. Numbers with their own format go
 //! in as strings (`tf!("{} mm", format!("{:.1}", x))`), so the templates only ever hold plain `{}`.
 //!
-//! Brand and technical names (SOMA, STEP, CadQuery, Git, Python, the agents) are not translated.
+//! Brand and technical names (LazyCAD, STEP, CadQuery, Git, Python, the agents) are not translated.
 
 use std::collections::HashMap;
 use std::fmt::Display;
@@ -139,8 +139,8 @@ mod tests {
             "Chuyển sang tiếng Việt",
             "English",
             "Tiếng Việt",
-            "SOMA AI",
-            "SOMA",
+            "LazyCAD AI",
+            "LazyCAD",
             "Terminal {}",
             "Terminal",
             "Ctrl B",
@@ -148,7 +148,7 @@ mod tests {
             "DXF ...",
             "PDF ...",
             "PDF",
-            "SOMA {}",
+            "LazyCAD {}",
             "{} mm ({} in)",
             "{}{}",
             "{}, {} KB",

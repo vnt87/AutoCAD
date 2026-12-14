@@ -1,4 +1,4 @@
-//! The agent column (SOMA AI), after the Electron app's `chat.ts`: a tab with the agent's state, the conversation as quiet
+//! The agent column (LazyCAD AI), after the Electron app's `chat.ts`: a tab with the agent's state, the conversation as quiet
 //! rows for tool calls and rendered text for answers, and a composer with the model and a send button.
 
 use super::SomaApp;
@@ -33,7 +33,7 @@ fn header_btn(id: &'static str, name: &str) -> gpui::Stateful<gpui::Div> {
 }
 
 impl SomaApp {
-    /// SOMA AI with its own tab row (the compact layout shows it alone).
+    /// LazyCAD AI with its own tab row (the compact layout shows it alone).
     pub(super) fn agent_panel(
         &mut self,
         window: &mut Window,
@@ -42,7 +42,7 @@ impl SomaApp {
         self.agent_panel_body(true, window, cx)
     }
 
-    /// SOMA AI's chat. `with_tab`: draw its own tab row; the agent area (agent_tabs.rs) draws the tabs itself.
+    /// LazyCAD AI's chat. `with_tab`: draw its own tab row; the agent area (agent_tabs.rs) draws the tabs itself.
     pub(super) fn agent_panel_body(
         &mut self,
         with_tab: bool,
@@ -77,7 +77,7 @@ impl SomaApp {
                     .child(
                         div()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(crate::i18n::tr("SOMA AI")),
+                            .child(crate::i18n::tr("LazyCAD AI")),
                     ),
             )
             .child(div().flex_1())
@@ -198,7 +198,7 @@ impl SomaApp {
                 .child(Input::new(&self.aix.model_q).small());
             if list.is_empty() {
                 menu = menu.child(div().text_size(px(12.)).text_color(c(TX3)).child(
-                    crate::i18n::tr("No models: sign in first (Settings > SOMA AI)."),
+                    crate::i18n::tr("No models: sign in first (Settings > LazyCAD AI)."),
                 ));
             }
             let mut k = 0usize;
@@ -342,7 +342,7 @@ impl SomaApp {
             .relative()
             .flex()
             .flex_col()
-            // Esc stops SOMA AI while it works (the input passes Escape on when it has nothing to close)
+            // Esc stops LazyCAD AI while it works (the input passes Escape on when it has nothing to close)
             .on_action(cx.listener(|this, _: &Escape, _, cx| {
                 if this.chat.running {
                     this.agent_stop(cx);
@@ -384,7 +384,7 @@ impl SomaApp {
             .text_size(px(13.));
         if self.chat.items.is_empty() {
             list = list.child(div().text_color(c(TX3)).child(crate::i18n::tr(
-                "SOMA AI works in the folder of the open model.",
+                "LazyCAD AI works in the folder of the open model.",
             )));
         }
         let items = self.chat.items.clone();

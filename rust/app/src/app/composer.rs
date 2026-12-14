@@ -245,7 +245,7 @@ impl SomaApp {
                     .text_size(px(11.))
                     .text_color(c(TX3))
                     .child(crate::i18n::tr(
-                        "Effort: how long SOMA AI thinks before it answers",
+                        "Effort: how long LazyCAD AI thinks before it answers",
                     )),
             );
         for (i, l) in levels.into_iter().enumerate() {

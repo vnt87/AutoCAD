@@ -68,7 +68,7 @@ impl ExternalHost for AppHost {
         v
     }
 
-    /// Another SOMA window is another process of this program with `--soma-window` and the model (`.soma` file or folder)
+    /// Another LazyCAD window is another process of this program with `--soma-window` and the model (`.soma` file or folder)
     /// or the name of a new model; headless windows start without showing themselves.
     fn new_window(&self, what: NewWindow, headless: bool) -> Option<u32> {
         let (target, create) = match what {
@@ -134,7 +134,7 @@ fn render_route(host: &AppHost, body: &Value) -> (u16, Value) {
     let Some(dir) = host.model_dir() else {
         return (
             409,
-            json!({"ok": false, "error": crate::i18n::tr("No model is open in this SOMA window.")}),
+            json!({"ok": false, "error": crate::i18n::tr("No model is open in this LazyCAD window.")}),
         );
     };
     soma_core::render::submit(std::path::Path::new(&dir), body, true)

@@ -1337,7 +1337,7 @@ impl SomaApp {
                         .text_size(px(22.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(TX))
-                        .child(crate::i18n::tr("SOMA")),
+                        .child(crate::i18n::tr("LazyCAD")),
                 )
                 .child(div().text_color(c(ACC)).child(icon("spin", 22.)))
                 .into_any_element(),

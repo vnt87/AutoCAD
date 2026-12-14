@@ -1358,7 +1358,7 @@ impl SomaApp {
                             .text_size(px(12.))
                             .text_color(c(TX3))
                             .child(crate::tf!(
-                                "SOMA does not draw a {} itself yet. Your system opens it.",
+                                "LazyCAD does not draw a {} itself yet. Your system opens it.",
                                 what
                             )),
                     )
@@ -1453,7 +1453,7 @@ impl SomaApp {
                     }
                     Err(_) => {
                         t.disk_changed = Some(crate::tf!(
-                            "{} was removed or renamed outside SOMA. Your text is still here.",
+                            "{} was removed or renamed outside LazyCAD. Your text is still here.",
                             rel
                         ));
                         notify = true;

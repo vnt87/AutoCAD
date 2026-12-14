@@ -818,7 +818,7 @@ impl SomaApp {
                 entry(
                     "exp-cq",
                     crate::i18n::tr("As CadQuery script ..."),
-                    crate::i18n::tr("A plain script that runs in CadQuery without SOMA, a folder when the model has parts."),
+                    crate::i18n::tr("A plain script that runs in CadQuery without LazyCAD, a folder when the model has parts."),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.export_cadquery(window, cx)
@@ -890,7 +890,7 @@ impl SomaApp {
                     }))
                 };
                 p = p
-                    .child(text(crate::tf!("\u{201c}{}\u{201d} is a SOMA model. Insert it as a component of this model, or add the file to inputs/?", name)))
+                    .child(text(crate::tf!("\u{201c}{}\u{201d} is a LazyCAD model. Insert it as a component of this model, or add the file to inputs/?", name)))
                     .child(
                         div()
                             .text_size(px(12.))

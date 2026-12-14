@@ -9,8 +9,13 @@ use gpui::{
 
 include!("icons_gen.rs");
 
-/// Icons that exist only in the Rust app (not in the Electron `icons.ts`, so not in `icons_gen.rs`): the theme toggle.
+/// Icons that exist only in the Rust app (not in the Electron `icons.ts`, so not in `icons_gen.rs`): the theme toggle. The
+/// logo is here too and wins over the Electron one in `icons_gen.rs`: the cube of LazyCAD with its sleepy "z".
 const EXTRA: &[(&str, &str)] = &[
+    (
+        "icons/logo.svg",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"black\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M10.5 3.7 17.4 7.7 10.5 11.7 3.6 7.7z\" fill=\"black\"/><path d=\"M10.5 3.7 17.4 7.7v8L10.5 19.7 3.6 15.7v-8z\"/><path d=\"M3.6 7.7 10.5 11.7l6.9-4M10.5 11.7v8\"/><path d=\"M15.5 1h5l-5 4.5h5\"/></svg>",
+    ),
     (
         "icons/sun.svg",
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"black\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6\"/></svg>",
@@ -21,22 +26,22 @@ const EXTRA: &[(&str, &str)] = &[
     ),
 ];
 
-/// The app's assets: only the icons. (gpui-component's own icon set is not bundled, SOMA draws its own.)
+/// The app's assets: only the icons. (gpui-component's own icon set is not bundled, LazyCAD draws its own.)
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        Ok(ICONS
+        Ok(EXTRA
             .iter()
-            .chain(EXTRA)
+            .chain(ICONS)
             .find(|(p, _)| *p == path)
             .map(|(_, s)| Cow::Borrowed(s.as_bytes())))
     }
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
-        Ok(ICONS
+        Ok(EXTRA
             .iter()
-            .chain(EXTRA)
+            .chain(ICONS)
             .filter(|(p, _)| p.starts_with(path))
             .map(|(p, _)| SharedString::from(*p))
             .collect())

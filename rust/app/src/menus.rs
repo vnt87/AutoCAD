@@ -7,11 +7,11 @@ use gpui::{Menu, MenuItem};
 pub fn menus() -> Vec<Menu> {
     vec![
         Menu {
-            name: tr("SOMA").into(),
+            name: tr("LazyCAD").into(),
             items: vec![
                 MenuItem::action(tr("Settings"), app::ToggleSettings),
                 MenuItem::separator(),
-                MenuItem::action(tr("Quit SOMA"), app::Quit),
+                MenuItem::action(tr("Quit LazyCAD"), app::Quit),
             ],
         },
         Menu {

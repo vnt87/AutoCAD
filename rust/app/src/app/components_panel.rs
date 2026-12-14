@@ -1,4 +1,4 @@
-//! The Components side panel: other SOMA models inside this one (discussion #21). The Electron app shows them in the
+//! The Components side panel: other LazyCAD models inside this one (discussion #21). The Electron app shows them in the
 //! structure tree (`tree.ts`) with a state chip per component and its context menu; here they also have a panel of their
 //! own, with the same states and actions (insert linked or as a copy, update, relink, unlink, open the original).
 //! The logic is `soma-core::components`; the questions before anything is replaced stay with the shell (`Decision`).
@@ -51,7 +51,7 @@ pub fn summary(list: &[Value]) -> (usize, usize, usize, usize) {
 }
 
 impl SomaApp {
-    /// Opens the original of a component in a SOMA window of its own: a second process of this app, which finds out by
+    /// Opens the original of a component in a LazyCAD window of its own: a second process of this app, which finds out by
     /// itself whether the model is open elsewhere (`openlock`).
     fn open_original(&mut self, name: &str, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
@@ -105,7 +105,7 @@ impl SomaApp {
                 .pt(px(10.))
                 .text_size(px(12.))
                 .text_color(c(TX3))
-                .child(crate::i18n::tr("Other SOMA models inside this one. Linked: follows the original. Copy: independent.")),
+                .child(crate::i18n::tr("Other LazyCAD models inside this one. Linked: follows the original. Copy: independent.")),
         );
         col = col.child(
             div()

@@ -1,5 +1,5 @@
-//! The agent area (`renderer/terminals.ts`, the tabs part of `renderer/main.ts`): one tab strip with SOMA AI and the
-//! terminals of the open model, a + menu (SOMA AI, a found agent, an empty terminal, the path for an agent app), the tabs that
+//! The agent area (`renderer/terminals.ts`, the tabs part of `renderer/main.ts`): one tab strip with LazyCAD AI and the
+//! terminals of the open model, a + menu (LazyCAD AI, a found agent, an empty terminal, the path for an agent app), the tabs that
 //! `open.tabs` asks for when a model opens, and "Send to agent", which reaches a terminal and always the clipboard.
 //!
 //! The terminals are plain shells in the model folder (E19); an agent is a command typed into one. They live in `AgentTabsUi`
@@ -55,7 +55,7 @@ impl Render for DragGhost {
 
 pub struct AgentTabsUi {
     tabs: Vec<TermTab>,
-    /// SOMA AI has a tab (it can be closed; the + menu brings it back).
+    /// LazyCAD AI has a tab (it can be closed; the + menu brings it back).
     ai_tab: bool,
     front: Front,
     /// Order of use, the newest last: "Send to agent" goes to the terminal used last that still runs.
@@ -73,7 +73,7 @@ pub struct AgentTabsUi {
     /// A mouse button is down in the pane at this cell (row, column, right half): the selection starts on the first move.
     press: Option<(usize, usize, bool)>,
     selecting: bool,
-    /// For `agent_tick` (A10): what SOMA AI did at the last look.
+    /// For `agent_tick` (A10): what LazyCAD AI did at the last look.
     last_running: bool,
     last_questions: usize,
 }
@@ -99,7 +99,7 @@ impl AgentTabsUi {
         }
     }
 
-    /// Ends every terminal (the model changes or closes). SOMA AI's tab stays as it is.
+    /// Ends every terminal (the model changes or closes). LazyCAD AI's tab stays as it is.
     pub fn close_all(&mut self) {
         self.tabs.clear();
         self.used.clear();
@@ -159,7 +159,7 @@ impl AgentTabsUi {
 /// The where of one "Send to agent": the choice is pure so it can be tested without a window.
 #[derive(Debug, PartialEq, Eq)]
 pub enum InsertRoute {
-    /// Into the SOMA AI input.
+    /// Into the LazyCAD AI input.
     Chat,
     /// Into this terminal (it comes to the front).
     Terminal(u64),
@@ -167,7 +167,7 @@ pub enum InsertRoute {
     ClipboardOnly,
 }
 
-/// Electron's `insertToAgent`: SOMA AI when it is in front; else the terminal in use that still runs; else SOMA AI when its
+/// Electron's `insertToAgent`: LazyCAD AI when it is in front; else the terminal in use that still runs; else LazyCAD AI when its
 /// tab is open; else just the clipboard.
 pub fn route_insert(front: Front, ai_tab: bool, terminal: Option<u64>) -> InsertRoute {
     if front == Front::Ai && ai_tab {
@@ -183,7 +183,7 @@ pub fn route_insert(front: Front, ai_tab: bool, terminal: Option<u64>) -> Insert
 /// A tab's name as the strip shows it (`openTabTitle`).
 pub fn open_tab_title(t: &Value) -> String {
     match t["kind"].as_str().unwrap_or("") {
-        "ai" => crate::i18n::tr("SOMA AI").into(),
+        "ai" => crate::i18n::tr("LazyCAD AI").into(),
         "terminal" => "Terminal".into(),
         "agent" => KNOWN_AGENTS
             .iter()
@@ -224,7 +224,7 @@ pub fn open_tab_command(t: &Value) -> Option<String> {
     }
 }
 
-/// A card that waits for the person's answer (SOMA AI asks, or needs a permission).
+/// A card that waits for the person's answer (LazyCAD AI asks, or needs a permission).
 fn is_question(i: &ChatItem) -> bool {
     matches!(
         i,
@@ -367,7 +367,7 @@ impl SomaApp {
     fn close_agent_tab(&mut self, f: Front, window: &mut Window, cx: &mut Context<Self>) {
         match f {
             Front::Ai => {
-                // Closing ends SOMA AI of this model. The conversation stays on disk, the + menu brings it back
+                // Closing ends LazyCAD AI of this model. The conversation stays on disk, the + menu brings it back
                 self.drop_agent();
                 self.agent_ui.ai_tab = false;
                 if self.agent_ui.front == Front::Ai {
@@ -401,7 +401,7 @@ impl SomaApp {
         cx.notify();
     }
 
-    /// SOMA AI to the front, its tab shown (the + menu, a question, "Send to agent" with no terminal).
+    /// LazyCAD AI to the front, its tab shown (the + menu, a question, "Send to agent" with no terminal).
     pub(super) fn show_ai_tab(&mut self, cx: &mut Context<Self>) {
         self.agent_open = true;
         let was_closed = !self.agent_ui.ai_tab;
@@ -455,7 +455,7 @@ impl SomaApp {
     }
 
     /// "Send to agent": the text goes into the input line of the agent (not sent, the person presses Enter) and always onto
-    /// the clipboard, because an agent app outside SOMA is reached only that way (E11).
+    /// the clipboard, because an agent app outside LazyCAD is reached only that way (E11).
     pub(super) fn insert_to_agent(
         &mut self,
         text: String,
@@ -488,7 +488,7 @@ impl SomaApp {
                 self.chat_input
                     .update(cx, |s, cx| s.set_value(next, window, cx));
                 self.say(
-                    crate::i18n::tr("Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard."),
+                    crate::i18n::tr("Added to the input of LazyCAD AI. Enter sends it. Also copied to the clipboard."),
                     cx,
                 );
             }
@@ -519,8 +519,8 @@ impl SomaApp {
         cx.notify();
     }
 
-    /// The model's folder on the clipboard, for an agent app outside SOMA (Claude Desktop, the Codex app): it opens the folder
-    /// there and SOMA shows what it changes.
+    /// The model's folder on the clipboard, for an agent app outside LazyCAD (Claude Desktop, the Codex app): it opens the folder
+    /// there and LazyCAD shows what it changes.
     pub(super) fn copy_agent_path(&mut self, cx: &mut Context<Self>) {
         let Some(m) = &self.model else {
             return self.say(crate::i18n::tr("No model is open."), cx);
@@ -534,7 +534,7 @@ impl SomaApp {
         );
     }
 
-    /// A10: SOMA AI starting to work or asking something opens the agent area with its tab in front. Called every 100 ms.
+    /// A10: LazyCAD AI starting to work or asking something opens the agent area with its tab in front. Called every 100 ms.
     pub(super) fn agent_tick(&mut self, cx: &mut Context<Self>) {
         let running = self.chat.running || self.ai_starting;
         let questions = self.chat.items.iter().filter(|i| is_question(i)).count();
@@ -627,7 +627,7 @@ impl SomaApp {
                     .child(
                         div()
                             .font_weight(FontWeight::MEDIUM)
-                            .child(crate::i18n::tr("SOMA AI")),
+                            .child(crate::i18n::tr("LazyCAD AI")),
                     )
                     .child(closer("tab-ai-x".into()).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
@@ -750,7 +750,7 @@ impl SomaApp {
             .into_any_element()
     }
 
-    /// The + menu: SOMA AI, the agents that are installed, an empty terminal, and the path for an agent app.
+    /// The + menu: LazyCAD AI, the agents that are installed, an empty terminal, and the path for an agent app.
     fn agent_menu(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.agent_ui.menu {
             return None;
@@ -804,7 +804,7 @@ impl SomaApp {
                             div()
                                 .flex()
                                 .flex_col()
-                                .child(crate::i18n::tr("SOMA AI"))
+                                .child(crate::i18n::tr("LazyCAD AI"))
                                 .child(div().text_size(px(11.)).text_color(c(TX3)).child(
                                     crate::i18n::tr("Built in. A chat, no terminal needed."),
                                 )),
@@ -870,7 +870,7 @@ impl SomaApp {
                             .flex()
                             .flex_col()
                             .child(crate::i18n::tr("Copy path for agent app"))
-                            .child(div().text_size(px(11.)).text_color(c(TX3)).child(crate::i18n::tr("For Claude Desktop, the Codex app and others: open this folder there. SOMA shows their changes."))),
+                            .child(div().text_size(px(11.)).text_color(c(TX3)).child(crate::i18n::tr("For Claude Desktop, the Codex app and others: open this folder there. LazyCAD shows their changes."))),
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.agent_ui.menu = false;
@@ -1232,7 +1232,7 @@ impl SomaApp {
                     )
                 ));
                 self.agent_ui.menu = false;
-                // closing: the front terminal goes, a neighbour or SOMA AI comes forward
+                // closing: the front terminal goes, a neighbour or LazyCAD AI comes forward
                 let id = self.agent_ui.tabs[0].id;
                 self.close_agent_tab(Front::Term(id), window, cx);
                 note(format!(
@@ -1242,13 +1242,13 @@ impl SomaApp {
                 ));
                 self.close_agent_tab(Front::Ai, window, cx);
                 note(format!(
-                    "A01 closed SOMA AI: tab {}, front {}",
+                    "A01 closed LazyCAD AI: tab {}, front {}",
                     self.agent_ui.ai_tab,
                     format!("{:?}", self.agent_ui.front)
                 ));
                 self.show_ai_tab(cx);
                 note(format!(
-                    "A02 + menu SOMA AI: tab {}, front {}",
+                    "A02 + menu LazyCAD AI: tab {}, front {}",
                     self.agent_ui.ai_tab,
                     format!("{:?}", self.agent_ui.front)
                 ));
@@ -1265,7 +1265,7 @@ mod tests {
 
     #[test]
     fn titles_and_commands_of_open_tabs() {
-        assert_eq!(open_tab_title(&json!({"kind": "ai"})), "SOMA AI");
+        assert_eq!(open_tab_title(&json!({"kind": "ai"})), "LazyCAD AI");
         assert_eq!(open_tab_title(&json!({"kind": "terminal"})), "Terminal");
         assert_eq!(
             open_tab_title(&json!({"kind": "agent", "agent": "claude"})),
@@ -1304,7 +1304,7 @@ mod tests {
         assert_eq!(
             route_insert(Front::Term(3), true, None),
             Chat,
-            "all terminals ended: SOMA AI"
+            "all terminals ended: LazyCAD AI"
         );
         assert_eq!(route_insert(Front::Term(3), false, None), ClipboardOnly);
         assert_eq!(
