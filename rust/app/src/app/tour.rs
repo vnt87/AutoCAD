@@ -262,6 +262,7 @@ impl SomaApp {
     pub(super) fn tour_card_ui(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let i = self.tour?;
         let (title, text) = Self::TOUR[i.min(Self::TOUR.len() - 1)];
+        let (title, text) = (crate::i18n::tr(title), crate::i18n::tr(text));
         let last = i + 1 >= Self::TOUR.len();
         let done = self.tour_done(i);
         Some(
@@ -283,7 +284,7 @@ impl SomaApp {
                             div()
                                 .text_xs()
                                 .text_color(cx.theme().muted_foreground)
-                                .child(format!("Step {} of {}", i + 1, Self::TOUR.len())),
+                                .child(crate::tf!("Step {} of {}", i + 1, Self::TOUR.len())),
                         )
                         .when(done, |d| {
                             d.child(
@@ -291,7 +292,7 @@ impl SomaApp {
                                     .text_xs()
                                     .font_weight(FontWeight::MEDIUM)
                                     .text_color(c(OK))
-                                    .child("\u{2713} Done"),
+                                    .child(crate::i18n::tr("\u{2713} Done")),
                             )
                         }),
                 )
@@ -311,7 +312,7 @@ impl SomaApp {
                             Button::new("tour-skip")
                                 .small()
                                 .ghost()
-                                .label("Skip")
+                                .label(crate::i18n::tr("Skip"))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.tour = None;
                                     cx.notify();
@@ -322,7 +323,7 @@ impl SomaApp {
                             Button::new("tour-back")
                                 .small()
                                 .ghost()
-                                .label("Back")
+                                .label(crate::i18n::tr("Back"))
                                 .when(i == 0, |b| b.disabled(true))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.tour = this.tour.map(|i| i.saturating_sub(1));
@@ -333,7 +334,7 @@ impl SomaApp {
                             Button::new("tour-next")
                                 .small()
                                 .primary()
-                                .label(if last { "Done" } else { "Next" })
+                                .label(if last { crate::i18n::tr("Done") } else { crate::i18n::tr("Next") })
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.tour = match this.tour {
                                         Some(i) if i + 1 < Self::TOUR.len() => Some(i + 1),

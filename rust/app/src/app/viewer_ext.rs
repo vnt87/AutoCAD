@@ -78,8 +78,8 @@ pub(super) fn build_error_json(dir: &Path) -> Option<Value> {
     }
     let e = &last["error"];
     Some(json!({
-        "kind": e["kind"].as_str().unwrap_or("Error"),
-        "message": e["message"].as_str().unwrap_or("The build failed."),
+        "kind": e["kind"].as_str().unwrap_or(crate::i18n::tr("Error")),
+        "message": e["message"].as_str().unwrap_or(crate::i18n::tr("The build failed.")),
         "file": e["file"].as_str(),
         "line": e["line"].as_i64(),
         "traceback": e["traceback"].as_str().unwrap_or(""),
@@ -96,7 +96,7 @@ pub(super) fn version_banner(versions: &[soma_core::git::Commit], hash: &str) ->
     let when = c.date.replace('T', " ");
     let when = when.get(..16).unwrap_or(&when);
     Some(json!({
-        "title": format!("Preview \u{b7} version {} of {}", i + 1, versions.len() + 1),
+        "title": crate::tf!("Preview \u{b7} version {} of {}", i + 1, versions.len() + 1),
         "sub": format!("{} \u{b7} {who} \u{b7} {when}", c.subject),
         "restorable": true,
     }))
@@ -105,34 +105,43 @@ pub(super) fn version_banner(versions: &[soma_core::git::Commit], hash: &str) ->
 /// The banner of a file in the viewer.
 fn file_banner(rel: &str, parts: usize, mesh: bool, fcstd: bool) -> Value {
     let kind = if mesh {
-        format!(
+        crate::tf!(
             "{} file",
             rel.rsplit('.').next().unwrap_or("").to_ascii_uppercase()
         )
     } else if fcstd {
-        "FreeCAD file".to_string()
+        crate::i18n::tr("FreeCAD file").to_string()
     } else {
-        "STEP file".to_string()
+        crate::i18n::tr("STEP file").to_string()
     };
-    let plural = if parts == 1 { "" } else { "s" };
+    let plural = crate::i18n::s(parts);
     let sub = if mesh {
-        format!("{kind} \u{b7} {parts} part{plural} \u{b7} mesh only, cannot be measured")
+        crate::tf!(
+            "{} \u{b7} {} part{} \u{b7} mesh only, cannot be measured",
+            kind,
+            parts,
+            plural
+        )
     } else if fcstd {
-        format!(
-            "FreeCAD file \u{b7} {parts} part{plural} \u{b7} visible objects as geometry, without history and links to code"
+        crate::tf!(
+            "FreeCAD file \u{b7} {} part{} \u{b7} visible objects as geometry, without history and links to code",
+            parts,
+            plural
         )
     } else {
-        format!(
-            "STEP file \u{b7} {parts} part{plural} \u{b7} shown in basic mode, without links to code"
+        crate::tf!(
+            "STEP file \u{b7} {} part{} \u{b7} shown in basic mode, without links to code",
+            parts,
+            plural
         )
     };
     json!({
-        "title": format!("Viewing {rel}"),
+        "title": crate::tf!("Viewing {}", rel),
         "sub": sub,
         "hint": if mesh {
-            "Section and explode work as usual. Builds of your model wait until you go back."
+            crate::i18n::tr("Section and explode work as usual. Builds of your model wait until you go back.")
         } else {
-            "Measure, section and explode work as usual. Builds of your model wait until you go back."
+            crate::i18n::tr("Measure, section and explode work as usual. Builds of your model wait until you go back.")
         },
     })
 }
@@ -215,7 +224,10 @@ impl SomaApp {
         match (op, stage) {
             ("cards_demo", 1) => {
                 state().selftest = 2;
-                self.ext_send(cx, viewer::ViewerMessage::Raw(json!({"type": "measure_demo"})));
+                self.ext_send(
+                    cx,
+                    viewer::ViewerMessage::Raw(json!({"type": "measure_demo"})),
+                );
             }
             ("selftest_result", 2) => {
                 state().selftest = 3;
@@ -372,7 +384,7 @@ impl SomaApp {
             }
             other => {
                 if !self.tools_op(other, msg, cx) {
-                    self.say(format!("Viewer: unknown request {other}"), cx)
+                    self.say(crate::tf!("Viewer: unknown request {}", other), cx)
                 }
             }
         }
@@ -415,7 +427,11 @@ impl SomaApp {
 
     fn ext_measure(&mut self, op: String, msg: &Value, rid: u64, cx: &mut Context<Self>) {
         let Some(m) = &self.model else {
-            return self.ext_reply(rid, json!({"ok": false, "error": "No model is open."}), cx);
+            return self.ext_reply(
+                rid,
+                json!({"ok": false, "error": crate::i18n::tr("No model is open.")}),
+                cx,
+            );
         };
         let dir = m.dir.clone();
         let previews_dir = previews::model_previews(&self.ws.dirs.previews(), &m.id);
@@ -450,7 +466,9 @@ impl SomaApp {
             st.job
         };
         self.say(
-            "Loading the preview ... a version is converted the first time you look at it.",
+            crate::i18n::tr(
+                "Loading the preview ... a version is converted the first time you look at it.",
+            ),
             cx,
         );
         let want = hash.clone();
@@ -492,7 +510,7 @@ impl SomaApp {
             st.job += 1;
             st.loading = false;
         }
-        self.say("Cancelled. Nothing was changed.", cx);
+        self.say(crate::i18n::tr("Cancelled. Nothing was changed."), cx);
     }
 
     fn show_version(&mut self, hash: &str, previews_dir: &Path, cx: &mut Context<Self>) {
@@ -509,7 +527,7 @@ impl SomaApp {
         self.ext_banners(cx);
         self.ext_build_error(cx);
         self.say(
-            "Preview of an older version. Your current work stays unchanged.",
+            crate::i18n::tr("Preview of an older version. Your current work stays unchanged."),
             cx,
         );
     }
@@ -540,7 +558,7 @@ impl SomaApp {
         let Some(m) = &self.model else { return };
         let abs = match soma_core::paths::resolve_inside(&m.dir, rel) {
             Ok(p) => p,
-            Err(_) => return self.say("The file is outside the project.", cx),
+            Err(_) => return self.say(crate::i18n::tr("The file is outside the project."), cx),
         };
         let (dir, id) = (m.dir.clone(), m.id.clone());
         let previews_dir = previews::model_previews(&self.ws.dirs.previews(), &id);
@@ -554,7 +572,7 @@ impl SomaApp {
         };
         let base = rel.rsplit('/').next().unwrap_or(rel).to_string();
         self.say(
-            format!("Loading {base} ... large files can take a while."),
+            crate::tf!("Loading {} ... large files can take a while.", base),
             cx,
         );
         let rel = rel.to_string();
@@ -590,9 +608,9 @@ impl SomaApp {
                         );
                         this.ext_banners(cx);
                         this.ext_build_error(cx);
-                        this.say(format!("Viewing {rel} (read only)."), cx);
+                        this.say(crate::tf!("Viewing {} (read only).", rel), cx);
                     }
-                    Err(e) => this.say(format!("{base} cannot be shown: {e}"), cx),
+                    Err(e) => this.say(crate::tf!("{} cannot be shown: {}", base, e), cx),
                 }
             });
         })
@@ -610,12 +628,14 @@ fn run_measure(op: &str, msg: &Value, project: &Path, previews_dir: &Path, pytho
         };
     }
     let Some(folder) = measure::measure_folder(project, previews_dir, &msg["source"]) else {
-        return json!({"ok": false, "error": "Unknown source for the measurement."});
+        return json!({"ok": false, "error": crate::i18n::tr("Unknown source for the measurement.")});
     };
     let m = if op == "measure_prepare" {
         match msg["build"].as_str() {
             Some(b) => svc.prepare(&folder, b),
-            None => return json!({"ok": false, "error": "Invalid measurement request."}),
+            None => {
+                return json!({"ok": false, "error": crate::i18n::tr("Invalid measurement request.")});
+            }
         }
     } else {
         match measure::clean_request(&msg["req"]) {

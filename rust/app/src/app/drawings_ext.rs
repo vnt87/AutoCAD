@@ -155,7 +155,7 @@ fn inches(mm: f64) -> String {
 
 fn where_(file: Option<&str>, line: Option<i64>) -> String {
     match (file, line) {
-        (Some(f), Some(l)) if l > 0 => format!("{f} line {l}"),
+        (Some(f), Some(l)) if l > 0 => crate::tf!("{} line {}", f, l),
         (Some(f), _) => f.to_string(),
         _ => String::new(),
     }
@@ -198,14 +198,16 @@ pub fn sheet_note(e: &Value) -> String {
     let pdf = e["pdf"].as_str().unwrap_or("");
     let src = where_(e["file"].as_str(), e["line"].as_i64());
     format!(
-        "[Drawing: \"{}\" ({}), {pdf}{}{warn}] ",
+        "[Drawing: \"{}\" ({}), {}{}{}] ",
         e["name"].as_str().unwrap_or(""),
         if src.is_empty() { pdf.to_string() } else { src },
+        pdf,
         if e["stale"] == true {
-            ", older than the code"
+            crate::i18n::tr(", older than the code")
         } else {
             ""
         },
+        warn
     )
 }
 
@@ -221,9 +223,11 @@ pub fn hit_note(e: &Value, hit: &Hit) -> String {
                 v["line"].as_i64(),
             );
             format!(
-                "[Drawing \"{name}\", {} \"{}\" ({at}), scale {}] ",
+                "[Drawing \"{}\", {} \"{}\" ({}), scale {}] ",
+                name,
                 kind,
                 v["name"].as_str().unwrap_or(""),
+                at,
                 v["scale"].as_str().unwrap_or("")
             )
         }
@@ -234,7 +238,7 @@ pub fn hit_note(e: &Value, hit: &Hit) -> String {
             let value = if d["kind"] == "angle" {
                 format!("{}\u{b0}", fmt3(v))
             } else if e["units"] == "in" {
-                format!("{} mm ({} in)", fmt3(v), inches(v))
+                crate::tf!("{} mm ({} in)", fmt3(v), inches(v))
             } else {
                 format!("{} mm", fmt3(v))
             };
@@ -243,9 +247,12 @@ pub fn hit_note(e: &Value, hit: &Hit) -> String {
                 d["line"].as_i64(),
             );
             format!(
-                "[Drawing \"{name}\", dimension {} in view \"{}\" ({at}), measured {value}] ",
+                "[Drawing \"{}\", dimension {} in view \"{}\" ({}), measured {}] ",
+                name,
                 d["label"].as_str().unwrap_or(""),
-                d["view"].as_str().unwrap_or("")
+                d["view"].as_str().unwrap_or(""),
+                at,
+                value
             )
         }
     }
@@ -260,9 +267,9 @@ pub fn hit_title(e: &Value, hit: &Hit) -> (String, String) {
             let kind = v["kind"].as_str().unwrap_or("view");
             let name = v["name"].as_str().unwrap_or("");
             let title = match kind {
-                "view" => format!("View {name}"),
-                "section" => format!("Section {name}"),
-                "detail" => format!("Detail {name}"),
+                "view" => crate::tf!("View {}", name),
+                "section" => crate::tf!("Section {}", name),
+                "detail" => crate::tf!("Detail {}", name),
                 k => format!("{k} {name}"),
             };
             let parts: Vec<&str> = v["parts"]
@@ -287,16 +294,17 @@ pub fn hit_title(e: &Value, hit: &Hit) -> (String, String) {
         Hit::Dim(i) => {
             let d = &e["dims"][*i];
             let kind = match d["kind"].as_str().unwrap_or("") {
-                "linear" => "Length",
-                "diameter" => "Diameter",
-                "radius" => "Radius",
-                "angle" => "Angle",
+                "linear" => crate::i18n::tr("Length"),
+                "diameter" => crate::i18n::tr("Diameter"),
+                "radius" => crate::i18n::tr("Radius"),
+                "angle" => crate::i18n::tr("Angle"),
                 k => k,
             };
             (
                 d["label"].as_str().unwrap_or("").to_string(),
-                format!(
-                    "{kind} in {} \u{b7} measured {}",
+                crate::tf!(
+                    "{} in {} \u{b7} measured {}",
+                    kind,
                     d["view"].as_str().unwrap_or(""),
                     measured(d, units)
                 ),
@@ -453,14 +461,16 @@ impl SomaApp {
         div()
             .flex()
             .gap(px(4.))
-            .child(chip("dw-one", "One sheet", !all).on_click(cx.listener(
-                |_, _: &ClickEvent, _, cx| {
-                    ext(|e| e.all = false);
-                    cx.notify();
-                },
-            )))
             .child(
-                chip("dw-all-pages", "All sheets", all).on_click(cx.listener(
+                chip("dw-one", crate::i18n::tr("One sheet"), !all).on_click(cx.listener(
+                    |_, _: &ClickEvent, _, cx| {
+                        ext(|e| e.all = false);
+                        cx.notify();
+                    },
+                )),
+            )
+            .child(
+                chip("dw-all-pages", crate::i18n::tr("All sheets"), all).on_click(cx.listener(
                     |_, _: &ClickEvent, _, cx| {
                         ext(|e| e.all = true);
                         cx.notify();
@@ -484,11 +494,14 @@ impl SomaApp {
         let note = hit_note(sheet, &sel.hit);
         let mut lines: Vec<(String, u32)> = Vec::new();
         if sheet["linked"] == false {
-            lines.push(("Built with an older soma: only the direction is known. Rebuild the drawing to zoom to its parts, cut sections and click dimensions.".into(), WARN));
+            lines.push((crate::i18n::tr("Built with an older soma: only the direction is known. Rebuild the drawing to zoom to its parts, cut sections and click dimensions.").into(), WARN));
         }
         if sheet["stale"] == true {
             lines.push((
-                "The sheet is older than the code: in 3D it may not match the model.".into(),
+                crate::i18n::tr(
+                    "The sheet is older than the code: in 3D it may not match the model.",
+                )
+                .into(),
                 WARN,
             ));
         }
@@ -535,8 +548,11 @@ impl SomaApp {
         for (t, col) in lines {
             card = card.child(div().text_size(px(11.)).text_color(c(col)).child(t));
         }
-        let code =
-            chip("dw-card-code", "Code", false).opacity(if src.is_some() { 1.0 } else { 0.4 });
+        let code = chip("dw-card-code", crate::i18n::tr("Code"), false).opacity(if src.is_some() {
+            1.0
+        } else {
+            0.4
+        });
         card = card.child(
             div()
                 .flex()
@@ -551,11 +567,11 @@ impl SomaApp {
                 )
                 .child(div().flex_1())
                 .child(
-                    chip("dw-card-agent", "Send to agent", true).on_click(cx.listener(
-                        move |this, _: &ClickEvent, window, cx| {
+                    chip("dw-card-agent", crate::i18n::tr("Send to agent"), true).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.insert_to_agent(note.clone(), window, cx)
-                        },
-                    )),
+                        }),
+                    ),
                 ),
         );
         Some(card.into_any_element())
@@ -572,11 +588,14 @@ impl SomaApp {
             .flex()
             .gap(px(4.))
             .child(
-                chip("dw-sheet-agent", "Send sheet to agent", false).on_click(cx.listener(
-                    move |this, _: &ClickEvent, window, cx| {
-                        this.insert_to_agent(note.clone(), window, cx)
-                    },
-                )),
+                chip(
+                    "dw-sheet-agent",
+                    crate::i18n::tr("Send sheet to agent"),
+                    false,
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.insert_to_agent(note.clone(), window, cx)
+                })),
             )
             .into_any_element()
     }
@@ -638,7 +657,9 @@ impl SomaApp {
                                 DxfResult::Failed { error, .. } | DxfResult::Gone { error } => {
                                     Err(error)
                                 }
-                                DxfResult::Unchanged { .. } => Err("not drawn".into()),
+                                DxfResult::Unchanged { .. } => {
+                                    Err(crate::i18n::tr("not drawn").into())
+                                }
                             });
                         });
                         cx.notify();
@@ -668,12 +689,12 @@ impl SomaApp {
         for (i, s) in sheets.iter().enumerate() {
             let id = s["id"].as_str().unwrap_or("").to_string();
             let name = s["name"].as_str().unwrap_or("").to_string();
-            let meta = format!(
+            let meta = crate::tf!(
                 "{} \u{b7} scale {}{}",
                 s["size"].as_str().unwrap_or(""),
                 s["scale"].as_str().unwrap_or(""),
                 if s["stale"] == true {
-                    " \u{b7} older than the code"
+                    crate::i18n::tr(" \u{b7} older than the code")
                 } else {
                     ""
                 }
@@ -708,19 +729,21 @@ impl SomaApp {
                     .p(px(10.))
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("Drawing the sheet ...")
+                    .child(crate::i18n::tr("Drawing the sheet ..."))
                     .into_any_element(),
                 None if s["dxf"].as_str().is_none() => div()
                     .p(px(10.))
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("No DXF for this sheet; open it alone to see its picture.")
+                    .child(crate::i18n::tr(
+                        "No DXF for this sheet; open it alone to see its picture.",
+                    ))
                     .into_any_element(),
                 None => div()
                     .p(px(10.))
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("Waiting ...")
+                    .child(crate::i18n::tr("Waiting ..."))
                     .into_any_element(),
             };
             let pick = id.clone();
@@ -752,7 +775,12 @@ impl SomaApp {
                             )
                             .child(div().text_size(px(11.)).text_color(c(TX3)).child(meta))
                             .child(div().flex_1())
-                            .child(div().text_size(px(11.)).text_color(c(ACC_TX)).child("Open")),
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(c(ACC_TX))
+                                    .child(crate::i18n::tr("Open")),
+                            ),
                     )
                     .child(div().h(px(PAGE_H)).w_full().bg(c(S3)).child(body)),
             );

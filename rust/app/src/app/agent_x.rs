@@ -63,8 +63,12 @@ impl AgentUi {
             open_details: HashSet::new(),
             picks: HashMap::new(),
             owns: HashMap::new(),
-            session_q: cx.new(|cx| InputState::new(window, cx).placeholder("Search conversations")),
-            model_q: cx.new(|cx| InputState::new(window, cx).placeholder("Search models")),
+            session_q: cx.new(|cx| {
+                InputState::new(window, cx).placeholder(crate::i18n::tr("Search conversations"))
+            }),
+            model_q: cx.new(|cx| {
+                InputState::new(window, cx).placeholder(crate::i18n::tr("Search models"))
+            }),
             note_seen: note_file(user_data).exists(),
             note_forced: false,
             signed_in: !soma_core::aiauth::accounts(&user_data.join("somaai")).is_empty(),
@@ -87,7 +91,7 @@ fn tool_label(name: &str, state: &ToolState, args: &Value) -> (String, Option<St
     match state {
         ToolState::Running => (
             if args.is_null() {
-                "Getting ready \u{2026}".into()
+                crate::i18n::tr("Getting ready \u{2026}").into()
             } else {
                 w.run
             },
@@ -95,9 +99,12 @@ fn tool_label(name: &str, state: &ToolState, args: &Value) -> (String, Option<St
         ),
         ToolState::Done => (w.done, w.meta),
         ToolState::Failed => (w.fail, None),
-        ToolState::Denied => (format!("You did not allow this: {}", plain(&w.run)), None),
+        ToolState::Denied => (
+            crate::tf!("You did not allow this: {}", plain(&w.run)),
+            None,
+        ),
         ToolState::Stopped => (
-            format!(
+            crate::tf!(
                 "SOMA stopped this: {}. SOMA AI was told why and will do it another way.",
                 plain(&w.run)
             ),
@@ -207,11 +214,13 @@ impl SomaApp {
     /// Whether a message may go out now. Says why not in the chat, in plain words.
     pub(super) fn agent_can_send(&mut self, cx: &mut Context<Self>) -> bool {
         let why = if !self.aix.signed_in {
-            Some("Sign in first: Settings > SOMA AI.")
+            Some(crate::i18n::tr("Sign in first: Settings > SOMA AI."))
         } else if !self.aix.note_seen {
-            Some("Read the note above and press \u{201c}Got it\u{201d} first.")
+            Some(crate::i18n::tr(
+                "Read the note above and press \u{201c}Got it\u{201d} first.",
+            ))
         } else if self.chat.asking() {
-            Some("SOMA AI is waiting for your answer above.")
+            Some(crate::i18n::tr("SOMA AI is waiting for your answer above."))
         } else {
             None
         };
@@ -230,7 +239,7 @@ impl SomaApp {
         self.page = None;
         let at = soma_core::somaai_settings::TABS
             .iter()
-            .position(|n| *n == "SOMA AI")
+            .position(|n| *n == crate::i18n::tr("SOMA AI"))
             .unwrap_or(0);
         self.select_settings_tab(at, cx);
     }
@@ -260,7 +269,7 @@ impl SomaApp {
         }
         for e in item.entries() {
             if let ClipboardEntry::Image(img) = e {
-                match ext::attachment_from_bytes("Pasted picture", &img.bytes) {
+                match ext::attachment_from_bytes(crate::i18n::tr("Pasted picture"), &img.bytes) {
                     Ok(a) => self.composer.images.push(a),
                     Err(e) => self.say(e, cx),
                 }
@@ -320,7 +329,10 @@ impl SomaApp {
         }
         let v = (0..n)
             .map(|_| {
-                cx.new(|cx| InputState::new(window, cx).placeholder("Or in your own words ..."))
+                cx.new(|cx| {
+                    InputState::new(window, cx)
+                        .placeholder(crate::i18n::tr("Or in your own words ..."))
+                })
             })
             .collect();
         self.aix.owns.insert(id.to_string(), v);
@@ -423,16 +435,16 @@ impl SomaApp {
                     .text_size(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(icon("user", 18.))
-                    .child("Sign in to use SOMA AI"),
+                    .child(crate::i18n::tr("Sign in to use SOMA AI")),
             )
             .child(div().text_color(c(TX2)).child(
-                "SOMA AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do.",
+                crate::i18n::tr("SOMA AI is the built-in agent. Sign in with ChatGPT or GitHub Copilot, or paste an API key. Nothing is sent until you do."),
             ))
             .child(
                 div().child(
                     Button::new("ai-gate")
                         .primary()
-                        .label("Choose a sign-in")
+                        .label(crate::i18n::tr("Choose a sign-in"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.open_ai_settings(cx))),
                 ),
             )
@@ -453,7 +465,7 @@ impl SomaApp {
             .collect::<Vec<_>>()
             .join(" or ");
         let provider = if provider.is_empty() {
-            "the AI service".to_string()
+            crate::i18n::tr("the AI service").to_string()
         } else {
             provider
         };
@@ -482,20 +494,20 @@ impl SomaApp {
                     .text_size(px(15.))
                     .font_weight(FontWeight::MEDIUM)
                     .child(icon("shield", 18.))
-                    .child("Before you start"),
+                    .child(crate::i18n::tr("Before you start")),
             )
             .child(div().text_color(c(TX2)).child(
-                "SOMA AI works on your computer with your permissions. SOMA keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything.",
+                crate::i18n::tr("SOMA AI works on your computer with your permissions. SOMA keeps it inside this model\u{2019}s folder and stops commands that are known to be dangerous, but it can\u{2019}t catch everything."),
             ))
-            .child(item("history", "It can make mistakes.", "Every step is saved in the History, so you can go back. Files outside the model are not covered.".into()))
-            .child(item("file", "Files can contain hidden instructions.", "Only give it downloads, STEP files or PDFs from sources you trust.".into()))
-            .child(item("globe", "Your data goes to the AI provider.", format!("What you type and the files it reads are sent to {provider}.")))
-            .child(item("gauge", "It uses your plan or credit.", "Every request counts toward your plan\u{2019}s limit or costs credit.".into()))
+            .child(item("history", crate::i18n::tr("It can make mistakes."), crate::i18n::tr("Every step is saved in the History, so you can go back. Files outside the model are not covered.").into()))
+            .child(item("file", crate::i18n::tr("Files can contain hidden instructions."), crate::i18n::tr("Only give it downloads, STEP files or PDFs from sources you trust.").into()))
+            .child(item("globe", crate::i18n::tr("Your data goes to the AI provider."), crate::tf!("What you type and the files it reads are sent to {}.", provider)))
+            .child(item("gauge", crate::i18n::tr("It uses your plan or credit."), crate::i18n::tr("Every request counts toward your plan\u{2019}s limit or costs credit.").into()))
             .child(
                 div().child(
                     Button::new("ai-note-ok")
                         .primary()
-                        .label("Got it")
+                        .label(crate::i18n::tr("Got it"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.ack_note(cx))),
                 ),
             )
@@ -578,7 +590,11 @@ impl SomaApp {
                 && first.state == ToolState::Done;
             let key = first.id.clone();
             let open = self.aix.open_groups.contains(&key);
-            let link = if changes { "Show changes" } else { "Details" };
+            let link = if changes {
+                crate::i18n::tr("Show changes")
+            } else {
+                crate::i18n::tr("Details")
+            };
             let mut body = div().flex().flex_col().gap(px(6.));
             if open {
                 for m in &g.members {
@@ -699,12 +715,12 @@ impl SomaApp {
         acts = acts.child(
             Button::new(SharedString::from(format!("perm-no-{id}")))
                 .small()
-                .label("Don\u{2019}t allow")
+                .label(crate::i18n::tr("Don\u{2019}t allow"))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.answer_permission(
                         &i1,
                         deny.clone(),
-                        "Not allowed. SOMA AI was told and will try another way.",
+                        crate::i18n::tr("Not allowed. SOMA AI was told and will try another way."),
                         cx,
                     )
                 })),
@@ -718,7 +734,7 @@ impl SomaApp {
                         this.answer_permission(
                             &i2,
                             session.clone(),
-                            "Allowed until you close the model.",
+                            crate::i18n::tr("Allowed until you close the model."),
                             cx,
                         )
                     })),
@@ -728,10 +744,10 @@ impl SomaApp {
             Button::new(SharedString::from(format!("perm-yes-{id}")))
                 .small()
                 .primary()
-                .label("Allow")
+                .label(crate::i18n::tr("Allow"))
                 .disabled(once.is_none())
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.answer_permission(&i3, once.clone(), "Allowed once.", cx)
+                    this.answer_permission(&i3, once.clone(), crate::i18n::tr("Allowed once."), cx)
                 })),
         );
         let did = id.clone();
@@ -768,7 +784,7 @@ impl SomaApp {
                     .cursor_pointer()
                     .text_size(px(11.5))
                     .text_color(c(TX2))
-                    .child(format!(
+                    .child(crate::tf!(
                         "Details {}",
                         if open { "\u{25be}" } else { "\u{25b8}" }
                     ))
@@ -852,7 +868,7 @@ impl SomaApp {
                     div()
                         .text_size(px(11.5))
                         .text_color(c(TX3))
-                        .child("Pick one or more."),
+                        .child(crate::i18n::tr("Pick one or more.")),
                 );
             }
             if let Some(own) = self.aix.owns.get(&id).and_then(|o| o.get(qi)) {
@@ -864,7 +880,11 @@ impl SomaApp {
         let send = Button::new(SharedString::from(format!("ask-send-{id}")))
             .small()
             .primary()
-            .label(if one { "Send" } else { "Send answers" })
+            .label(if one {
+                crate::i18n::tr("Send")
+            } else {
+                crate::i18n::tr("Send answers")
+            })
             .disabled(!any)
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.finish_ask(&sid, true, window, cx)
@@ -872,7 +892,7 @@ impl SomaApp {
         let skip = Button::new(SharedString::from(format!("ask-skip-{id}")))
             .small()
             .ghost()
-            .label("Skip")
+            .label(crate::i18n::tr("Skip"))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.finish_ask(&kid, false, window, cx)
             }));
@@ -895,7 +915,7 @@ impl SomaApp {
                     .child(if one {
                         qs[0].question.clone()
                     } else {
-                        format!("SOMA AI has {} questions", qs.len())
+                        crate::tf!("SOMA AI has {} questions", qs.len())
                     }),
             )
             .child(blocks)
@@ -914,8 +934,10 @@ impl SomaApp {
         let (icon_name, title, body, action, button) = if crash {
             (
                 "xcirc",
-                "SOMA AI stopped unexpectedly",
-                "Your conversation and your model are kept. Starting it again usually helps.",
+                crate::i18n::tr("SOMA AI stopped unexpectedly"),
+                crate::i18n::tr(
+                    "Your conversation and your model are kept. Starting it again usually helps.",
+                ),
                 ProblemAction::Retry,
                 None,
             )
@@ -931,7 +953,7 @@ impl SomaApp {
                 Button::new(("prob-start", n))
                     .small()
                     .primary()
-                    .label("Start SOMA AI again")
+                    .label(crate::i18n::tr("Start SOMA AI again"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.restart_agent(cx))),
             );
         } else {
@@ -942,7 +964,7 @@ impl SomaApp {
                             Button::new(("prob-setup", n))
                                 .small()
                                 .primary()
-                                .label(button.unwrap_or("Choose a sign-in"))
+                                .label(button.unwrap_or(crate::i18n::tr("Choose a sign-in")))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.open_ai_settings(cx)
                                 })),
@@ -952,10 +974,14 @@ impl SomaApp {
                     acts = acts.child(
                         Button::new(("prob-retry", n))
                             .small()
-                            .label("Try again")
+                            .label(crate::i18n::tr("Try again"))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.chat_input.update(cx, |s, cx| {
-                                    s.set_value("Please continue where you stopped.", window, cx)
+                                    s.set_value(
+                                        crate::i18n::tr("Please continue where you stopped."),
+                                        window,
+                                        cx,
+                                    )
                                 });
                                 this.send_chat(window, cx);
                             })),
@@ -972,7 +998,7 @@ impl SomaApp {
                     .cursor_pointer()
                     .text_size(px(11.5))
                     .text_color(c(TX2))
-                    .child(format!(
+                    .child(crate::tf!(
                         "Details {}",
                         if open { "\u{25be}" } else { "\u{25b8}" }
                     ))
@@ -1027,11 +1053,11 @@ impl SomaApp {
     /// The quiet line of the status strip: working time while a run lasts, else the usage.
     pub(super) fn agent_status_text(&self) -> String {
         if self.ai_starting {
-            return "Starting ...".into();
+            return crate::i18n::tr("Starting ...").into();
         }
         if self.chat.running {
             let t = view::duration(self.chat.elapsed().unwrap_or(0.0));
-            return format!("Working {t} \u{b7} Esc stops");
+            return crate::tf!("Working {} \u{b7} Esc stops", t);
         }
         self.aix.usage.clone().unwrap_or_default()
     }

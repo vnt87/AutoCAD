@@ -94,6 +94,11 @@ pub enum ViewerMessage {
     /// A message of the animation and analysis overlays (`anim_*`, `result_*`, see `rust/viewer/src/anim.ts`), built by
     /// `app/anim_panel.rs` and `app/analysis_panel.rs`.
     Overlay(Value),
+    /// Theme (`"dark"` or `"light"`) and language (`"en"` or `"vi"`) of the interface, sent when the page is ready and on every change.
+    Appearance {
+        theme: String,
+        lang: String,
+    },
 }
 
 /// A project file of the open model as the viewer's address.
@@ -152,6 +157,9 @@ impl ViewerMessage {
                 json!({"type": "units", "decimals": decimals, "units": units})
             }
             Self::Overlay(v) => v.clone(),
+            Self::Appearance { theme, lang } => {
+                json!({"type": "appearance", "theme": theme, "lang": lang})
+            }
         }
     }
 

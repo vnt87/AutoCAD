@@ -2,3 +2,35 @@
 html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); }
 #app { position:fixed; inset:0; display:block; }
 #viewer { position:absolute; inset:0; min-height:0; }
+
+/* Light mode (Settings, appearance): the app sends {type:'appearance', theme} and main.ts sets data-theme on <html>. The
+   variables below repeat the light palette of rust/app/src/theme.rs; the rules after them replace the dark colours that
+   viewer.css (generated from the Electron app, never edited) writes out literally. */
+:root[data-theme=light] {
+  color-scheme:light;
+  --bg:#f4f5f8; --s1:#ffffff; --s2:#eff1f5; --s3:#e2e6ed; --line:#dde1e8; --line2:#cbd2dc;
+  --tx:#1b2027; --tx2:#495360; --tx3:#6f7a87; --term:#eceff3;
+  --acc:#e5800f; --acc-tx:#b25400; --acc-tint:rgba(229,128,15,.14); --acc-line:rgba(229,128,15,.45);
+  --vio:#5560d9; --vio-tint:rgba(85,96,217,.12);
+  --ok:#1a8f52; --warn:#a87a00; --err:#d23f3a; --err-tint:rgba(210,63,58,.10);
+  --shadow:0 10px 30px rgba(40,50,70,.18);
+}
+:root[data-theme=light] #viewer { background:radial-gradient(ellipse at 52% 44%, #ffffff 0%, #eef1f6 60%, #e4e8ef 100%); }
+:root[data-theme=light] .float, :root[data-theme=light] .vbtns, :root[data-theme=light] .v-label { background:rgba(255,255,255,.95); }
+:root[data-theme=light] .vbusy { background:rgba(244,245,248,.55); }
+:root[data-theme=light] .appbusy { background:rgba(244,245,248,.7); }
+:root[data-theme=light] .tree { --trl:rgba(27,32,39,.3);
+  text-shadow:0 0 1px #fff, 0 0 2px #fff, 0 0 4px rgba(255,255,255,.9), 0 0 8px rgba(255,255,255,.6); }
+:root[data-theme=light] .tree svg.ic { filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 2px #fff) drop-shadow(0 0 5px rgba(255,255,255,.7)); }
+:root[data-theme=light] .tr-toggle:hover, :root[data-theme=light] .tree .hb:hover, :root[data-theme=light] .tr-row:hover,
+:root[data-theme=light] .tr-row .tg:hover, :root[data-theme=light] .tr-ft button:hover { background:rgba(27,32,39,.08); }
+:root[data-theme=light] .tr-row .tr-comp.outdated, :root[data-theme=light] .tr-note-row { background:rgba(255,255,255,.8); }
+:root[data-theme=light] .tbar { background:rgba(255,255,255,.92); }
+:root[data-theme=light] .btn:disabled, :root[data-theme=light] .dock button:disabled, :root[data-theme=light] .tgl:disabled,
+:root[data-theme=light] .seg button:disabled, :root[data-theme=light] .tbar .play:disabled { color:#9aa4b0; }
+:root[data-theme=light] .mc-err { color:#9b1c17; }
+:root[data-theme=light] .btn.primary { color:#fff; }
+:root[data-theme=light] .vbtns button { color:var(--tx2); }
+:root[data-theme=light] .vbtns button[aria-pressed="true"] { color:var(--acc-tx); }
+:root[data-theme=light] .mc-err, :root[data-theme=light] .xt-err { color:#9b1c17; }
+:root[data-theme=light] .errmsg { color:#9b1c17; }

@@ -30,6 +30,8 @@ A session claims a unit here before starting (`claimed by <session> <date>`) and
 
 Windows, start page, project and version panels, file tree, settings, help, tutorial, compact layout. State: built in `rust/app` (shell after the Electron skeleton, `start_ui.rs`, `project_ops.rs`, versions, `settings_pages.rs`, help, `tour.rs`, `compact.rs`, agent area `agent_tabs.rs`, file tree `filetree_ops.rs`); audited 2026-12-14 at 96.0 percent (`audit.md`). Not seen on screen (I-013).
 
+Appearance (2026-12-14): `theme.rs` (light table, `set_light`), `i18n.rs` + `i18n_vi.rs` (about 820 Vietnamese texts), `menus.rs` (rebuilt on language change), `viewer/src/i18n.ts` (DOM translator in the viewer), settings key `appearance.theme|language` in `soma-core`, `vendor/gpui` (Vietnamese line wrapping).
+
 ## Wave 3: terminal and editor
 
 `terminals.ts`, `code.ts`, `markdown.ts`, `pdfview.ts`, `dxfview.ts`. State: terminal, code editor and Markdown done in `rust/app`; the PDF view (`pdf_view.rs` via `soma_core::pdfpages`/pypdfium2) was wired 2026-12-14 (the `TreeUi` field it needs was missing before, I-040); a DXF from the tree opens in the Drawings view (`tree_open_dxf`).

@@ -5,6 +5,7 @@
 
 use gpui::{App, Hsla, Rgba, rgb, rgba};
 use gpui_component::{ActiveTheme as _, Theme, ThemeMode};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const BG: u32 = 0x121417;
 pub const S1: u32 = 0x16181c;
@@ -30,13 +31,65 @@ pub const SIDE_W: f32 = 272.;
 pub const EDITOR_W: f32 = 520.;
 pub const AGENT_W: f32 = 420.;
 
+/// The mode the whole process draws in. The `const` tokens above are the dark values and double as token ids: in light mode
+/// `c`/`ca` look them up in `LIGHT`, so a toggle is one atomic flip and a redraw, and no call site changes (E62: two modes, no
+/// "system" mode).
+static LIGHT_MODE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_light(on: bool) {
+    LIGHT_MODE.store(on, Ordering::Relaxed);
+}
+
+pub fn light() -> bool {
+    LIGHT_MODE.load(Ordering::Relaxed)
+}
+
+/// Dark token -> light value. Tokens that look the same in both modes (text on the orange button, the paper of a drawing) are
+/// missing on purpose and pass through unchanged. Contrast: TX and TX2 on BG and S1 are above 4.5:1, status colours above 3:1.
+const LIGHT: &[(u32, u32)] = &[
+    (BG, 0xf4f5f8),
+    (S1, 0xffffff),
+    (S2, 0xeff1f5),
+    (S3, 0xe2e6ed),
+    (LINE, 0xdde1e8),
+    (LINE2, 0xcbd2dc),
+    (TX, 0x1b2027),
+    (TX2, 0x495360),
+    (TX3, 0x6f7a87),
+    (TERM, 0xeceff3),
+    (ACC, 0xe5800f),
+    (ACC_TX, 0xb25400),
+    (VIO, 0x5560d9),
+    (OK, 0x1a8f52),
+    (WARN, 0xa87a00),
+    (ERR, 0xd23f3a),
+    // hover and active shades, text on a red field, scroll bars
+    (0xf5a84f, 0xcf7208),
+    (0xe08a2c, 0xb85f00),
+    (0xf48a86, 0xe0605b),
+    (0xe05a56, 0xb53530),
+    (0xffb8b3, 0xb3261e),
+    (0x3d444e, 0xc2c9d3),
+    (0x57606b, 0xa3acb8),
+];
+
+fn pick(hex: u32) -> u32 {
+    if !light() {
+        return hex;
+    }
+    LIGHT
+        .iter()
+        .find(|(d, _)| *d == hex)
+        .map_or(hex, |(_, l)| *l)
+}
+
 pub fn c(hex: u32) -> Hsla {
-    rgb(hex).into()
+    rgb(pick(hex)).into()
 }
 
 /// A colour with alpha (`a` from 0 to 1), the `rgba(…, .14)` tints of the CSS.
 pub fn ca(hex: u32, a: f32) -> Hsla {
-    let mut x: Rgba = rgb(hex);
+    let mut x: Rgba = rgb(pick(hex));
     x.a = a;
     x.into()
 }
@@ -54,11 +107,27 @@ pub fn raw(hexa: u32) -> Hsla {
     rgba(hexa).into()
 }
 
-/// Make gpui-component's global theme dark and map its slots to SOMA's tokens.
-pub fn apply(cx: &mut App) {
-    Theme::change(ThemeMode::Dark, None, cx);
+/// Make gpui-component's global theme dark or light and map its slots to SOMA's tokens. Called at start and on every toggle.
+pub fn apply(cx: &mut App, light: bool) {
+    set_light(light);
+    Theme::change(
+        if light {
+            ThemeMode::Light
+        } else {
+            ThemeMode::Dark
+        },
+        None,
+        cx,
+    );
     let t = Theme::global_mut(cx);
-    t.font_family = "IBM Plex Sans".into();
+    // IBM Plex is not installed with the app, so the system falls back per character. On Windows that breaks Vietnamese words in
+    // two at the stacked diacritics when a line wraps (ế, ắ), so name the font the fallback ends up with anyway.
+    t.font_family = if cfg!(windows) {
+        "Segoe UI"
+    } else {
+        "IBM Plex Sans"
+    }
+    .into();
     t.mono_font_family = "IBM Plex Mono".into();
     t.font_size = gpui::px(13.);
     t.mono_font_size = gpui::px(13.);
@@ -116,4 +185,42 @@ pub fn apply(cx: &mut App) {
 #[allow(dead_code)]
 pub fn is_dark(cx: &App) -> bool {
     cx.theme().is_dark()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_token_has_a_different_light_value_and_the_switch_is_instant() {
+        // The two modes share the process-wide flag: this is the only test that sets it, and it puts it back
+        set_light(false);
+        let dark_tx = c(TX);
+        set_light(true);
+        assert_ne!(c(TX), dark_tx, "text must change with the mode");
+        assert_ne!(
+            c(BG),
+            rgb(BG).into(),
+            "background must change with the mode"
+        );
+        assert_eq!(
+            c(0x123456),
+            rgb(0x123456).into(),
+            "colours that are not tokens pass through"
+        );
+        set_light(false);
+        assert_eq!(c(TX), dark_tx);
+        for (dark, light) in LIGHT {
+            assert_ne!(dark, light);
+        }
+        // every named token is in the table
+        for t in [
+            BG, S1, S2, S3, LINE, LINE2, TX, TX2, TX3, TERM, ACC, ACC_TX, VIO, OK, WARN, ERR,
+        ] {
+            assert!(
+                LIGHT.iter().any(|(d, _)| *d == t),
+                "{t:#x} has no light value"
+            );
+        }
+    }
 }

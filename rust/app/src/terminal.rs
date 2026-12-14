@@ -128,7 +128,7 @@ impl TerminalSession {
             let code = child.wait().map(|s| s.exit_code()).unwrap_or(1);
             // Said on the screen itself, like the Electron app: the tab stays and shows what was printed last
             if let Ok(mut t) = feed.lock() {
-                let note = format!("\r\n\x1b[90m[Process ended, code {code}]\x1b[0m\r\n");
+                let note = format!("\r\n\x1b[90m[Process ended, code {}]\x1b[0m\r\n", code);
                 parser.advance(&mut *t, note.as_bytes());
             }
             if let Ok(mut e) = exit2.lock() {
@@ -304,13 +304,18 @@ impl TerminalSession {
 
     /// The screen as rows of colored runs, with the cursor cell inverted.
     pub fn render(&self, font: &str) -> Div {
-        const BG: u32 = 0x161616;
-        const FG: u32 = 0xd8d8d8;
+        // light mode: dark text on a pale field, with the ANSI colours darkened to stay readable
+        let light = crate::theme::light();
+        let (bg_hex, fg_hex) = if light {
+            (0xfafbfc, 0x24292f)
+        } else {
+            (0x161616, 0xd8d8d8)
+        };
         let mut col = div()
             .flex()
             .flex_col()
-            .bg(rgb(BG))
-            .text_color(rgb(FG))
+            .bg(rgb(bg_hex))
+            .text_color(rgb(fg_hex))
             .font_family(SharedString::from(font.to_string()))
             .text_size(gpui::px(12.))
             .p(gpui::px(PAD));
@@ -332,17 +337,17 @@ impl TerminalSession {
             let row = &mut rows[line as usize];
             // fill gaps (wide characters, skipped cells) so columns stay aligned
             while last_col[line as usize] < c {
-                push(row, ' ', rgb(FG), None, false);
+                push(row, ' ', rgb(fg_hex), None, false);
                 last_col[line as usize] += 1;
             }
-            let mut fg = color(cell.fg, FG, BG);
-            let mut bg = color_opt(cell.bg, BG);
+            let mut fg = color(cell.fg, fg_hex, bg_hex);
+            let mut bg = color_opt(cell.bg, bg_hex);
             let is_cursor = cell.point.line == cursor.line && cell.point.column == cursor.column;
             if selection.is_some_and(|r| r.contains(cell.point)) {
-                bg = Some(rgb(0x5a4524));
+                bg = Some(rgb(if light { 0xf3d9b4 } else { 0x5a4524 }));
             }
             if cell.flags.contains(Flags::INVERSE) || is_cursor {
-                let swapped = bg.unwrap_or(rgb(BG));
+                let swapped = bg.unwrap_or(rgb(bg_hex));
                 bg = Some(fg);
                 fg = swapped;
             }
@@ -404,6 +409,19 @@ fn push(
     row.push((c.to_string(), fg, bg, bold));
 }
 
+const BASE16_LIGHT: [u32; 16] = [
+    0x24292f, 0xb42318, 0x2f7d32, 0x8a6100, 0x1f5fbf, 0x8250b5, 0x1b7f8a, 0x6e7781, 0x57606a,
+    0xd1242f, 0x1a7f37, 0x9a6700, 0x0969da, 0xa475f9, 0x3192aa, 0x8c959f,
+];
+
+fn base16(i: usize) -> u32 {
+    if crate::theme::light() {
+        BASE16_LIGHT[i]
+    } else {
+        BASE16[i]
+    }
+}
+
 const BASE16: [u32; 16] = [
     0x1d1f21, 0xcc6666, 0xb5bd68, 0xf0c674, 0x81a2be, 0xb294bb, 0x8abeb7, 0xc5c8c6, 0x666666,
     0xd54e53, 0xb9ca4a, 0xe7c547, 0x7aa6da, 0xc397d8, 0x70c0b1, 0xeaeaea,
@@ -411,7 +429,7 @@ const BASE16: [u32; 16] = [
 
 fn indexed(i: u8) -> u32 {
     match i {
-        0..=15 => BASE16[i as usize],
+        0..=15 => base16(i as usize),
         16..=231 => {
             let n = i as u32 - 16;
             let step = |v: u32| if v == 0 { 0 } else { 55 + v * 40 };
@@ -434,7 +452,7 @@ fn color(c: Color, default_fg: u32, default_bg: u32) -> Rgba {
         Color::Indexed(i) => rgb(indexed(i)),
         Color::Named(n) => match n {
             NamedColor::Background => rgb(default_bg),
-            n if (n as usize) < 16 => rgb(BASE16[n as usize]),
+            n if (n as usize) < 16 => rgb(base16(n as usize)),
             _ => rgb(default_fg),
         },
     }

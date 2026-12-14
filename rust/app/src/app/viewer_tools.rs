@@ -132,9 +132,9 @@ impl SomaApp {
         CODE_LINK.store(on, Ordering::Relaxed);
         self.say(
             if on {
-                "Linked to the selection: picking a part shows its code."
+                crate::i18n::tr("Linked to the selection: picking a part shows its code.")
             } else {
-                "Not linked: picking a part leaves the code alone."
+                crate::i18n::tr("Not linked: picking a part leaves the code alone.")
             },
             cx,
         );
@@ -165,11 +165,15 @@ impl SomaApp {
                 cx.notify();
             }
             "webgl_failed" => {
-                let why = msg["message"].as_str().unwrap_or("no WebGL 2").to_string();
+                let why = msg["message"]
+                    .as_str()
+                    .unwrap_or(crate::i18n::tr("no WebGL 2"))
+                    .to_string();
                 state().webgl_error = Some(why.clone());
                 self.say(
-                    format!(
-                        "The 3D view is unavailable: this system gave no WebGL 2 context ({why})."
+                    crate::tf!(
+                        "The 3D view is unavailable: this system gave no WebGL 2 context ({}).",
+                        why
                     ),
                     cx,
                 );

@@ -128,15 +128,21 @@ pub fn tip(
 /// "3 min ago", "yesterday", "2 weeks ago": how long ago `modified_ms` was, for the cards.
 pub fn ago_text(modified_ms: f64, now_ms: f64) -> String {
     let secs = ((now_ms - modified_ms) / 1000.0).max(0.0) as i64;
-    let plural = |n: i64, unit: &str| format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" });
+    let n = |d: i64| d;
     match secs {
-        0..=59 => "just now".into(),
-        60..=3599 => plural(secs / 60, "min").replace("mins", "min"),
-        3600..=86399 => plural(secs / 3600, "hour"),
-        86400..=172799 => "yesterday".into(),
-        172800..=1_209_599 => plural(secs / 86400, "day"),
-        1_209_600..=5_183_999 => plural(secs / 604_800, "week"),
-        _ => plural(secs / 2_592_000, "month"),
+        0..=59 => crate::i18n::tr("just now").into(),
+        60..=3599 => crate::tf!("{} min ago", n(secs / 60)),
+        3600..=86399 => match secs / 3600 {
+            1 => crate::tf!("{} hour ago", 1),
+            h => crate::tf!("{} hours ago", h),
+        },
+        86400..=172799 => crate::i18n::tr("yesterday").into(),
+        172800..=1_209_599 => crate::tf!("{} days ago", secs / 86400),
+        1_209_600..=5_183_999 => crate::tf!("{} weeks ago", secs / 604_800),
+        _ => match secs / 2_592_000 {
+            1 => crate::tf!("{} month ago", 1),
+            m => crate::tf!("{} months ago", m),
+        },
     }
 }
 
@@ -176,7 +182,8 @@ impl SomaApp {
     pub(super) fn start_prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.start_ui.handle = Some(window.window_handle());
         if self.start_ui.filter.is_none() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter ..."));
+            let input =
+                cx.new(|cx| InputState::new(window, cx).placeholder(crate::i18n::tr("Filter ...")));
             cx.subscribe_in(&input, window, |_, _, ev: &InputEvent, _, cx| {
                 if matches!(ev, InputEvent::Change) {
                     cx.notify();
@@ -290,10 +297,10 @@ impl SomaApp {
                 if p.missing {
                     String::new()
                 } else {
-                    format!("changed {}", ago_text(p.modified, now))
+                    crate::tf!("changed {}", ago_text(p.modified, now))
                 }
             } else if p.saved {
-                format!("changed {}", ago_text(p.modified, now))
+                crate::tf!("changed {}", ago_text(p.modified, now))
             } else {
                 ago_text(p.modified, now)
             };
@@ -335,24 +342,32 @@ impl SomaApp {
                 .text_size(px(12.))
                 .text_color(c(TX3));
             if p.folder.is_some() {
-                sub = sub.child(tag("Folder", VIO_TAG));
+                sub = sub.child(tag(crate::i18n::tr("Folder"), VIO_TAG));
             }
             if !when.is_empty() {
                 sub = sub.child(div().child(when));
             }
             if !p.saved {
-                sub = sub.child(div().text_color(c(WARN)).child("never saved"));
+                sub = sub.child(
+                    div()
+                        .text_color(c(WARN))
+                        .child(crate::i18n::tr("never saved")),
+                );
             }
             if p.missing {
-                sub = sub.child(div().text_color(c(WARN)).child("folder missing"));
+                sub = sub.child(
+                    div()
+                        .text_color(c(WARN))
+                        .child(crate::i18n::tr("folder missing")),
+                );
             }
             let rm_id = p.id.clone();
             let rm_title = match &p.folder {
-                Some(_) => format!(
+                Some(_) => crate::tf!(
                     "Remove \u{201c}{}\u{201d} from the list. The folder stays.",
                     p.name
                 ),
-                None => format!("Remove \u{201c}{}\u{201d} from this computer", p.name),
+                None => crate::tf!("Remove \u{201c}{}\u{201d} from this computer", p.name),
             };
             let row = div()
                 .id(("recent", i))
@@ -384,7 +399,7 @@ impl SomaApp {
                         )
                         .child(sub),
                 )
-                .when(is_current, |d| d.child(tag("Open", ACC)))
+                .when(is_current, |d| d.child(tag(crate::i18n::tr("Open"), ACC)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     if current_is(this, &id) {
                         this.leave_home(cx);
@@ -425,7 +440,7 @@ impl SomaApp {
                     .py(px(8.))
                     .text_size(px(12.))
                     .text_color(c(TX3))
-                    .child("No model matches the filter."),
+                    .child(crate::i18n::tr("No model matches the filter.")),
             );
         }
 
@@ -482,7 +497,7 @@ impl SomaApp {
                         div()
                             .text_size(px(22.))
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child("SOMA"),
+                            .child(crate::i18n::tr("SOMA")),
                     )
                     .child(
                         div()
@@ -492,11 +507,9 @@ impl SomaApp {
                     )
                     .children(update),
             )
-            .child(
-                div()
-                    .text_color(c(TX2))
-                    .child("Design 3D models in CadQuery together with an agent."),
-            );
+            .child(div().text_color(c(TX2)).child(crate::i18n::tr(
+                "Design 3D models in CadQuery together with an agent.",
+            )));
         if let Some(name) = open_name {
             col = col.child(
                 div()
@@ -507,7 +520,7 @@ impl SomaApp {
                         Button::new("sp-back")
                             .small()
                             .primary()
-                            .label("Back to the model")
+                            .label(crate::i18n::tr("Back to the model"))
                             .on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.leave_home(cx)),
                             ),
@@ -521,28 +534,35 @@ impl SomaApp {
                     .flex()
                     .flex_wrap()
                     .gap(px(8.))
-                    .child(Button::new("sp-new").primary().label("New model").on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.new_model(window, cx)),
-                    ))
+                    .child(
+                        Button::new("sp-new")
+                            .primary()
+                            .label(crate::i18n::tr("New model"))
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.new_model(window, cx)
+                            })),
+                    )
                     .child(
                         Button::new("sp-cq")
-                            .label("From CadQuery script ...")
+                            .label(crate::i18n::tr("From CadQuery script ..."))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.new_from_cadquery(window, cx)
                             })),
                     )
                     .child(
                         Button::new("sp-open")
-                            .label("Open file ...")
+                            .label(crate::i18n::tr("Open file ..."))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.open_file_dialog(window, cx)
                             })),
                     )
-                    .child(Button::new("sp-folder").label("Open folder ...").on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| {
-                            this.open_folder_dialog(window, cx)
-                        }),
-                    )),
+                    .child(
+                        Button::new("sp-folder")
+                            .label(crate::i18n::tr("Open folder ..."))
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.open_folder_dialog(window, cx)
+                            })),
+                    ),
             );
         } else {
             // Without models two large cards show the way, with models Recent is the main content
@@ -555,8 +575,10 @@ impl SomaApp {
                             big(
                                 "sp-empty-new",
                                 "plus",
-                                "New model",
-                                "Start from a box with a lid. Tell the agent what to change.",
+                                crate::i18n::tr("New model"),
+                                crate::i18n::tr(
+                                    "Start from a box with a lid. Tell the agent what to change.",
+                                ),
                             )
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, window, cx| this.new_model(window, cx),
@@ -566,8 +588,10 @@ impl SomaApp {
                             big(
                                 "sp-empty-open",
                                 "folder",
-                                "Open a model",
-                                "A .soma file, or a folder with your own CadQuery code.",
+                                crate::i18n::tr("Open a model"),
+                                crate::i18n::tr(
+                                    "A .soma file, or a folder with your own CadQuery code.",
+                                ),
                             )
                             .on_click(cx.listener(
                                 |this, _: &ClickEvent, window, cx| {
@@ -585,7 +609,7 @@ impl SomaApp {
                             Button::new("sp-empty-cq")
                                 .small()
                                 .ghost()
-                                .label("New from a CadQuery script ...")
+                                .label(crate::i18n::tr("New from a CadQuery script ..."))
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.new_from_cadquery(window, cx)
                                 })),
@@ -594,7 +618,7 @@ impl SomaApp {
                             Button::new("sp-empty-folder")
                                 .small()
                                 .ghost()
-                                .label("Open folder ...")
+                                .label(crate::i18n::tr("Open folder ..."))
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.open_folder_dialog(window, cx)
                                 })),
@@ -619,7 +643,7 @@ impl SomaApp {
                                 .text_size(px(12.))
                                 .text_color(c(TX3))
                                 .font_weight(FontWeight::MEDIUM)
-                                .child("Recent"),
+                                .child(crate::i18n::tr("Recent")),
                         )
                         .child(
                             div()
@@ -641,7 +665,7 @@ impl SomaApp {
                     Button::new("sp-help")
                         .small()
                         .ghost()
-                        .label("Help")
+                        .label(crate::i18n::tr("Help"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.keys.show_start = false;
                             this.settings_open = false;
@@ -653,7 +677,7 @@ impl SomaApp {
                     Button::new("sp-settings")
                         .small()
                         .ghost()
-                        .label("Settings")
+                        .label(crate::i18n::tr("Settings"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.keys.show_start = false;
                             this.page = None;
@@ -692,12 +716,12 @@ impl SomaApp {
                 .border_1()
                 .border_color(c(LINE2))
                 .bg(c(S1))
-                .child(div().font_weight(FontWeight::SEMIBOLD).child("New to SOMA?"))
+                .child(div().font_weight(FontWeight::SEMIBOLD).child(crate::i18n::tr("New to SOMA?")))
                 .child(
                     div()
                         .text_size(px(12.))
                         .text_color(c(TX2))
-                        .child("A short tutorial on an example model: the 3D view, the agent, the code, the history. About two minutes."),
+                        .child(crate::i18n::tr("A short tutorial on an example model: the 3D view, the agent, the code, the history. About two minutes.")),
                 )
                 .child(
                     div()
@@ -707,7 +731,7 @@ impl SomaApp {
                             Button::new("tour-start")
                                 .small()
                                 .primary()
-                                .label("Start tutorial")
+                                .label(crate::i18n::tr("Start tutorial"))
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.start_tutorial(window, cx)
                                 })),
@@ -715,14 +739,14 @@ impl SomaApp {
                         .child(
                             Button::new("tour-video")
                                 .small()
-                                .label("Watch video")
+                                .label(crate::i18n::tr("Watch video"))
                                 .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(TUTORIAL_VIDEO))),
                         )
                         .child(
                             Button::new("tour-dismiss")
                                 .small()
                                 .ghost()
-                                .label("Got it")
+                                .label(crate::i18n::tr("Got it"))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.set_setting(serde_json::json!({"start": {"tutorialCard": false}}), cx);
                                 })),
@@ -739,7 +763,7 @@ impl SomaApp {
                 .text_size(px(12.))
                 .text_color(c(TX3))
                 .font_weight(FontWeight::MEDIUM)
-                .child("Agents"),
+                .child(crate::i18n::tr("Agents")),
         );
         let mut row = div().flex().flex_wrap().gap(px(6.));
         match &self.start_ui.agents {
@@ -748,7 +772,7 @@ impl SomaApp {
                     div()
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child("looking ..."),
+                        .child(crate::i18n::tr("looking ...")),
                 );
             }
             Some(list) => {
@@ -757,7 +781,7 @@ impl SomaApp {
                     div()
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child(format!("{found} of {} found", list.len())),
+                        .child(crate::tf!("{} of {} found", found, list.len())),
                 );
                 let mut sorted: Vec<&(KnownAgent, bool)> =
                     list.iter().filter(|(_, f)| *f).collect();
@@ -784,7 +808,7 @@ impl SomaApp {
                             .child(div().text_color(c(TX3)).child(if *f {
                                 a.command
                             } else {
-                                "not installed"
+                                crate::i18n::tr("not installed")
                             })),
                     );
                 }
@@ -800,7 +824,7 @@ impl SomaApp {
                 div()
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("SOMA only finds them, it installs nothing. Any other command line agent starts in an empty terminal."),
+                    .child(crate::i18n::tr("SOMA only finds them, it installs nothing. Any other command line agent starts in an empty terminal.")),
             )
             .into_any_element()
     }
@@ -810,16 +834,16 @@ impl SomaApp {
         let info = self.start_ui.update.clone()?;
         let (label, color) = match &info.state {
             UpdateState::Newer => (
-                format!("{} available", info.latest.clone().unwrap_or_default()),
+                crate::tf!("{} available", info.latest.clone().unwrap_or_default()),
                 ACC_TX,
             ),
-            UpdateState::Error(_) => ("Update check failed".to_string(), WARN),
+            UpdateState::Error(_) => (crate::i18n::tr("Update check failed").to_string(), WARN),
             _ => return None,
         };
         let url = info.url.clone();
         let tip = match &info.state {
             UpdateState::Error(e) => e.clone(),
-            _ => format!(
+            _ => crate::tf!(
                 "Opens the release page: download and install it there, your models stay. You have {}.",
                 info.current
             ),
@@ -920,7 +944,7 @@ impl SomaApp {
                 div()
                     .text_size(px(12.))
                     .text_color(c(TX3))
-                    .child(format!("{secs} s")),
+                    .child(crate::tf!("{} s", secs)),
             )
             .when(!s.note.is_empty(), |d| {
                 d.child(
@@ -937,9 +961,9 @@ impl SomaApp {
     fn dialog_text(&self) -> (String, String, String, Vec<(&'static str, u8, bool)>) {
         match &self.start_ui.dialog {
             Some(StartDialog::FolderEntry { scripts, .. }) => (
-                "Open folder".into(),
-                "Which script builds the model?".into(),
-                format!(
+                crate::i18n::tr("Open folder").into(),
+                crate::i18n::tr("Which script builds the model?").into(),
+                crate::tf!(
                     "The folder has no model.py, but other Python scripts ({}{}). Choose the one that builds the model (plain CadQuery with show_object or result works too), or start a new model.py from the template.",
                     scripts
                         .iter()
@@ -950,16 +974,19 @@ impl SomaApp {
                     if scripts.len() > 5 { " ..." } else { "" }
                 ),
                 vec![
-                    ("Choose script ...", 0, true),
-                    ("Create model.py", 1, false),
-                    ("Cancel", 9, false),
+                    (crate::i18n::tr("Choose script ..."), 0, true),
+                    (crate::i18n::tr("Create model.py"), 1, false),
+                    (crate::i18n::tr("Cancel"), 9, false),
                 ],
             ),
             Some(StartDialog::FolderPlan { plan }) => (
-                "Open folder".into(),
+                crate::i18n::tr("Open folder").into(),
                 plan.message(),
                 format!("{}\n\n{}", plan.dir.display(), plan.detail()),
-                vec![("Open", 0, true), ("Cancel", 9, false)],
+                vec![
+                    (crate::i18n::tr("Open"), 0, true),
+                    (crate::i18n::tr("Cancel"), 9, false),
+                ],
             ),
             Some(StartDialog::Remove {
                 title,
@@ -970,14 +997,17 @@ impl SomaApp {
                 title.clone(),
                 message.clone(),
                 detail.clone(),
-                vec![("Remove", 0, true), ("Cancel", 9, false)],
+                vec![
+                    (crate::i18n::tr("Remove"), 0, true),
+                    (crate::i18n::tr("Cancel"), 9, false),
+                ],
             ),
             Some(StartDialog::CqReplace { names, .. }) => (
-                "Export as CadQuery".into(),
+                crate::i18n::tr("Export as CadQuery").into(),
                 if names.len() == 1 {
-                    "This file already exists:".into()
+                    crate::i18n::tr("This file already exists:").into()
                 } else {
-                    format!("These {} files already exist:", names.len())
+                    crate::tf!("These {} files already exist:", names.len())
                 },
                 format!(
                     "{}{}",
@@ -988,16 +1018,19 @@ impl SomaApp {
                         .collect::<Vec<_>>()
                         .join("\n"),
                     if names.len() > 10 {
-                        format!("\n... and {} more", names.len() - 10)
+                        crate::tf!("\n... and {} more", names.len() - 10)
                     } else {
                         String::new()
                     }
                 ),
-                vec![("Replace", 0, true), ("Cancel", 9, false)],
+                vec![
+                    (crate::i18n::tr("Replace"), 0, true),
+                    (crate::i18n::tr("Cancel"), 9, false),
+                ],
             ),
             Some(StartDialog::Problems) => (
-                "Project check".into(),
-                format!(
+                crate::i18n::tr("Project check").into(),
+                crate::tf!(
                     "{} issue{} found in this model.",
                     self.start_ui.problems.len(),
                     if self.start_ui.problems.len() == 1 {
@@ -1007,7 +1040,7 @@ impl SomaApp {
                     }
                 ),
                 self.start_ui.problems.join("\n"),
-                vec![("Close", 9, true)],
+                vec![(crate::i18n::tr("Close"), 9, true)],
             ),
             None => (String::new(), String::new(), String::new(), Vec::new()),
         }

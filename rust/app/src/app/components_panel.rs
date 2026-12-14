@@ -22,10 +22,10 @@ pub struct ComponentsUi {
 /// What a component's state means, in the words of the Electron tree's tooltips.
 pub fn state_text(state: &str) -> &'static str {
     match state {
-        "current" => "Linked to another model, up to date",
-        "outdated" => "Linked, the original has changed",
-        "missing" => "Linked, the original is not found",
-        _ => "Independent copy of another model",
+        "current" => crate::i18n::tr("Linked to another model, up to date"),
+        "outdated" => crate::i18n::tr("Linked, the original has changed"),
+        "missing" => crate::i18n::tr("Linked, the original is not found"),
+        _ => crate::i18n::tr("Independent copy of another model"),
     }
 }
 
@@ -62,17 +62,17 @@ impl SomaApp {
         };
         let exe = match std::env::current_exe() {
             Ok(e) => e,
-            Err(e) => return self.say(format!("Cannot start a window: {e}"), cx),
+            Err(e) => return self.say(crate::tf!("Cannot start a window: {}", e), cx),
         };
         let mut cmd = std::process::Command::new(exe);
         // the development self test must not run in the second window
         cmd.arg(&path).env_remove("SOMA_SELFTEST");
         match cmd.spawn() {
             Ok(_) => self.say(
-                format!("Opening {} in a window of its own ...", path.display()),
+                crate::tf!("Opening {} in a window of its own ...", path.display()),
                 cx,
             ),
-            Err(e) => self.say(format!("Could not open the original: {e}"), cx),
+            Err(e) => self.say(crate::tf!("Could not open the original: {}", e), cx),
         }
     }
 
@@ -95,7 +95,7 @@ impl SomaApp {
                         .p(px(14.))
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child("Open a model to see its components."),
+                        .child(crate::i18n::tr("Open a model to see its components.")),
                 )
                 .into_any_element();
         }
@@ -105,7 +105,7 @@ impl SomaApp {
                 .pt(px(10.))
                 .text_size(px(12.))
                 .text_color(c(TX3))
-                .child("Other SOMA models inside this one. Linked: follows the original. Copy: independent."),
+                .child(crate::i18n::tr("Other SOMA models inside this one. Linked: follows the original. Copy: independent.")),
         );
         col = col.child(
             div()
@@ -115,18 +115,24 @@ impl SomaApp {
                 .flex_wrap()
                 .gap(px(6.))
                 .child(
-                    chip("comp-linked", "Insert linked ...", true).on_click(cx.listener(
-                        |this, _: &ClickEvent, window, cx| this.insert_dialog(false, window, cx),
-                    )),
+                    chip("comp-linked", crate::i18n::tr("Insert linked ..."), true).on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.insert_dialog(false, window, cx)
+                        }),
+                    ),
                 )
                 .child(
-                    chip("comp-copy", "Insert copy ...", false).on_click(cx.listener(
-                        |this, _: &ClickEvent, window, cx| this.insert_dialog(true, window, cx),
-                    )),
+                    chip("comp-copy", crate::i18n::tr("Insert copy ..."), false).on_click(
+                        cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.insert_dialog(true, window, cx)
+                        }),
+                    ),
                 )
-                .child(chip("comp-update-all", "Update all", false).on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| this.update_components(None, cx)),
-                )),
+                .child(
+                    chip("comp-update-all", crate::i18n::tr("Update all"), false).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| this.update_components(None, cx)),
+                    ),
+                ),
         );
         if let Some(e) = &self.jobs.components_error {
             col = col.child(
@@ -135,7 +141,7 @@ impl SomaApp {
                     .py(px(4.))
                     .text_size(px(12.))
                     .text_color(c(ERR))
-                    .child(format!("The components could not be checked: {e}")),
+                    .child(crate::tf!("The components could not be checked: {}", e)),
             );
         }
         let list = self.jobs.components.clone();
@@ -147,19 +153,22 @@ impl SomaApp {
                         .py(px(6.))
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child(
+                        .child(crate::i18n::tr(
                             "No components yet. Insert one, or drop a .soma file onto the model.",
-                        ),
+                        )),
                 )
                 .into_any_element();
         }
         let (linked, outdated, missing, copies) = summary(&list);
-        let mut parts = vec![format!("{linked} linked"), format!("{copies} copies")];
+        let mut parts = vec![
+            crate::tf!("{} linked", linked),
+            crate::tf!("{} copies", copies),
+        ];
         if outdated > 0 {
-            parts.push(format!("{outdated} outdated"));
+            parts.push(crate::tf!("{} outdated", outdated));
         }
         if missing > 0 {
-            parts.push(format!("{missing} missing"));
+            parts.push(crate::tf!("{} missing", missing));
         }
         col = col.child(
             div()
@@ -226,8 +235,8 @@ impl SomaApp {
                             })
                             .child(match state.as_str() {
                                 "outdated" => "outdated",
-                                "missing" => "not found",
-                                "current" => "up to date",
+                                "missing" => crate::i18n::tr("not found"),
+                                "current" => crate::i18n::tr("up to date"),
                                 _ => "copy",
                             }),
                     ),
@@ -238,7 +247,7 @@ impl SomaApp {
                         .pl(px(22.))
                         .text_size(px(11.))
                         .text_color(c(WARN))
-                        .child("Changed in this model"),
+                        .child(crate::i18n::tr("Changed in this model")),
                 );
             }
             if let Some(msg) = comp["message"].as_str().filter(|m| !m.is_empty()) {
@@ -283,10 +292,11 @@ impl SomaApp {
                                 cx.notify();
                             },
                         )));
-                    acts =
-                        acts.child(div().w_full().text_size(px(11.)).text_color(c(TX3)).child(
+                    acts = acts.child(div().w_full().text_size(px(11.)).text_color(c(TX3)).child(
+                        crate::i18n::tr(
                             "Open the original \u{b7} Relink \u{b7} Make an independent copy",
-                        ));
+                        ),
+                    ));
                 }
                 row = row.child(acts);
             }

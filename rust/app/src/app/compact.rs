@@ -121,7 +121,9 @@ impl SomaApp {
                     Some(v) => div().size_full().child(v.view.clone()).into_any_element(),
                     None => div()
                         .p_3()
-                        .child("The viewer could not start on this system.")
+                        .child(crate::i18n::tr(
+                            "The viewer could not start on this system.",
+                        ))
                         .into_any_element(),
                 };
                 let history = self.history_strip(cx);
@@ -143,10 +145,10 @@ impl SomaApp {
             .border_t_1()
             .border_color(c(LINE));
         let tabs: [(usize, &'static str, &'static str); 4] = [
-            (TAB_MODEL, "Model", "cube"),
-            (TAB_AGENT, "Agent", "panel"),
-            (TAB_PARAMS, "Parameters", "sliders"),
-            (TAB_MORE, "More", "folder"),
+            (TAB_MODEL, crate::i18n::tr("Model"), "cube"),
+            (TAB_AGENT, crate::i18n::tr("Agent"), "panel"),
+            (TAB_PARAMS, crate::i18n::tr("Parameters"), "sliders"),
+            (TAB_MORE, crate::i18n::tr("More"), "folder"),
         ];
         for (id, label, ic) in tabs {
             let on = tab == id;
@@ -200,15 +202,15 @@ impl SomaApp {
     fn more_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let cur = self.more_current();
         let items: [(&'static str, More); 9] = [
-            ("Files", More::Side(Side::Files)),
-            ("Code", More::Code),
-            ("Animations", More::Side(Side::Anim)),
-            ("Analysis", More::Side(Side::Analysis)),
-            ("Components", More::Side(Side::Components)),
-            ("Skills", More::Side(Side::Skills)),
-            ("Drawings", More::Drawings),
-            ("Help", More::Help),
-            ("Settings", More::Settings),
+            (crate::i18n::tr("Files"), More::Side(Side::Files)),
+            (crate::i18n::tr("Code"), More::Code),
+            (crate::i18n::tr("Animations"), More::Side(Side::Anim)),
+            (crate::i18n::tr("Analysis"), More::Side(Side::Analysis)),
+            (crate::i18n::tr("Components"), More::Side(Side::Components)),
+            (crate::i18n::tr("Skills"), More::Side(Side::Skills)),
+            (crate::i18n::tr("Drawings"), More::Drawings),
+            (crate::i18n::tr("Help"), More::Help),
+            (crate::i18n::tr("Settings"), More::Settings),
         ];
         let mut chips = div()
             .flex()
@@ -323,15 +325,17 @@ impl SomaApp {
             return;
         }
         let name = match tab {
-            TAB_MODEL => "Model".to_string(),
-            TAB_AGENT => "Agent".to_string(),
-            TAB_PARAMS => "Parameters".to_string(),
-            _ => format!("More/{:?}", self.more_current()),
+            TAB_MODEL => crate::i18n::tr("Model").to_string(),
+            TAB_AGENT => crate::i18n::tr("Agent").to_string(),
+            TAB_PARAMS => crate::i18n::tr("Parameters").to_string(),
+            _ => crate::tf!("More/{}", format!("{:?}", self.more_current())),
         };
         let viewer_visible = self.viewer.as_ref().map(|v| v.view.read(cx).visible());
         let text = format!(
-            "rendered {name} width {:.0} webview_visible {viewer_visible:?}",
-            f32::from(window.viewport_size().width)
+            "rendered {} width {} webview_visible {}",
+            name,
+            format!("{:.0}", f32::from(window.viewport_size().width)),
+            format!("{:?}", viewer_visible)
         );
         if let Ok(mut last) = LAST_RENDER.lock() {
             if *last == text {

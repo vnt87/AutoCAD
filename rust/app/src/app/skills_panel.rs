@@ -43,17 +43,19 @@ pub struct SkillInfo {
 
 pub fn mode_label(m: SkillMode) -> &'static str {
     match m {
-        SkillMode::Off => "Off",
-        SkillMode::Demand => "On demand",
-        SkillMode::Always => "Always",
+        SkillMode::Off => crate::i18n::tr("Off"),
+        SkillMode::Demand => crate::i18n::tr("On demand"),
+        SkillMode::Always => crate::i18n::tr("Always"),
     }
 }
 
 pub fn mode_hint(m: SkillMode) -> &'static str {
     match m {
-        SkillMode::Off => "The agent does not see this skill.",
-        SkillMode::Demand => "The agent reads it when the conversation turns to the topic.",
-        SkillMode::Always => "The agent follows it with every change.",
+        SkillMode::Off => crate::i18n::tr("The agent does not see this skill."),
+        SkillMode::Demand => {
+            crate::i18n::tr("The agent reads it when the conversation turns to the topic.")
+        }
+        SkillMode::Always => crate::i18n::tr("The agent follows it with every change."),
     }
 }
 
@@ -203,13 +205,10 @@ pub fn list_info(
             let rel = format!("{}/{id}.md", skills::SKILLS_DIR);
             let mut problems = Vec::new();
             if mode != SkillMode::Off && copy.is_none() {
-                problems.push(format!(
-                    "Set to \u{201c}{}\u{201d}, but {rel} is missing or unreadable. The agent does not find the rules.",
-                    mode_label(mode)
-                ));
+                problems.push(crate::tf!("Set to \u{201c}{}\u{201d}, but {} is missing or unreadable. The agent does not find the rules.", mode_label(mode), rel));
             }
             if mode == SkillMode::Off && copy.is_some() {
-                problems.push(format!("Off, but {rel} is still in the project."));
+                problems.push(crate::tf!("Off, but {} is still in the project.", rel));
             }
             if let (true, Some((always, demand))) = (mode != SkillMode::Off, &agents) {
                 let (mine, other, other_mode) = if mode == SkillMode::Always {
@@ -219,18 +218,14 @@ pub fn list_info(
                 };
                 if !mine.contains(&rel) {
                     problems.push(if other.contains(&rel) {
-                        format!(
-                            "AGENTS.md lists this skill under \u{201c}{}\u{201d}, but it is set to \u{201c}{}\u{201d}.",
-                            mode_label(other_mode),
-                            mode_label(mode)
-                        )
+                        crate::tf!("AGENTS.md lists this skill under \u{201c}{}\u{201d}, but it is set to \u{201c}{}\u{201d}.", mode_label(other_mode), mode_label(mode))
                     } else {
-                        "AGENTS.md does not name this skill. An agent learns nothing about it.".into()
+                        crate::i18n::tr("AGENTS.md does not name this skill. An agent learns nothing about it.").into()
                     });
                 }
             }
             if b.is_none() && mode != SkillMode::Off {
-                problems.push("Neither this app nor your own skills include this skill. The copy in the project still applies.".into());
+                problems.push(crate::i18n::tr("Neither this app nor your own skills include this skill. The copy in the project still applies.").into());
             }
             SkillInfo {
                 title: meta.as_ref().map_or_else(|| id.clone(), |m| m.title.clone()),
@@ -366,13 +361,13 @@ impl SomaApp {
         let dirs = self.skill_dirs();
         let Some(b) = skills::library_skill(&dirs, id) else {
             return self.say(
-                "Neither the app nor your own skills include this skill, it cannot be configured.",
+                crate::i18n::tr("Neither the app nor your own skills include this skill, it cannot be configured."),
                 cx,
             );
         };
         let Some(pj) = self.ws.read_project_json(&mid) else {
             return self.say(
-                ".soma/project.json is missing or unreadable. Without it nothing can be configured.",
+                crate::i18n::tr(".soma/project.json is missing or unreadable. Without it nothing can be configured."),
                 cx,
             );
         };
@@ -387,7 +382,7 @@ impl SomaApp {
         for (name, value) in changes {
             let Some(v) = b.skill.vars.iter().find(|v| v.name == name) else {
                 return self.say(
-                    format!("The skill has no setting \u{201c}{name}\u{201d}."),
+                    crate::tf!("The skill has no setting \u{201c}{}\u{201d}.", name),
                     cx,
                 );
             };
@@ -427,7 +422,7 @@ impl SomaApp {
             demand: d,
         });
         let mode = modes.as_ref().map_or(SkillMode::Off, |m| m.mode_of(id));
-        let mut text = "Setting saved.".to_string();
+        let mut text = crate::i18n::tr("Setting saved.").to_string();
         if mode != SkillMode::Off {
             let on = if mode == SkillMode::Always {
                 OnMode::Always
@@ -446,7 +441,7 @@ impl SomaApp {
                         return self.say(e, cx);
                     }
                     if let Some(b) = backup {
-                        text.push_str(&format!(
+                        text.push_str(&crate::tf!(
                             " The copy that was in the model is kept: {}",
                             b.display()
                         ));
@@ -467,14 +462,14 @@ impl SomaApp {
         let dirs = self.skill_dirs();
         let Some((always, demand)) = self.ws.read_skill_modes(&mid) else {
             return self.say(
-                ".soma/project.json is missing or unreadable. Without it no skill can be updated.",
+                crate::i18n::tr(".soma/project.json is missing or unreadable. Without it no skill can be updated."),
                 cx,
             );
         };
         let modes = SkillModes { always, demand };
         let mode = modes.mode_of(id);
         if mode == SkillMode::Off {
-            return self.say("The skill is off in this model.", cx);
+            return self.say(crate::i18n::tr("The skill is off in this model."), cx);
         }
         let settings = self
             .ws
@@ -500,9 +495,9 @@ impl SomaApp {
                     .update_project_skills(&mid, None, None, &[(id, stamp.as_deref())]);
                 let warning =
                     skills::write_agents_list(&dir, &skills::agents_entries(&dir, &dirs, &modes));
-                let mut t = format!("{id} now has the current version.");
+                let mut t = crate::tf!("{} now has the current version.", id);
                 if let Some(b) = backup {
-                    t.push_str(&format!(" Your changed copy is kept: {}", b.display()));
+                    t.push_str(&crate::tf!(" Your changed copy is kept: {}", b.display()));
                 }
                 if let Some(w) = warning {
                     t.push_str(&format!(" {w}"));
@@ -583,25 +578,34 @@ impl SomaApp {
         };
         if self.model.is_none() {
             return col
-                .child(note("Open a model to switch its skills on or off.".into()))
+                .child(note(
+                    crate::i18n::tr("Open a model to switch its skills on or off.").into(),
+                ))
                 .into_any_element();
         }
         let Some(list) = self.skill_info() else {
             return col
                 .child(note(
-                    ".soma/project.json is missing or unreadable, so no skill can be recorded."
-                        .into(),
+                    crate::i18n::tr(
+                        ".soma/project.json is missing or unreadable, so no skill can be recorded.",
+                    )
+                    .into(),
                 ))
                 .into_any_element();
         };
         if list.is_empty() {
             return col
-                .child(note("This app comes without skills.".into()))
+                .child(note(
+                    crate::i18n::tr("This app comes without skills.").into(),
+                ))
                 .into_any_element();
         }
         let (a, d, o) = level_counts(&list);
-        col = col.child(note(format!(
-            "{a} always \u{b7} {d} on demand \u{b7} {o} off"
+        col = col.child(note(crate::tf!(
+            "{} always · {} on demand · {} off",
+            a,
+            d,
+            o
         )));
         let mut last = String::from("\u{0}");
         for (i, s) in list.iter().enumerate() {
@@ -620,7 +624,7 @@ impl SomaApp {
                         .text_color(c(TX3))
                         .child(icon(category_icon(&s.category), 13.))
                         .child(if s.category.is_empty() {
-                            "Other".to_string()
+                            crate::i18n::tr("Other").to_string()
                         } else {
                             s.category.clone()
                         }),
@@ -631,7 +635,10 @@ impl SomaApp {
             let sub = if let Some(p) = s.problems.first() {
                 (p.clone(), c(WARN))
             } else if s.changed {
-                ("Changed in this model".to_string(), c(WARN))
+                (
+                    crate::i18n::tr("Changed in this model").to_string(),
+                    c(WARN),
+                )
             } else {
                 let set: Vec<String> = s
                     .vars
@@ -643,7 +650,7 @@ impl SomaApp {
                     (s.summary.clone(), c(TX3))
                 } else {
                     (
-                        format!("{} \u{b7} customized", set.join(" \u{b7} ")),
+                        crate::tf!("{} \u{b7} customized", set.join(" \u{b7} ")),
                         c(ACC_TX),
                     )
                 }
@@ -744,15 +751,15 @@ impl SomaApp {
             .flex_col()
             .gap(px(8.));
         let src = match s.source {
-            Some(SkillSource::Edited) => " \u{b7} edited by you",
-            Some(SkillSource::Own) => " \u{b7} your own skill",
+            Some(SkillSource::Edited) => crate::i18n::tr(" \u{b7} edited by you"),
+            Some(SkillSource::Own) => crate::i18n::tr(" \u{b7} your own skill"),
             _ => "",
         };
         card = card
             .child(div().text_size(px(11.)).text_color(c(TX3)).child(format!(
                 "{}{src}",
                 if s.category.is_empty() {
-                    "Other"
+                    crate::i18n::tr("Other")
                 } else {
                     &s.category
                 }
@@ -771,10 +778,10 @@ impl SomaApp {
                     .flex_col()
                     .gap(px(4.))
                     .child(div().text_size(px(11.)).text_color(c(WARN)).child(
-                        "This copy was changed in the model. The app leaves it alone until you take over the current version; the changed copy goes into a backup.",
+                        crate::i18n::tr("This copy was changed in the model. The app leaves it alone until you take over the current version; the changed copy goes into a backup."),
                     ))
                     .child(
-                        chip("sk-take", "Take over current version", false).on_click(cx.listener(
+                        chip("sk-take", crate::i18n::tr("Take over current version"), false).on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| this.take_over_skill(&id, cx),
                         )),
                     ),
@@ -812,7 +819,7 @@ impl SomaApp {
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(c(TX3))
-                    .child("FOR THIS MODEL"),
+                    .child(crate::i18n::tr("FOR THIS MODEL")),
             )
             .child(seg)
             .child(
@@ -835,7 +842,7 @@ impl SomaApp {
                             .text_size(px(11.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(c(TX3))
-                            .child("SETTINGS"),
+                            .child(crate::i18n::tr("SETTINGS")),
                     )
                     .when(customized > 0, |d| {
                         d.child(
@@ -844,7 +851,7 @@ impl SomaApp {
                                 .text_size(px(11.))
                                 .text_color(c(ACC_TX))
                                 .cursor_pointer()
-                                .child(format!("{customized} customized \u{b7} Reset"))
+                                .child(crate::tf!("{} customized · Reset", customized))
                                 .on_click(cx.listener({
                                     let vars: Vec<String> =
                                         s.vars.iter().map(|(d, _)| d.name.clone()).collect();
@@ -926,7 +933,7 @@ impl SomaApp {
                             .pl(px(102.))
                             .text_size(px(10.))
                             .text_color(c(TX3))
-                            .child(format!(
+                            .child(crate::tf!(
                                 "{} to {}{}",
                                 trim_num(lo),
                                 trim_num(hi),
@@ -946,7 +953,7 @@ impl SomaApp {
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(c(TX3))
-                    .child("WHAT THE AGENT WATCHES FOR"),
+                    .child(crate::i18n::tr("WHAT THE AGENT WATCHES FOR")),
             );
             for t in &s.topics {
                 card = card.child(
@@ -960,27 +967,31 @@ impl SomaApp {
         // actions
         let mut acts = div().flex().flex_wrap().gap(px(6.));
         if let Some(file) = s.file.clone() {
-            acts = acts.child(chip("sk-view", "View file", false).on_click(cx.listener(
-                move |this, _: &ClickEvent, window, cx| {
-                    this.open_file(&file, window, cx);
-                    this.code_open = true;
-                    this.code_view = shell::CodeView::Code;
-                    cx.notify();
-                },
-            )));
+            acts = acts.child(
+                chip("sk-view", crate::i18n::tr("View file"), false).on_click(cx.listener(
+                    move |this, _: &ClickEvent, window, cx| {
+                        this.open_file(&file, window, cx);
+                        this.code_open = true;
+                        this.code_view = shell::CodeView::Code;
+                        cx.notify();
+                    },
+                )),
+            );
         } else {
             card = card.child(div().text_size(px(11.)).text_color(c(TX3)).child(
-                "On \u{201c}On demand\u{201d} or \u{201c}Always\u{201d}, the skill is a Markdown file in the project and can be viewed.",
+                crate::i18n::tr("On \u{201c}On demand\u{201d} or \u{201c}Always\u{201d}, the skill is a Markdown file in the project and can be viewed."),
             ));
         }
         let text = skill_note(s);
-        acts = acts.child(chip("sk-send", "Send to agent", true).on_click(cx.listener(
-            move |this, _: &ClickEvent, _, cx| {
-                this.pending_insert = Some(text.clone());
-                this.agent_open = true;
-                cx.notify();
-            },
-        )));
+        acts = acts.child(
+            chip("sk-send", crate::i18n::tr("Send to agent"), true).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.pending_insert = Some(text.clone());
+                    this.agent_open = true;
+                    cx.notify();
+                },
+            )),
+        );
         let _ = ACC;
         card.child(acts).into_any_element()
     }

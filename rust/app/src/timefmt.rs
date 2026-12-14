@@ -34,8 +34,8 @@ pub fn when_text(iso: &str, now_utc: i64) -> Option<String> {
     let commit_day = days_from_civil(y, m, d);
     let today = (now_utc + offset).div_euclid(86400);
     Some(match today - commit_day {
-        0 => format!("today {hhmm}"),
-        1 => format!("yesterday {hhmm}"),
+        0 => crate::tf!("today {}", hhmm),
+        1 => crate::tf!("yesterday {}", hhmm),
         _ => format!("{y:04}-{m:02}-{d:02}"),
     })
 }

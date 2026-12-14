@@ -4,6 +4,7 @@
 
 use super::SomaApp;
 use super::aisettings::SignInUi;
+use crate::i18n::tr;
 use crate::theme::{ACC, ERR, LINE, LINE2, OK, S2, S3, TX, TX2, TX3, c};
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, InteractiveElement as _, IntoElement,
@@ -113,44 +114,50 @@ fn collect_storage(dirs: &soma_core::paths::AppDirs) -> Vec<StorageRow> {
         area(
             "workspaces",
             StorageArea::Workspaces,
-            "Models on this computer",
-            "Working folders of your models with their history and Python packages. Saved model files (.soma) are elsewhere and not counted.",
+            crate::i18n::tr("Models on this computer"),
+            crate::i18n::tr(
+                "Working folders of your models with their history and Python packages. Saved model files (.soma) are elsewhere and not counted.",
+            ),
         ),
         area(
             "backups",
             StorageArea::Backups,
-            "Backups",
-            "Replaced working folders and earlier versions of files and skills. SOMA never deletes them: remove what you no longer need in the folder.",
+            crate::i18n::tr("Backups"),
+            crate::i18n::tr(
+                "Replaced working folders and earlier versions of files and skills. SOMA never deletes them: remove what you no longer need in the folder.",
+            ),
         ),
         area(
             "previews",
             StorageArea::Previews,
-            "Preview cache",
-            "Older versions from the history, prepared for viewing. Created again when needed.",
+            crate::i18n::tr("Preview cache"),
+            crate::i18n::tr(
+                "Older versions from the history, prepared for viewing. Created again when needed.",
+            ),
         ),
         area(
             "thumbnails",
             StorageArea::Thumbnails,
-            "Start page pictures",
-            "Pictures of your models on the start page.",
+            crate::i18n::tr("Start page pictures"),
+            crate::i18n::tr("Pictures of your models on the start page."),
         ),
         area(
             "skills",
             StorageArea::Skills,
-            "Your skills",
-            "Skills you wrote or changed.",
+            crate::i18n::tr("Your skills"),
+            crate::i18n::tr("Skills you wrote or changed."),
         ),
         area(
             "somaai",
             StorageArea::Somaai,
-            "SOMA AI",
-            "pi's folder: sign-ins, settings and conversations.",
+            crate::i18n::tr("SOMA AI"),
+            crate::i18n::tr("pi's folder: sign-ins, settings and conversations."),
         ),
         area(
             "logs",
             StorageArea::Logs,
-            "Logs",
-            "What the app wrote down while it ran.",
+            crate::i18n::tr("Logs"),
+            crate::i18n::tr("What the app wrote down while it ran."),
         ),
     ]
 }
@@ -291,7 +298,7 @@ impl SomaApp {
             .child(Self::st_choice(
                 id,
                 0,
-                "On".into(),
+                crate::i18n::tr("On").into(),
                 on,
                 serde_json::json!({ sec: { key: true } }),
                 cx,
@@ -299,7 +306,7 @@ impl SomaApp {
             .child(Self::st_choice(
                 id,
                 1,
-                "Off".into(),
+                crate::i18n::tr("Off").into(),
                 !on,
                 serde_json::json!({ sec: { key: false } }),
                 cx,
@@ -343,7 +350,7 @@ impl SomaApp {
                     .text_color(c(if tab == i { ACC } else { TX2 }))
                     .when(tab == i, |d| d.bg(c(S3)))
                     .hover(|d| d.bg(c(S3)).text_color(c(TX)))
-                    .child(*name)
+                    .child(crate::i18n::tr(name))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.select_settings_tab(i, cx)
                     })),
@@ -383,13 +390,43 @@ impl SomaApp {
     fn general_tab(&mut self, s: &serde_json::Value, cx: &mut Context<Self>) -> AnyElement {
         let muted = c(TX2);
         let mut col = div().flex().flex_col().gap_2();
+        // Theme and language: two choices each, applied the moment they are clicked
+        let mut theme = Self::st_row(tr("Theme"));
+        for (i, (v, label)) in [("dark", tr("Dark")), ("light", tr("Light"))]
+            .into_iter()
+            .enumerate()
+        {
+            theme = theme.child(Self::st_choice(
+                "theme",
+                i,
+                label.into(),
+                s["appearance"]["theme"] == v,
+                serde_json::json!({"appearance": {"theme": v}}),
+                cx,
+            ));
+        }
+        let mut lang = Self::st_row(tr("Language"));
+        for (i, (v, label)) in [
+            ("en", crate::i18n::tr("English")),
+            ("vi", crate::i18n::tr("Tiếng Việt")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            lang = lang.child(Self::st_choice(
+                "lang",
+                i,
+                label.into(),
+                s["appearance"]["language"] == v,
+                serde_json::json!({"appearance": {"language": v}}),
+                cx,
+            ));
+        }
+        col = col.child(Self::st_group(tr("Appearance")).child(theme).child(lang));
         // The agent area's tabs
         let tabs: Vec<serde_json::Value> =
             s["open"]["tabs"].as_array().cloned().unwrap_or_default();
-        let mut g = Self::st_group("Tabs in the agent area").child(div().text_xs().text_color(muted).child(format!(
-            "Up to {} tabs open with every model, the first one in front. The + above the agent area opens more at any time.",
-            soma_core::settings::MAX_OPEN_TABS
-        )));
+        let mut g = Self::st_group(crate::i18n::tr("Tabs in the agent area")).child(div().text_xs().text_color(muted).child(crate::tf!("Up to {} tabs open with every model, the first one in front. The + above the agent area opens more at any time.", soma_core::settings::MAX_OPEN_TABS)));
         for (i, t) in tabs.iter().enumerate() {
             g = g.child(
                 div()
@@ -399,14 +436,24 @@ impl SomaApp {
                     .child(div().w(px(170.)).child(format!(
                         "{}{}",
                         i + 1,
-                        if i == 0 { " (in front)" } else { "" }
+                        if i == 0 {
+                            crate::i18n::tr(" (in front)")
+                        } else {
+                            ""
+                        }
                     )))
-                    .child(div().w(px(180.)).child(pages::open_tab_label(t)))
+                    .child(div().w(px(180.)).child({
+                        let l = pages::open_tab_label(t);
+                        match l.strip_prefix("Command: ") {
+                            Some(c) => crate::tf!("Command: {}", c),
+                            None => l,
+                        }
+                    }))
                     .child(
                         Button::new(("tab-rm", i))
                             .small()
                             .ghost()
-                            .label("Remove")
+                            .label(crate::i18n::tr("Remove"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 let cur =
                                     soma_core::settings::read_settings(&this.ws.dirs).settings;
@@ -428,9 +475,9 @@ impl SomaApp {
                     .is_none_or(|k| a.agents.iter().any(|x| x.1 == k.command && x.2))
             })
         };
-        let mut add = Self::st_row("Add a tab");
+        let mut add = Self::st_row(crate::i18n::tr("Add a tab"));
         let mut options: Vec<(String, String)> = vec![
-            ("ai".into(), "SOMA AI".into()),
+            ("ai".into(), crate::i18n::tr("SOMA AI").into()),
             ("terminal".into(), "Terminal".into()),
         ];
         for a in soma_core::agents::KNOWN_AGENTS {
@@ -439,7 +486,7 @@ impl SomaApp {
                 if found(a.id) {
                     a.label.to_string()
                 } else {
-                    format!("{} (not installed)", a.label)
+                    crate::tf!("{} (not installed)", a.label)
                 },
             ));
         }
@@ -460,21 +507,20 @@ impl SomaApp {
                     })),
             );
         }
-        g = g.child(add).child(
-            div()
-                .text_xs()
-                .text_color(muted)
-                .child("Tabs with your own command can be set in settings.json (open.tabs)."),
-        );
+        g = g
+            .child(add)
+            .child(div().text_xs().text_color(muted).child(crate::i18n::tr(
+                "Tabs with your own command can be set in settings.json (open.tabs).",
+            )));
         col = col.child(g);
 
         // Start page and building
-        let mut limit = Self::st_row("Build time limit");
+        let mut limit = Self::st_row(crate::i18n::tr("Build time limit"));
         for (i, m) in [5u64, 10, 20, 30, 60, 120, 0].into_iter().enumerate() {
             let label = if m == 0 {
-                "none".to_string()
+                crate::i18n::tr("none").to_string()
             } else {
-                format!("{m} min")
+                crate::tf!("{} min", m)
             };
             limit = limit.child(Self::st_choice(
                 "limit",
@@ -486,9 +532,9 @@ impl SomaApp {
             ));
         }
         col = col.child(
-            Self::st_group("Start page and building")
+            Self::st_group(crate::i18n::tr("Start page and building"))
                 .child(Self::st_flag(
-                    "Show the \"New to SOMA?\" card",
+                    crate::i18n::tr("Show the \"New to SOMA?\" card"),
                     "tut",
                     "start",
                     "tutorialCard",
@@ -496,7 +542,7 @@ impl SomaApp {
                     cx,
                 ))
                 .child(Self::st_flag(
-                    "Check for updates",
+                    crate::i18n::tr("Check for updates"),
                     "upd",
                     "start",
                     "updateCheck",
@@ -507,7 +553,7 @@ impl SomaApp {
                     div().child(
                         Button::new("check-now")
                             .small()
-                            .label("Check now")
+                            .label(crate::i18n::tr("Check now"))
                             .on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates(cx)),
                             ),
@@ -518,15 +564,15 @@ impl SomaApp {
 
         // External agents (E113)
         let allow = s["external"]["allow"].as_bool().unwrap_or(true);
-        let mut ext = Self::st_group("External agents")
-            .child(Self::st_flag("Allow external agents", "ext", "external", "allow", s, cx))
-            .child(div().text_xs().text_color(muted).child("Agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server. Off, SOMA no longer offers itself to them."));
+        let mut ext = Self::st_group(crate::i18n::tr("External agents"))
+            .child(Self::st_flag(crate::i18n::tr("Allow external agents"), "ext", "external", "allow", s, cx))
+            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Agents outside SOMA, such as Claude Code, Codex or Cursor, can use SOMA through its MCP server. Off, SOMA no longer offers itself to them.")));
         if let Some(b) = &self.settings_ui.bridge.running {
             ext = ext.child(
                 div()
                     .text_xs()
                     .text_color(c(if allow { OK } else { TX3 }))
-                    .child(format!("Connection service on {}", b.address())),
+                    .child(crate::tf!("Connection service on {}", b.address())),
             );
         } else if let Some(e) = &self.settings_ui.bridge.error {
             ext = ext.child(div().text_xs().text_color(c(ERR)).child(e.clone()));
@@ -557,16 +603,16 @@ impl SomaApp {
                                 Button::new(("ext-copy", i))
                                     .small()
                                     .ghost()
-                                    .label("Copy")
+                                    .label(crate::i18n::tr("Copy"))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         cx.write_to_clipboard(ClipboardItem::new_string(
                                             copy.clone(),
                                         ));
                                         this.say(
                                         if id == "json" {
-                                            "Copied. Add it to the MCP settings of your agent app."
+                                            crate::i18n::tr("Copied. Add it to the MCP settings of your agent app.")
                                         } else {
-                                            "Copied. Run it in a terminal."
+                                            crate::i18n::tr("Copied. Run it in a terminal.")
                                         },
                                         cx,
                                     );
@@ -580,10 +626,13 @@ impl SomaApp {
     }
 
     fn viewer_tab(&mut self, s: &serde_json::Value, cx: &mut Context<Self>) -> AnyElement {
-        let mut units = Self::st_row("Units");
-        for (i, (u, label)) in [("mm", "Millimetres"), ("in", "Inches")]
-            .into_iter()
-            .enumerate()
+        let mut units = Self::st_row(crate::i18n::tr("Units"));
+        for (i, (u, label)) in [
+            ("mm", crate::i18n::tr("Millimetres")),
+            ("in", crate::i18n::tr("Inches")),
+        ]
+        .into_iter()
+        .enumerate()
         {
             units = units.child(Self::st_choice(
                 "units",
@@ -594,7 +643,7 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut nav = Self::st_row("Mouse buttons");
+        let mut nav = Self::st_row(crate::i18n::tr("Mouse buttons"));
         for (i, p) in ["soma", "solidworks", "fusion", "onshape", "creo", "rhino"]
             .into_iter()
             .enumerate()
@@ -627,10 +676,10 @@ impl SomaApp {
                 n["how"].as_str().unwrap_or("")
             ));
         }
-        let mut proj = Self::st_row("Projection");
+        let mut proj = Self::st_row(crate::i18n::tr("Projection"));
         for (i, (p, label)) in [
-            ("perspective", "Perspective"),
-            ("orthographic", "Orthographic"),
+            ("perspective", crate::i18n::tr("Perspective")),
+            ("orthographic", crate::i18n::tr("Orthographic")),
         ]
         .into_iter()
         .enumerate()
@@ -644,7 +693,7 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut dec = Self::st_row("Decimal places");
+        let mut dec = Self::st_row(crate::i18n::tr("Decimal places"));
         for d in 0..=4u64 {
             dec = dec.child(Self::st_choice(
                 "dec",
@@ -656,15 +705,15 @@ impl SomaApp {
             ));
         }
         div().flex().flex_col().gap_2()
-            .child(Self::st_group("Navigation").child(nav).child(legend).child(Self::st_flag("Invert zoom", "inv", "viewer", "invertZoom", s, cx)))
-            .child(Self::st_group("View").child(proj))
-            .child(Self::st_group("When a model opens")
-                .child(Self::st_flag("Edges", "edges-s", "viewer", "edges", s, cx))
-                .child(Self::st_flag("Wireframe", "wire-s", "viewer", "wireframe", s, cx))
-                .child(Self::st_flag("Transparent", "ghost-s", "viewer", "transparent", s, cx))
-                .child(Self::st_flag("Origin and axes", "axes-s", "viewer", "axes", s, cx)))
-            .child(Self::st_group("Measurements").child(units).child(dec)
-                .child(div().text_xs().text_color(c(TX2)).child("The model stays in millimetres, nothing is rebuilt. Text sent to the agent gives millimetres, with inches added.")))
+            .child(Self::st_group(crate::i18n::tr("Navigation")).child(nav).child(legend).child(Self::st_flag(crate::i18n::tr("Invert zoom"), "inv", "viewer", "invertZoom", s, cx)))
+            .child(Self::st_group(crate::i18n::tr("View")).child(proj))
+            .child(Self::st_group(crate::i18n::tr("When a model opens"))
+                .child(Self::st_flag(crate::i18n::tr("Edges"), "edges-s", "viewer", "edges", s, cx))
+                .child(Self::st_flag(crate::i18n::tr("Wireframe"), "wire-s", "viewer", "wireframe", s, cx))
+                .child(Self::st_flag(crate::i18n::tr("Transparent"), "ghost-s", "viewer", "transparent", s, cx))
+                .child(Self::st_flag(crate::i18n::tr("Origin and axes"), "axes-s", "viewer", "axes", s, cx)))
+            .child(Self::st_group(crate::i18n::tr("Measurements")).child(units).child(dec)
+                .child(div().text_xs().text_color(c(TX2)).child(crate::i18n::tr("The model stays in millimetres, nothing is rebuilt. Text sent to the agent gives millimetres, with inches added."))))
             .into_any_element()
     }
 
@@ -682,19 +731,27 @@ impl SomaApp {
         };
         let mut col = div().flex().flex_col().gap_2();
         for g in pages::shortcut_groups(nav, modifier) {
-            let mut grp = Self::st_group(g.title);
+            let mut grp = Self::st_group(crate::i18n::tr(g.title));
             for it in g.items {
                 grp = grp.child(
                     div()
                         .flex()
                         .gap_3()
                         .child(
-                            div()
-                                .w(px(220.))
-                                .text_color(c(ACC))
-                                .child(it.keys.join(" + ")),
+                            div().w(px(220.)).text_color(c(ACC)).child(
+                                it.keys
+                                    .iter()
+                                    .map(|k| crate::i18n::tr_keys(k))
+                                    .collect::<Vec<_>>()
+                                    .join(" + "),
+                            ),
                         )
-                        .child(div().flex_1().text_color(c(TX2)).child(it.what)),
+                        .child(
+                            div()
+                                .flex_1()
+                                .text_color(c(TX2))
+                                .child(crate::i18n::tr(&it.what).to_string()),
+                        ),
                 );
             }
             col = col.child(grp);
@@ -706,14 +763,18 @@ impl SomaApp {
         let mut col = div().flex().flex_col().gap_2();
         let Some(rows) = self.settings_ui.storage.clone() else {
             return col
-                .child(div().text_color(c(TX3)).child("Measuring the folders ..."))
+                .child(
+                    div()
+                        .text_color(c(TX3))
+                        .child(crate::i18n::tr("Measuring the folders ...")),
+                )
                 .into_any_element();
         };
         let total: u64 = rows.iter().map(|r| r.bytes).sum();
         col = col.child(
             div()
                 .text_color(c(TX2))
-                .child(format!("Together {}", pages::fmt_bytes(total))),
+                .child(crate::tf!("Together {}", pages::fmt_bytes(total))),
         );
         for (i, r) in rows.into_iter().enumerate() {
             let (dir, id) = (r.dir.clone(), r.id);
@@ -721,30 +782,33 @@ impl SomaApp {
                 Button::new(("st-open", i))
                     .small()
                     .ghost()
-                    .label("Show folder")
+                    .label(crate::i18n::tr("Show folder"))
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.reveal_path(&dir))),
             );
             if id == "previews" {
-                line = line.child(Button::new("st-clear").small().label("Clear").on_click(
-                    cx.listener(|this, _: &ClickEvent, _, cx| {
-                        // the preview of the open model stays: it is being shown
-                        let keep = this.model.as_ref().map(|m| m.id.clone());
-                        let r = storage::clear_previews(&this.ws.dirs, keep.as_deref());
-                        this.say(
-                            format!(
-                                "Preview cache cleared: {} freed.{}",
-                                pages::fmt_bytes(r.freed),
-                                if r.kept {
-                                    " The open model's previews stay."
-                                } else {
-                                    ""
-                                }
-                            ),
-                            cx,
-                        );
-                        this.reload_storage(cx);
-                    }),
-                ));
+                line = line.child(
+                    Button::new("st-clear")
+                        .small()
+                        .label(crate::i18n::tr("Clear"))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            // the preview of the open model stays: it is being shown
+                            let keep = this.model.as_ref().map(|m| m.id.clone());
+                            let r = storage::clear_previews(&this.ws.dirs, keep.as_deref());
+                            this.say(
+                                crate::tf!(
+                                    "Preview cache cleared: {} freed.{}",
+                                    pages::fmt_bytes(r.freed),
+                                    if r.kept {
+                                        crate::i18n::tr(" The open model's previews stay.")
+                                    } else {
+                                        ""
+                                    }
+                                ),
+                                cx,
+                            );
+                            this.reload_storage(cx);
+                        })),
+                );
             }
             col = col.child(
                 div()
@@ -761,7 +825,7 @@ impl SomaApp {
                             .flex()
                             .gap_2()
                             .child(div().flex_1().child(r.title))
-                            .child(div().text_color(c(TX2)).child(format!(
+                            .child(div().text_color(c(TX2)).child(crate::tf!(
                                 "{} ({} files)",
                                 pages::fmt_bytes(r.bytes),
                                 r.files
@@ -776,8 +840,10 @@ impl SomaApp {
 
     fn about_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let about = self.settings_ui.about.clone();
-        let mut rows: Vec<(String, Option<String>)> =
-            vec![("SOMA app".into(), Some(super::SOMA_VERSION.into()))];
+        let mut rows: Vec<(String, Option<String>)> = vec![(
+            crate::i18n::tr("SOMA app").into(),
+            Some(super::SOMA_VERSION.into()),
+        )];
         if let Some(a) = &about {
             for n in ["soma", "cadquery", "cadquery-ocp"] {
                 rows.push((
@@ -789,7 +855,7 @@ impl SomaApp {
             rows.push(("Git".into(), a.git.clone()));
         }
         rows.push((
-            "System".into(),
+            crate::i18n::tr("System").into(),
             Some(format!(
                 "{} {}",
                 std::env::consts::OS,
@@ -803,21 +869,21 @@ impl SomaApp {
                 .collect::<Vec<_>>(),
         );
         let mut col = div().flex().flex_col().gap_2()
-            .child(div().text_lg().child(format!("SOMA {}", super::SOMA_VERSION)))
-            .child(div().text_color(c(TX2)).child("Solid Object Modeling with Agents"))
-            .child(div().text_color(c(TX2)).child("Author: Kai Jungsthoefel"))
+            .child(div().text_lg().child(crate::tf!("SOMA {}", super::SOMA_VERSION)))
+            .child(div().text_color(c(TX2)).child(crate::i18n::tr("Solid Object Modeling with Agents")))
+            .child(div().text_color(c(TX2)).child(crate::i18n::tr("Author: Kai Jungsthoefel")))
             .child(div().flex().gap_2()
-                .child(Button::new("ab-copy").small().primary().label("Copy system info").on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                .child(Button::new("ab-copy").small().primary().label(crate::i18n::tr("Copy system info")).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                    this.say("System info copied. Paste it into a bug report or a message.", cx);
+                    this.say(crate::i18n::tr("System info copied. Paste it into a bug report or a message."), cx);
                 })))
-                .child(Button::new("ab-repo").small().label("Project page").on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(REPO))))
-                .child(Button::new("ab-log").small().ghost().label("Changelog").on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/CHANGELOG.md"))))))
-            .child(div().text_xs().text_color(c(TX2)).child("SOMA is free software under the GNU GPL, version 3 or later. The SOMA Model Exception makes sure that what you design belongs to you."))
+                .child(Button::new("ab-repo").small().label(crate::i18n::tr("Project page")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(REPO))))
+                .child(Button::new("ab-log").small().ghost().label(crate::i18n::tr("Changelog")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/CHANGELOG.md"))))))
+            .child(div().text_xs().text_color(c(TX2)).child(crate::i18n::tr("SOMA is free software under the GNU GPL, version 3 or later. The SOMA Model Exception makes sure that what you design belongs to you.")))
             .child(div().flex().gap_2()
-                .child(Button::new("ab-lic").small().ghost().label("License").on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/LICENSE")))))
-                .child(Button::new("ab-mex").small().ghost().label("Model Exception").on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/MODEL-EXCEPTION.md"))))));
-        let mut versions = Self::st_group("Versions");
+                .child(Button::new("ab-lic").small().ghost().label(crate::i18n::tr("License")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/LICENSE")))))
+                .child(Button::new("ab-mex").small().ghost().label(crate::i18n::tr("Model Exception")).on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.open_url(&format!("{REPO}/blob/main/MODEL-EXCEPTION.md"))))));
+        let mut versions = Self::st_group(crate::i18n::tr("Versions"));
         for (k, v) in &rows {
             versions = versions.child(
                 div()
@@ -832,12 +898,12 @@ impl SomaApp {
                 div()
                     .text_xs()
                     .text_color(c(TX3))
-                    .child("Collecting versions ..."),
+                    .child(crate::i18n::tr("Collecting versions ...")),
             );
         }
         col = col.child(versions);
         if let Some(a) = &about {
-            let mut agents = Self::st_group("Agents");
+            let mut agents = Self::st_group(crate::i18n::tr("Agents"));
             for (label, command, found) in &a.agents {
                 agents = agents.child(
                     div()
@@ -850,21 +916,21 @@ impl SomaApp {
                                 .child(*label),
                         )
                         .child(div().text_color(c(TX3)).child(if *found {
-                            format!("found ({command})")
+                            crate::tf!("found ({})", command)
                         } else {
-                            format!("not installed ({command})")
+                            crate::tf!("not installed ({})", command)
                         })),
                 );
             }
             col = col.child(agents);
         }
         let dirs = &self.ws.dirs;
-        let mut folders = Self::st_group("Folders");
+        let mut folders = Self::st_group(crate::i18n::tr("Folders"));
         for (label, dir) in [
-            ("App data", dirs.user_data.clone()),
-            ("Your skills", dirs.user_skills()),
-            ("Logs", dirs.logs()),
-            ("Settings file", dirs.settings_file()),
+            (crate::i18n::tr("App data"), dirs.user_data.clone()),
+            (crate::i18n::tr("Your skills"), dirs.user_skills()),
+            (crate::i18n::tr("Logs"), dirs.logs()),
+            (crate::i18n::tr("Settings file"), dirs.settings_file()),
         ] {
             let d2 = dir.clone();
             folders = folders.child(
@@ -874,9 +940,15 @@ impl SomaApp {
                     .items_center()
                     .child(div().w(px(170.)).text_color(c(TX2)).child(label))
                     .child(div().flex_1().text_xs().child(dir.display().to_string()))
-                    .child(Button::new(label).small().ghost().label("Show").on_click(
-                        cx.listener(move |_, _: &ClickEvent, _, cx| cx.reveal_path(&d2)),
-                    )),
+                    .child(
+                        Button::new(label)
+                            .small()
+                            .ghost()
+                            .label(crate::i18n::tr("Show"))
+                            .on_click(
+                                cx.listener(move |_, _: &ClickEvent, _, cx| cx.reveal_path(&d2)),
+                            ),
+                    ),
             );
         }
         col.child(folders).into_any_element()

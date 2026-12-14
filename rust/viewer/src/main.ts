@@ -14,6 +14,7 @@ import { StructureTree } from '../../../app/src/renderer/tree';
 import { $, makeCardsDraggable, menus, toast } from '../../../app/src/renderer/ui';
 import { Viewer, type PickResult, type ViewName } from '../../../app/src/renderer/viewer';
 import { VIEWER_HTML } from './dom';
+import { setLanguage } from './i18n';
 import { installExtras } from './extras';
 import { installOverlays } from './anim';
 import { installRender } from './render';
@@ -350,6 +351,12 @@ const soma = {
       case 'load': void load(m.url); break;
       case 'demo': void demo(); break;
       case 'fit': viewer.setView('fit'); break;
+      case 'appearance':
+        // dark or light, English or Vietnamese: the CSS follows data-theme at once, the three.js scene is transparent over it
+        document.documentElement.dataset.theme = m.theme === 'light' ? 'light' : 'dark';
+        setLanguage(m.lang === 'vi' ? 'vi' : 'en');
+        viewer.requestRender();
+        break;
       case 'view': viewer.setView(m.name as ViewName); break;
       case 'title': tree.setTitle(String(m.name ?? 'Model')); break;
       case 'display': {

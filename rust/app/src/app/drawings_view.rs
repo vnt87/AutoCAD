@@ -385,7 +385,7 @@ impl SomaApp {
                 "file://{}",
                 p.to_string_lossy().replace(' ', "%20")
             )),
-            Ok(_) => self.say(format!("{rel} does not exist."), cx),
+            Ok(_) => self.say(crate::tf!("{} does not exist.", rel), cx),
             Err(e) => self.say(e, cx),
         }
     }
@@ -406,7 +406,7 @@ impl SomaApp {
             return;
         };
         let Some(rel) = d[if pdf { "pdf" } else { "dxf" }].as_str() else {
-            return self.say("This sheet has no DXF.", cx);
+            return self.say(crate::i18n::tr("This sheet has no DXF."), cx);
         };
         let Ok(src) = soma_core::paths::resolve_inside(&m.dir, rel) else {
             return;
@@ -415,15 +415,15 @@ impl SomaApp {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Export here".into()),
+            prompt: Some(crate::i18n::tr("Export here").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(dirs))) = rx.await {
                 if let Some(dir) = dirs.into_iter().next() {
                     let _ = this.update(cx, |this, cx| {
                         let text = match copy_unique(&src, &dir) {
-                            Ok(p) => format!("Sheet exported to {}", p.display()),
-                            Err(e) => format!("Export failed: {e}"),
+                            Ok(p) => crate::tf!("Sheet exported to {}", p.display()),
+                            Err(e) => crate::tf!("Export failed: {}", e),
                         };
                         this.say(text, cx);
                     });
@@ -447,7 +447,7 @@ impl SomaApp {
                         .p(px(14.))
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child("Open a model to see its drawings."),
+                        .child(crate::i18n::tr("Open a model to see its drawings.")),
                 )
                 .into_any_element();
         }
@@ -472,14 +472,18 @@ impl SomaApp {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(c(TX))
-                    .child("Drawings"),
+                    .child(crate::i18n::tr("Drawings")),
             )
             .child(div().flex_1())
             .child(
                 Button::new("dw-all")
                     .small()
                     .primary()
-                    .label(if busy { "Building ..." } else { "Build all" })
+                    .label(if busy {
+                        crate::i18n::tr("Building ...")
+                    } else {
+                        crate::i18n::tr("Build all")
+                    })
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.request_build(super::panels::Kind::Drawing, None, cx)
                     })),
@@ -488,7 +492,7 @@ impl SomaApp {
                 Button::new("dw-refresh")
                     .small()
                     .ghost()
-                    .label("Refresh")
+                    .label(crate::i18n::tr("Refresh"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.refresh_lists();
                         this.files.drawings.loaded = None;
@@ -509,7 +513,7 @@ impl SomaApp {
             bar = bar.child(self.drawing_sheet_actions(d, cx));
             bar = bar
                 .child(
-                    chip("dw-exp-dxf", "DXF ...", false)
+                    chip("dw-exp-dxf", crate::i18n::tr("DXF ..."), false)
                         .opacity(if has_dxf { 1.0 } else { 0.4 })
                         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                             if has_dxf {
@@ -517,9 +521,11 @@ impl SomaApp {
                             }
                         })),
                 )
-                .child(chip("dw-exp-pdf", "PDF ...", false).on_click(cx.listener(
-                    |this, _: &ClickEvent, window, cx| this.drawing_export(true, window, cx),
-                )));
+                .child(
+                    chip("dw-exp-pdf", crate::i18n::tr("PDF ..."), false).on_click(cx.listener(
+                        |this, _: &ClickEvent, window, cx| this.drawing_export(true, window, cx),
+                    )),
+                );
         }
         root = root.child(bar);
         if let Some(n) = note {
@@ -543,9 +549,12 @@ impl SomaApp {
                 .text_size(px(12.))
                 .text_color(c(TX3));
             empty = empty.child(if list.errors.is_empty() && list.unbuilt.is_empty() {
-                "No drawings. Put a Python file in drawings/ (the agent can write one).".to_string()
+                crate::i18n::tr(
+                    "No drawings. Put a Python file in drawings/ (the agent can write one).",
+                )
+                .to_string()
             } else {
-                "No sheet is built yet.".to_string()
+                crate::i18n::tr("No sheet is built yet.").to_string()
             });
             root = root.child(empty);
         } else {
@@ -564,7 +573,7 @@ impl SomaApp {
                 chips = chips.child(
                     chip(
                         ("dw-sheet", i),
-                        &format!("{name}{}", if stale { " \u{b7} old" } else { "" }),
+                        &crate::tf!("{}{}", name, if stale { " \u{b7} old" } else { "" }),
                         sel.as_deref() == Some(id.as_str()),
                     )
                     .on_click(cx.listener(
@@ -581,13 +590,15 @@ impl SomaApp {
             if let Some(d) = &sheet {
                 let views = d["views"].as_array().map_or(0, Vec::len);
                 let dims = d["dims"].as_array().map_or(0, Vec::len);
-                let mut meta = format!(
-                    "{} {} x {} {} \u{b7} scale {} \u{b7} {views} views \u{b7} {dims} dimensions",
+                let mut meta = crate::tf!(
+                    "{} {} x {} {} \u{b7} scale {} \u{b7} {} views \u{b7} {} dimensions",
                     d["size"].as_str().unwrap_or(""),
                     d["width"],
                     d["height"],
                     d["units"].as_str().unwrap_or("mm"),
-                    d["scale"].as_str().unwrap_or("")
+                    d["scale"].as_str().unwrap_or(""),
+                    views,
+                    dims
                 );
                 if d["stale"] == true {
                     meta.push_str(" \u{b7} older than the code");
@@ -651,13 +662,13 @@ impl SomaApp {
                         div()
                             .text_size(px(11.))
                             .text_color(c(TX3))
-                            .child("not built yet"),
+                            .child(crate::i18n::tr("not built yet")),
                     )
                     .child(
                         Button::new(("dw-build", i))
                             .small()
                             .ghost()
-                            .label("Build")
+                            .label(crate::i18n::tr("Build"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.request_build(
                                     super::panels::Kind::Drawing,
@@ -697,9 +708,11 @@ impl SomaApp {
                 .child(div().text_center().child(t));
             if with_pdf {
                 let rel = pdf.clone();
-                m = m.child(chip("dw-open-pdf", "Open PDF", true).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| this.open_project_file(&rel, cx),
-                )));
+                m = m.child(
+                    chip("dw-open-pdf", crate::i18n::tr("Open PDF"), true).on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| this.open_project_file(&rel, cx),
+                    )),
+                );
             }
             m
         };
@@ -728,13 +741,13 @@ impl SomaApp {
                             .py(px(4.))
                             .text_size(px(11.))
                             .text_color(c(TX3))
-                            .child("Picture of the sheet (no DXF to draw). The PDF opens from the sheet's actions."),
+                            .child(crate::i18n::tr("Picture of the sheet (no DXF to draw). The PDF opens from the sheet's actions.")),
                     )
                     .into_any_element();
             }
             return col
                 .child(message(
-                    "This sheet has no DXF to draw here. The PDF view needs PDFium, which this build does not ship, so the PDF opens in your PDF viewer.".into(),
+                    crate::i18n::tr("This sheet has no DXF to draw here. The PDF view needs PDFium, which this build does not ship, so the PDF opens in your PDF viewer.").into(),
                     true,
                     cx,
                 ))
@@ -744,7 +757,11 @@ impl SomaApp {
         let loaded = ui.loaded.as_ref().map(|l| l.result.clone());
         match loaded {
             None => col
-                .child(message("Drawing the sheet ...".into(), false, cx))
+                .child(message(
+                    crate::i18n::tr("Drawing the sheet ...").into(),
+                    false,
+                    cx,
+                ))
                 .into_any_element(),
             Some(Err(e)) => col.child(message(e, true, cx)).into_any_element(),
             Some(Ok(d)) => {
@@ -944,16 +961,18 @@ impl SomaApp {
                 }
                 let mut notes: Vec<String> = Vec::new();
                 if d.truncated {
-                    notes.push("A very large drawing: only a part is shown.".into());
+                    notes.push(
+                        crate::i18n::tr("A very large drawing: only a part is shown.").into(),
+                    );
                 }
                 if d.issues > 0 {
-                    notes.push(format!(
+                    notes.push(crate::tf!(
                         "{} problem(s) in the file were worked around; the file is unchanged.",
                         d.issues
                     ));
                 }
                 if !d.skipped.is_empty() {
-                    notes.push(format!(
+                    notes.push(crate::tf!(
                         "Not drawn: {}.",
                         d.skipped
                             .iter()
@@ -1004,7 +1023,7 @@ impl SomaApp {
         };
         let views = d["views"].as_array().cloned().unwrap_or_default();
         if !views.is_empty() {
-            col = col.child(head("VIEWS"));
+            col = col.child(head(crate::i18n::tr("VIEWS")));
             for (vi, v) in views.iter().enumerate() {
                 let at = match (v["file"].as_str(), v["line"].as_i64()) {
                     (Some(f), Some(l)) => format!(" \u{b7} {f}:{l}"),
@@ -1045,7 +1064,7 @@ impl SomaApp {
         }
         let dims = d["dims"].as_array().cloned().unwrap_or_default();
         if !dims.is_empty() {
-            col = col.child(head("DIMENSIONS"));
+            col = col.child(head(crate::i18n::tr("DIMENSIONS")));
             for (di, dm) in dims.iter().enumerate().take(30) {
                 let sheet = d.clone();
                 col = col.child(
@@ -1081,7 +1100,7 @@ impl SomaApp {
         }
         let warns = d["warnings"].as_array().cloned().unwrap_or_default();
         if !warns.is_empty() {
-            col = col.child(head("WARNINGS"));
+            col = col.child(head(crate::i18n::tr("WARNINGS")));
             for (wi, w) in warns.iter().enumerate() {
                 // a warning with a place in the code opens it there
                 let at = w["file"]
@@ -1115,7 +1134,7 @@ pub fn copy_unique(src: &std::path::Path, dir: &std::path::Path) -> Result<PathB
     let name = src
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
-        .ok_or("no file name")?;
+        .ok_or(crate::i18n::tr("no file name"))?;
     let (stem, ext) = match name.rsplit_once('.') {
         Some((s, e)) => (s.to_string(), format!(".{e}")),
         None => (name.clone(), String::new()),

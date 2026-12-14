@@ -108,23 +108,30 @@ pub fn import_report(r: &ImportResult) -> String {
             .iter()
             .map(|f| f.strip_prefix("inputs/").unwrap_or(f).to_string())
             .collect();
-        lines.push(format!("Added to inputs/: {}.", names.join(", ")));
+        lines.push(crate::tf!("Added to inputs/: {}.", names.join(", ")));
         let lower: Vec<String> = r.files.iter().map(|f| f.to_lowercase()).collect();
         let any = |exts: &[&str]| lower.iter().any(|f| exts.iter().any(|e| f.ends_with(e)));
         if any(&[".step", ".stp"]) {
-            lines.push("STEP: the agent can bring it in with import_step().".into());
+            lines.push(
+                crate::i18n::tr("STEP: the agent can bring it in with import_step().").into(),
+            );
         } else if any(&[".fcstd"]) {
-            lines.push("FreeCAD file: the agent can bring it in with import_assembly().".into());
+            lines.push(
+                crate::i18n::tr("FreeCAD file: the agent can bring it in with import_assembly().")
+                    .into(),
+            );
         } else if any(&[".stl", ".3mf", ".amf", ".obj"]) {
-            lines.push("Mesh files show in the viewer but have no CAD geometry.".into());
+            lines.push(
+                crate::i18n::tr("Mesh files show in the viewer but have no CAD geometry.").into(),
+            );
         } else {
-            lines.push("The agent can now use them in the script.".into());
+            lines.push(crate::i18n::tr("The agent can now use them in the script.").into());
         }
     }
     // a folder full of links should not flood the status line
     let shown: Vec<&String> = r.errors.iter().take(8).collect();
     if !r.errors.is_empty() {
-        let mut e = format!(
+        let mut e = crate::tf!(
             "Not added: {}",
             shown
                 .iter()
@@ -133,7 +140,10 @@ pub fn import_report(r: &ImportResult) -> String {
                 .join("; ")
         );
         if r.errors.len() > shown.len() {
-            e.push_str(&format!(" ... and {} more", r.errors.len() - shown.len()));
+            e.push_str(&crate::tf!(
+                " ... and {} more",
+                r.errors.len() - shown.len()
+            ));
         }
         lines.push(e);
     }
@@ -273,13 +283,16 @@ impl SomaApp {
     /// The Import button: the same road as dropping files, with a file dialog.
     pub(super) fn import_clicked(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.model.is_none() {
-            return self.say("Open a model first, then import files into it.", cx);
+            return self.say(
+                crate::i18n::tr("Open a model first, then import files into it."),
+                cx,
+            );
         }
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: true,
             multiple: true,
-            prompt: Some("Import".into()),
+            prompt: Some(crate::i18n::tr("Import").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -324,7 +337,7 @@ impl SomaApp {
         let text = import_report(&res);
         self.say(
             if text.is_empty() {
-                "Nothing was added.".into()
+                crate::i18n::tr("Nothing was added.").into()
             } else {
                 text
             },
@@ -386,7 +399,7 @@ impl SomaApp {
         };
         if code == 9 {
             self.menu = None;
-            return self.say("Cancelled. Nothing was imported.", cx);
+            return self.say(crate::i18n::tr("Cancelled. Nothing was imported."), cx);
         }
         let model = queue.remove(0);
         match code {
@@ -424,10 +437,10 @@ impl SomaApp {
     ) {
         self.menu = None;
         let Some(m) = &self.model else {
-            return self.say("Open a model to export it.", cx);
+            return self.say(crate::i18n::tr("Open a model to export it."), cx);
         };
         if self.files.busy {
-            return self.say("An export is still running.", cx);
+            return self.say(crate::i18n::tr("An export is still running."), cx);
         }
         let (id, name) = (m.id.clone(), soma_core::projects::safe_file_name(&m.name));
         let last = self
@@ -451,7 +464,7 @@ impl SomaApp {
                 files: false,
                 directories: true,
                 multiple: false,
-                prompt: Some("Export here".into()),
+                prompt: Some(crate::i18n::tr("Export here").into()),
             })
         });
         cx.spawn_in(window, async move |this, cx| {
@@ -488,7 +501,7 @@ impl SomaApp {
         let dir = m.dir.clone();
         let mesh = self.files.mesh.clone();
         self.files.busy = true;
-        self.say(format!("Exporting {label} ..."), cx);
+        self.say(crate::tf!("Exporting {} ...", label), cx);
         let sc = scope.clone();
         cx.spawn(async move |this, cx| {
             let made = cx
@@ -501,7 +514,7 @@ impl SomaApp {
             let _ = this.update(cx, |this, cx| {
                 this.files.busy = false;
                 match made {
-                    Err(e) => this.say(format!("Export failed: {e}"), cx),
+                    Err(e) => this.say(crate::tf!("Export failed: {}", e), cx),
                     Ok(made) => this.finish_export(made, id, label, scope, target, cx),
                 }
             });
@@ -596,7 +609,7 @@ impl SomaApp {
         };
         self.menu = None;
         if !replace {
-            return self.say("Cancelled. Nothing was exported.", cx);
+            return self.say(crate::i18n::tr("Cancelled. Nothing was exported."), cx);
         }
         self.apply_export(made, plan, scope, label, target, id, cx);
     }
@@ -649,12 +662,12 @@ impl SomaApp {
             .flex_wrap()
             .gap(px(6.))
             .child(
-                chip("exp-all", "All parts", part.is_none()).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
+                chip("exp-all", crate::i18n::tr("All parts"), part.is_none()).on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.files.export_part = None;
                         cx.notify();
-                    },
-                )),
+                    }),
+                ),
             );
         for (i, (name, _)) in self.parts.iter().enumerate().take(10) {
             let n = name.clone();
@@ -670,7 +683,7 @@ impl SomaApp {
                 })),
             );
         }
-        p = p.child(head("SCOPE")).child(scope_row);
+        p = p.child(head(crate::i18n::tr("SCOPE"))).child(scope_row);
         // mesh settings (issue #8): collapsed, the summary shows what differs from the normal case
         let open = self.files.mesh_open;
         p = p.child(
@@ -686,7 +699,7 @@ impl SomaApp {
                 .cursor_pointer()
                 .hover(|d| d.bg(c(S3)))
                 .child(icon(if open { "down" } else { "right" }, 13.))
-                .child("Mesh settings")
+                .child(crate::i18n::tr("Mesh settings"))
                 .child(div().flex_1())
                 .child(
                     div()
@@ -704,20 +717,24 @@ impl SomaApp {
             let rows: [(&'static str, &str, &[(&str, &str)], String); 3] = [
                 (
                     "units",
-                    "Units",
-                    &[("", "Auto"), ("mm", "mm"), ("m", "m")],
+                    crate::i18n::tr("Units"),
+                    &[("", crate::i18n::tr("Auto")), ("mm", "mm"), ("m", "m")],
                     mesh.units.clone().unwrap_or_default(),
                 ),
                 (
                     "up",
-                    "Up",
-                    &[("", "Auto"), ("z", "Z"), ("y", "Y")],
+                    crate::i18n::tr("Up"),
+                    &[("", crate::i18n::tr("Auto")), ("z", "Z"), ("y", "Y")],
                     mesh.up.clone().unwrap_or_default(),
                 ),
                 (
                     "detail",
-                    "Detail",
-                    &[("coarse", "Coarse"), ("normal", "Normal"), ("fine", "Fine")],
+                    crate::i18n::tr("Detail"),
+                    &[
+                        ("coarse", crate::i18n::tr("Coarse")),
+                        ("normal", crate::i18n::tr("Normal")),
+                        ("fine", crate::i18n::tr("Fine")),
+                    ],
                     mesh.detail.clone().unwrap_or_else(|| "normal".into()),
                 ),
             ];
@@ -747,7 +764,7 @@ impl SomaApp {
                 p = p.child(row);
             }
             p = p.child(note(
-                "For STL, 3MF, AMF, OBJ, GLB and GLTF. Auto: GLB and GLTF in meters with Y up, the others in millimeters with Z up.",
+                crate::i18n::tr("For STL, 3MF, AMF, OBJ, GLB and GLTF. Auto: GLB and GLTF in meters with Y up, the others in millimeters with Z up."),
             ));
         }
         // the formats
@@ -772,15 +789,15 @@ impl SomaApp {
         }
         p = p
             .child(note(
-                "One part: choose the location. All parts: choose a folder, each part becomes its own file. Reference and purchased parts are not included in \u{201c}All parts\u{201d}.",
+                crate::i18n::tr("One part: choose the location. All parts: choose a folder, each part becomes its own file. Reference and purchased parts are not included in \u{201c}All parts\u{201d}."),
             ))
             .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
-            .child(head("WHOLE MODEL"))
+            .child(head(crate::i18n::tr("WHOLE MODEL")))
             .child(
                 entry(
                     "exp-asm",
-                    "As one STEP file ...",
-                    "All parts in one file with groups, names and colors, for other CAD programs.",
+                    crate::i18n::tr("As one STEP file ..."),
+                    crate::i18n::tr("All parts in one file with groups, names and colors, for other CAD programs."),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.export_format("step", "STEP", Scope::Assembly, window, cx)
@@ -789,8 +806,8 @@ impl SomaApp {
             .child(
                 entry(
                     "exp-zip",
-                    "Everything as ZIP ...",
-                    "Code, results and history in one ZIP file. The .soma file stays as it is.",
+                    crate::i18n::tr("Everything as ZIP ..."),
+                    crate::i18n::tr("Code, results and history in one ZIP file. The .soma file stays as it is."),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.menu = None;
@@ -800,8 +817,8 @@ impl SomaApp {
             .child(
                 entry(
                     "exp-cq",
-                    "As CadQuery script ...",
-                    "A plain script that runs in CadQuery without SOMA, a folder when the model has parts.",
+                    crate::i18n::tr("As CadQuery script ..."),
+                    crate::i18n::tr("A plain script that runs in CadQuery without SOMA, a folder when the model has parts."),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.export_cadquery(window, cx)
@@ -825,16 +842,16 @@ impl SomaApp {
                 let more = names.len().saturating_sub(10);
                 p = p
                     .child(text(if names.len() == 1 {
-                        "This file already exists in the folder:".into()
+                        crate::i18n::tr("This file already exists in the folder:").into()
                     } else {
-                        format!("These {} files already exist in the folder:", names.len())
+                        crate::tf!("These {} files already exist in the folder:", names.len())
                     }))
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(c(TX2))
                             .child(if more > 0 {
-                                format!("{list} ... and {more} more")
+                                crate::tf!("{} ... and {} more", list, more)
                             } else {
                                 list
                             }),
@@ -847,7 +864,7 @@ impl SomaApp {
                                 Button::new("exp-replace")
                                     .small()
                                     .primary()
-                                    .label("Replace")
+                                    .label(crate::i18n::tr("Replace"))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.answer_replace_export(true, cx)
                                     })),
@@ -856,7 +873,7 @@ impl SomaApp {
                                 Button::new("exp-cancel")
                                     .small()
                                     .ghost()
-                                    .label("Cancel")
+                                    .label(crate::i18n::tr("Cancel"))
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                         this.answer_replace_export(false, cx)
                                     })),
@@ -873,28 +890,30 @@ impl SomaApp {
                     }))
                 };
                 p = p
-                    .child(text(format!(
-                        "\u{201c}{name}\u{201d} is a SOMA model. Insert it as a component of this model, or add the file to inputs/?"
-                    )))
+                    .child(text(crate::tf!("\u{201c}{}\u{201d} is a SOMA model. Insert it as a component of this model, or add the file to inputs/?", name)))
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(c(TX3))
-                            .child("Linked: follows the original. Copy: independent."),
+                            .child(crate::i18n::tr("Linked: follows the original. Copy: independent.")),
                     )
                     .child(
                         div()
                             .flex()
                             .flex_wrap()
                             .gap(px(8.))
-                            .child(b("ins-linked", "Insert linked", 0, true))
-                            .child(b("ins-copy", "Insert copy", 1, false))
-                            .child(b("ins-inputs", "Add to inputs/", 2, false))
-                            .child(b("ins-cancel", "Cancel", 9, false)),
+                            .child(b("ins-linked", crate::i18n::tr("Insert linked"), 0, true))
+                            .child(b("ins-copy", crate::i18n::tr("Insert copy"), 1, false))
+                            .child(b("ins-inputs", crate::i18n::tr("Add to inputs/"), 2, false))
+                            .child(b("ins-cancel", crate::i18n::tr("Cancel"), 9, false)),
                     );
             }
             None => {
-                p = p.child(div().text_color(c(ERR)).child("Nothing to ask."));
+                p = p.child(
+                    div()
+                        .text_color(c(ERR))
+                        .child(crate::i18n::tr("Nothing to ask.")),
+                );
             }
         }
         let _ = ACC;

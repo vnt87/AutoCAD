@@ -64,7 +64,9 @@ impl SomaApp {
             return div()
                 .p_3()
                 .text_color(muted)
-                .child("The user guide is missing from this installation.")
+                .child(crate::i18n::tr(
+                    "The user guide is missing from this installation.",
+                ))
                 .into_any_element();
         };
         let sections = soma_core::shared::help_sections(raw).unwrap_or_default();
@@ -99,12 +101,12 @@ impl SomaApp {
                     .flex()
                     .items_center()
                     .gap_1()
-                    .child(div().flex_1().text_lg().child("Help"))
+                    .child(div().flex_1().text_lg().child(crate::i18n::tr("Help")))
                     // H11, as in the Electron help: the tour and the video from the top of the page
                     .child(
                         Button::new("help-tour")
                             .small()
-                            .label("Start tutorial")
+                            .label(crate::i18n::tr("Start tutorial"))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.start_tutorial(window, cx)
                             })),
@@ -112,7 +114,7 @@ impl SomaApp {
                     .child(
                         Button::new("help-video")
                             .small()
-                            .label("Watch video")
+                            .label(crate::i18n::tr("Watch video"))
                             .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
                                 cx.open_url(super::start_ui::TUTORIAL_VIDEO)
                             })),
@@ -144,14 +146,12 @@ impl SomaApp {
             .size_full()
             .overflow_y_scroll()
             .text_sm();
-        col = col.child(div().text_lg().child("Skills"));
+        col = col.child(div().text_lg().child(crate::i18n::tr("Skills")));
         let Some(m) = &self.model else {
             return col
-                .child(
-                    div()
-                        .text_color(muted)
-                        .child("Open a model to switch its skills on or off."),
-                )
+                .child(div().text_color(muted).child(crate::i18n::tr(
+                    "Open a model to switch its skills on or off.",
+                )))
                 .into_any_element();
         };
         let modes = self
@@ -163,9 +163,9 @@ impl SomaApp {
             });
         let Some(modes) = modes else {
             return col
-                .child(div().text_color(muted).child(
+                .child(div().text_color(muted).child(crate::i18n::tr(
                     ".soma/project.json is missing or unreadable, so no skill can be recorded.",
-                ))
+                )))
                 .into_any_element();
         };
         let mut list: Vec<skills::Parsed> = skills::library_skills(&self.skill_dirs())
@@ -174,7 +174,7 @@ impl SomaApp {
             .collect();
         skills::sort_skills(&mut list);
         col = col.child(div().text_xs().text_color(muted).child(
-            "Always: the agent reads it before every change. On demand: when the topic comes up. Off: not in the model.",
+            crate::i18n::tr("Always: the agent reads it before every change. On demand: when the topic comes up. Off: not in the model."),
         ));
         let mut last_category = String::new();
         for (i, s) in list.into_iter().enumerate() {
@@ -185,7 +185,7 @@ impl SomaApp {
                         .pt_2()
                         .text_color(muted)
                         .child(if s.category.is_empty() {
-                            "Other".to_string()
+                            crate::i18n::tr("Other").to_string()
                         } else {
                             s.category.clone()
                         }),
@@ -200,9 +200,9 @@ impl SomaApp {
                 .items_center()
                 .child(div().w(px(180.)).child(s.title.clone()));
             for (j, (label, mode)) in [
-                ("Off", SkillMode::Off),
-                ("On demand", SkillMode::Demand),
-                ("Always", SkillMode::Always),
+                (crate::i18n::tr("Off"), SkillMode::Off),
+                (crate::i18n::tr("On demand"), SkillMode::Demand),
+                (crate::i18n::tr("Always"), SkillMode::Always),
             ]
             .into_iter()
             .enumerate()
@@ -235,7 +235,9 @@ impl SomaApp {
         let dirs = self.skill_dirs();
         let Some((always, demand)) = self.ws.read_skill_modes(&mid) else {
             return self.say(
-                ".soma/project.json is missing or unreadable, so no skill can be recorded.",
+                crate::i18n::tr(
+                    ".soma/project.json is missing or unreadable, so no skill can be recorded.",
+                ),
                 cx,
             );
         };
@@ -278,16 +280,17 @@ impl SomaApp {
             return self.say(e, cx);
         }
         let warning = skills::write_agents_list(&dir, &skills::agents_entries(&dir, &dirs, &after));
-        let mut text = format!(
-            "Skill {id}: {}",
+        let mut text = crate::tf!(
+            "Skill {}: {}",
+            id,
             match mode {
                 SkillMode::Off => "off",
-                SkillMode::Demand => "on demand",
+                SkillMode::Demand => crate::i18n::tr("on demand"),
                 SkillMode::Always => "always",
             }
         );
         if let Some(b) = backup {
-            text.push_str(&format!(
+            text.push_str(&crate::tf!(
                 ". The copy that was in the model is kept: {}",
                 b.display()
             ));
@@ -346,7 +349,7 @@ impl SomaApp {
         let Some(m) = &self.model else { return };
         let dir = m.dir.clone();
         self.refresh_lists();
-        self.say(format!("Building {}s ...", kind.word()), cx);
+        self.say(crate::tf!("Building {}s ...", kind.word()), cx);
         cx.spawn(async move |this, cx| {
             let d = dir.clone();
             let errors: Vec<String> = cx
@@ -386,7 +389,7 @@ impl SomaApp {
                                 .rev()
                                 .collect();
                             errors.push(if tail.is_empty() {
-                                format!("soma {} build returned no result", kind.word())
+                                crate::tf!("soma {} build returned no result", kind.word())
                             } else {
                                 tail.join("\n")
                             });
@@ -414,7 +417,7 @@ impl SomaApp {
                         let text = errors
                             .first()
                             .cloned()
-                            .unwrap_or_else(|| format!("{}s are built", kind.word()));
+                            .unwrap_or_else(|| crate::tf!("{}s are built", kind.word()));
                         this.say(text, cx);
                     }
                 }
@@ -434,13 +437,13 @@ impl SomaApp {
             .size_full()
             .overflow_y_scroll()
             .text_sm();
-        col = col.child(div().text_lg().child("Animations"));
+        col = col.child(div().text_lg().child(crate::i18n::tr("Animations")));
         let Some(m) = &self.model else {
             return col
                 .child(
                     div()
                         .text_color(muted)
-                        .child("Open a model to see its animations."),
+                        .child(crate::i18n::tr("Open a model to see its animations.")),
                 )
                 .into_any_element();
         };
@@ -456,9 +459,9 @@ impl SomaApp {
                         .small()
                         .primary()
                         .label(if self.jobs.anim.busy() {
-                            "Building ..."
+                            crate::i18n::tr("Building ...")
                         } else {
-                            "Build all"
+                            crate::i18n::tr("Build all")
                         })
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.request_build(Kind::Anim, None, cx)
@@ -468,7 +471,7 @@ impl SomaApp {
                     Button::new("anim-refresh")
                         .small()
                         .ghost()
-                        .label("Refresh")
+                        .label(crate::i18n::tr("Refresh"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.refresh_lists();
                             cx.notify();
@@ -479,9 +482,9 @@ impl SomaApp {
             col = col.child(div().text_xs().text_color(muted).child(n.clone()));
         }
         if list.animations.is_empty() && list.errors.is_empty() && unbuilt.is_empty() {
-            col = col.child(div().text_color(muted).child(
+            col = col.child(div().text_color(muted).child(crate::i18n::tr(
                 "No animations. Put a Python file in animations/ (the agent can write one).",
-            ));
+            )));
         }
         for (i, a) in list.animations.iter().enumerate() {
             let file = a.file.clone();
@@ -491,17 +494,21 @@ impl SomaApp {
                     .gap_2()
                     .items_center()
                     .child(div().w(px(180.)).child(a.name.clone()))
-                    .child(div().text_xs().text_color(muted).child(format!(
-                        "{:.1} s, {} parts{}",
-                        a.duration,
+                    .child(div().text_xs().text_color(muted).child(crate::tf!(
+                        "{} s, {} parts{}",
+                        format!("{:.1}", a.duration),
                         a.parts,
-                        if a.stale { ", out of date" } else { "" }
+                        if a.stale {
+                            crate::i18n::tr(", out of date")
+                        } else {
+                            ""
+                        }
                     )))
                     .child(
                         Button::new(("anim-one", i))
                             .small()
                             .ghost()
-                            .label("Rebuild")
+                            .label(crate::i18n::tr("Rebuild"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.request_build(Kind::Anim, Some(file.clone()), cx)
                             })),
@@ -524,12 +531,17 @@ impl SomaApp {
                     .gap_2()
                     .items_center()
                     .child(div().w(px(180.)).child(f))
-                    .child(div().text_xs().text_color(muted).child("not built yet"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(crate::i18n::tr("not built yet")),
+                    )
                     .child(
                         Button::new(("anim-new", i))
                             .small()
                             .ghost()
-                            .label("Build")
+                            .label(crate::i18n::tr("Build"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.request_build(Kind::Anim, Some(file.clone()), cx)
                             })),
@@ -553,13 +565,13 @@ impl SomaApp {
             .size_full()
             .overflow_y_scroll()
             .text_sm();
-        col = col.child(div().text_lg().child("Drawings"));
+        col = col.child(div().text_lg().child(crate::i18n::tr("Drawings")));
         if self.model.is_none() {
             return col
                 .child(
                     div()
                         .text_color(muted)
-                        .child("Open a model to see its drawings."),
+                        .child(crate::i18n::tr("Open a model to see its drawings.")),
                 )
                 .into_any_element();
         }
@@ -574,9 +586,9 @@ impl SomaApp {
                         .small()
                         .primary()
                         .label(if self.jobs.drawings.busy() {
-                            "Building ..."
+                            crate::i18n::tr("Building ...")
                         } else {
-                            "Build all"
+                            crate::i18n::tr("Build all")
                         })
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.request_build(Kind::Drawing, None, cx)
@@ -586,7 +598,7 @@ impl SomaApp {
                     Button::new("draw-refresh")
                         .small()
                         .ghost()
-                        .label("Refresh")
+                        .label(crate::i18n::tr("Refresh"))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.refresh_lists();
                             cx.notify();
@@ -597,10 +609,9 @@ impl SomaApp {
             col = col.child(div().text_xs().text_color(muted).child(n.clone()));
         }
         if list.drawings.is_empty() && list.errors.is_empty() && list.unbuilt.is_empty() {
-            col =
-                col.child(div().text_color(muted).child(
-                    "No drawings. Put a Python file in drawings/ (the agent can write one).",
-                ));
+            col = col.child(div().text_color(muted).child(crate::i18n::tr(
+                "No drawings. Put a Python file in drawings/ (the agent can write one).",
+            )));
         }
         for (i, d) in list.drawings.iter().enumerate() {
             let file = d["file"].as_str().map(String::from);
@@ -615,14 +626,16 @@ impl SomaApp {
                         .w(px(180.))
                         .child(d["name"].as_str().unwrap_or("").to_string()),
                 )
-                .child(div().text_xs().text_color(muted).child(format!(
-                    "{} {} x {} {}, {views} views, {dims} dimensions{}",
+                .child(div().text_xs().text_color(muted).child(crate::tf!(
+                    "{} {} x {} {}, {} views, {} dimensions{}",
                     d["size"].as_str().unwrap_or(""),
                     d["width"],
                     d["height"],
                     d["units"].as_str().unwrap_or("mm"),
+                    views,
+                    dims,
                     if d["stale"] == true {
-                        ", out of date"
+                        crate::i18n::tr(", out of date")
                     } else {
                         ""
                     }
@@ -632,7 +645,7 @@ impl SomaApp {
                     Button::new(("draw-one", i))
                         .small()
                         .ghost()
-                        .label("Rebuild")
+                        .label(crate::i18n::tr("Rebuild"))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.request_build(Kind::Drawing, Some(f.clone()), cx)
                         })),
@@ -640,13 +653,10 @@ impl SomaApp {
             }
             col = col.child(row);
             for w in d["warnings"].as_array().into_iter().flatten() {
-                col = col.child(
-                    div()
-                        .pl_3()
-                        .text_xs()
-                        .text_color(muted)
-                        .child(format!("Warning: {}", w["message"].as_str().unwrap_or(""))),
-                );
+                col = col.child(div().pl_3().text_xs().text_color(muted).child(crate::tf!(
+                    "Warning: {}",
+                    w["message"].as_str().unwrap_or("")
+                )));
             }
         }
         for e in &list.errors {
@@ -664,12 +674,17 @@ impl SomaApp {
                     .gap_2()
                     .items_center()
                     .child(div().w(px(180.)).child(f.clone()))
-                    .child(div().text_xs().text_color(muted).child("not built yet"))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(muted)
+                            .child(crate::i18n::tr("not built yet")),
+                    )
                     .child(
                         Button::new(("draw-new", i))
                             .small()
                             .ghost()
-                            .label("Build")
+                            .label(crate::i18n::tr("Build"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.request_build(Kind::Drawing, Some(file.clone()), cx)
                             })),
@@ -694,33 +709,37 @@ impl SomaApp {
             .size_full()
             .overflow_y_scroll()
             .text_sm();
-        col = col.child(div().text_lg().child("Components"));
+        col = col.child(div().text_lg().child(crate::i18n::tr("Components")));
         if self.model.is_none() {
             return col
                 .child(
                     div()
                         .text_color(muted)
-                        .child("Open a model to see its components."),
+                        .child(crate::i18n::tr("Open a model to see its components.")),
                 )
                 .into_any_element();
         }
         col = col
-            .child(div().text_xs().text_color(muted).child("Other SOMA models inside this one. Linked: follows the original. Copy: independent."))
+            .child(div().text_xs().text_color(muted).child(crate::i18n::tr("Other SOMA models inside this one. Linked: follows the original. Copy: independent.")))
             .child(
                 div().flex().gap_2()
-                    .child(Button::new("comp-linked").small().primary().label("Insert linked ...").on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.insert_dialog(false, window, cx))))
-                    .child(Button::new("comp-copy").small().label("Insert copy ...").on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.insert_dialog(true, window, cx))))
-                    .child(Button::new("comp-update-all").small().ghost().label("Update all").on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.update_components(None, cx)))),
+                    .child(Button::new("comp-linked").small().primary().label(crate::i18n::tr("Insert linked ...")).on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.insert_dialog(false, window, cx))))
+                    .child(Button::new("comp-copy").small().label(crate::i18n::tr("Insert copy ...")).on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.insert_dialog(true, window, cx))))
+                    .child(Button::new("comp-update-all").small().ghost().label(crate::i18n::tr("Update all")).on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.update_components(None, cx)))),
             );
         if let Some(e) = &self.jobs.components_error {
             col = col.child(
                 div()
                     .text_xs()
-                    .child(format!("The components could not be listed: {e}")),
+                    .child(crate::tf!("The components could not be listed: {}", e)),
             );
         }
         if self.jobs.components.is_empty() && self.jobs.components_error.is_none() {
-            col = col.child(div().text_color(muted).child("No components yet."));
+            col = col.child(
+                div()
+                    .text_color(muted)
+                    .child(crate::i18n::tr("No components yet.")),
+            );
         }
         for (i, c) in self.jobs.components.iter().enumerate() {
             let name = c["name"].as_str().unwrap_or("").to_string();
@@ -736,7 +755,7 @@ impl SomaApp {
                 .child(div().text_xs().text_color(muted).child(format!(
                     "{state}{}",
                     if c["changed"] == true {
-                        ", changed here"
+                        crate::i18n::tr(", changed here")
                     } else {
                         ""
                     }
@@ -745,7 +764,7 @@ impl SomaApp {
                 row = row.child(
                     Button::new(("comp-update", i))
                         .small()
-                        .label("Update")
+                        .label(crate::i18n::tr("Update"))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.update_components(Some(n1.clone()), cx)
                         })),
@@ -757,7 +776,7 @@ impl SomaApp {
                         Button::new(("comp-relink", i))
                             .small()
                             .ghost()
-                            .label("Relink ...")
+                            .label(crate::i18n::tr("Relink ..."))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                                 this.relink_dialog(&n2, window, cx)
                             })),
@@ -766,7 +785,7 @@ impl SomaApp {
                         Button::new(("comp-unlink", i))
                             .small()
                             .ghost()
-                            .label("Unlink")
+                            .label(crate::i18n::tr("Unlink"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.decision = Some(super::Decision::Unlink { name: n3.clone() });
                                 cx.notify();
@@ -788,7 +807,7 @@ impl SomaApp {
             files: true,
             directories: true,
             multiple: false,
-            prompt: Some("Insert".into()),
+            prompt: Some(crate::i18n::tr("Insert").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -838,8 +857,10 @@ impl SomaApp {
                 }
                 self.say(
                     match placed {
-                        Some(f) => format!("Inserted {n} and added it to {f}."),
-                        None => format!("Inserted {n}. Place it in the code with add_part(...)."),
+                        Some(f) => crate::tf!("Inserted {} and added it to {}.", n, f),
+                        None => {
+                            crate::tf!("Inserted {}. Place it in the code with add_part(...).", n)
+                        }
                     },
                     cx,
                 );
@@ -861,7 +882,7 @@ impl SomaApp {
         let python = soma_core::paths::python_exe(None);
         let (todo, changed) = components::plan_update(&python, &m.dir, name.as_deref());
         if todo.is_empty() {
-            return self.say("Nothing to update.", cx);
+            return self.say(crate::i18n::tr("Nothing to update."), cx);
         }
         if changed.is_empty() {
             self.run_component_update(todo, false, cx);
@@ -889,13 +910,13 @@ impl SomaApp {
         let names = planned.unwrap_or(names);
         let python = soma_core::paths::python_exe(None);
         let text = match components::update_components(&python, &m.dir, &names, force) {
-            Ok(done) => format!("Updated {}.", done.join(", ")),
+            Ok(done) => crate::tf!("Updated {}.", done.join(", ")),
             Err((e, done)) => format!(
                 "{e}{}",
                 if done.is_empty() {
                     String::new()
                 } else {
-                    format!(" (updated before: {})", done.join(", "))
+                    crate::tf!(" (updated before: {})", done.join(", "))
                 }
             ),
         };
@@ -913,7 +934,7 @@ impl SomaApp {
             files: true,
             directories: true,
             multiple: false,
-            prompt: Some("Original".into()),
+            prompt: Some(crate::i18n::tr("Original").into()),
         });
         let name = name.to_string();
         cx.spawn_in(window, async move |this, cx| {
@@ -931,7 +952,7 @@ impl SomaApp {
                         this.say(
                             r.map_or_else(
                                 |e| e,
-                                |_| format!("{name} is linked to {} again.", p.display()),
+                                |_| crate::tf!("{} is linked to {} again.", name, p.display()),
                             ),
                             cx,
                         );
@@ -947,7 +968,10 @@ impl SomaApp {
         let r = components::unlink_component(&soma_core::paths::python_exe(None), &m.dir, name);
         self.refresh_lists();
         self.say(
-            r.map_or_else(|e| e, |_| format!("{name} is an independent copy now.")),
+            r.map_or_else(
+                |e| e,
+                |_| crate::tf!("{} is an independent copy now.", name),
+            ),
             cx,
         );
     }

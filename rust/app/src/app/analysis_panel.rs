@@ -133,7 +133,7 @@ impl SomaApp {
         };
         if r.missing || r.file.is_empty() {
             return self.say(
-                "This analysis has no result file here. Compute it again first.",
+                crate::i18n::tr("This analysis has no result file here. Compute it again first."),
                 cx,
             );
         }
@@ -202,10 +202,11 @@ impl SomaApp {
                 })
                 .unwrap_or_default();
             text = format!(
-                "{}[Spot in {} at ({}) mm: {shown}] ",
+                "{}[Spot in {} at ({}) mm: {}] ",
                 text,
-                p["name"].as_str().unwrap_or("the model"),
-                at.join(", ")
+                p["name"].as_str().unwrap_or(crate::i18n::tr("the model")),
+                at.join(", "),
+                shown
             );
         }
         self.pending_insert = Some(text);
@@ -224,9 +225,11 @@ impl SomaApp {
                 ));
             }
             "result_error" => {
-                self.ana.error = Some(format!(
+                self.ana.error = Some(crate::tf!(
                     "Could not load the result: {}",
-                    v["message"].as_str().unwrap_or("unknown error")
+                    v["message"]
+                        .as_str()
+                        .unwrap_or(crate::i18n::tr("unknown error"))
                 ));
             }
             _ => self.anim_on_event(&v),
@@ -415,7 +418,11 @@ impl SomaApp {
 
     pub(super) fn analysis_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
         if self.model.is_none() {
-            return self.placeholder_panel("Analyses", "Open a model to see its analyses.", cx);
+            return self.placeholder_panel(
+                crate::i18n::tr("Analyses"),
+                crate::i18n::tr("Open a model to see its analyses."),
+                cx,
+            );
         }
         if !self.ana.listed {
             self.analysis_refresh();
@@ -433,7 +440,7 @@ impl SomaApp {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.side_header("Analyses", cx))
+            .child(self.side_header(crate::i18n::tr("Analyses"), cx))
             .child(
                 div()
                     .id("an-scroll")
@@ -470,7 +477,7 @@ impl SomaApp {
                     .py(px(10.))
                     .text_size(px(12.))
                     .text_color(c(TX3))
-                    .child("No analyses yet."),
+                    .child(crate::i18n::tr("No analyses yet.")),
             );
         }
         for (i, r) in list.iter().enumerate() {
@@ -489,13 +496,17 @@ impl SomaApp {
                 None => "–".into(),
             };
             let limit = if r.is_fem() {
-                format!("required {}", analysis::loc(r.threshold, 1))
+                crate::tf!("required {}", analysis::loc(r.threshold, 1))
             } else {
-                format!("limit {}", analysis::with_unit(r.threshold, &r.unit, units))
+                crate::tf!("limit {}", analysis::with_unit(r.threshold, &r.unit, units))
             };
             let mut meta = format!(
                 "{} · {}",
-                if r.is_fem() { "FEM" } else { "Analysis" },
+                if r.is_fem() {
+                    crate::i18n::tr("FEM")
+                } else {
+                    crate::i18n::tr("Analysis")
+                },
                 analysis::fmt_when(r.created)
             );
             if r.stale {
@@ -503,9 +514,9 @@ impl SomaApp {
             }
             if r.missing {
                 meta.push_str(if self.ana.busy.as_deref() == Some(r.id.as_str()) {
-                    " · computing …"
+                    crate::i18n::tr(" · computing …")
                 } else {
-                    " · not computed on this computer"
+                    crate::i18n::tr(" · not computed on this computer")
                 });
             }
             let is_new = !self.ana.seen.contains(&key(r));
@@ -565,7 +576,7 @@ impl SomaApp {
                         .small()
                         .ghost()
                         .disabled(busy)
-                        .label("Compute")
+                        .label(crate::i18n::tr("Compute"))
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.analysis_rerun(rid.clone(), cx)
                         })),
@@ -583,7 +594,7 @@ impl SomaApp {
                 .pt(px(12.))
                 .text_size(px(11.5))
                 .text_color(c(TX3))
-                .child("The agent creates analyses with `soma analyze` (skill \"Analysis\"): strength with FEM, wall thickness, overhang, clearance. They are kept in .soma/results/."),
+                .child(crate::i18n::tr("The agent creates analyses with `soma analyze` (skill \"Analysis\"): strength with FEM, wall thickness, overhang, clearance. They are kept in .soma/results/.")),
         )
         .into_any_element()
     }
@@ -599,14 +610,14 @@ impl SomaApp {
         let n = self.ana.list.len();
         let mut meta = [
             Some(if r.is_fem() {
-                "FEM".to_string()
+                crate::i18n::tr("FEM").to_string()
             } else {
-                "Analysis".to_string()
+                crate::i18n::tr("Analysis").to_string()
             }),
             r.seconds.map(|s| format!("{} s", analysis::loc(s, 1))),
             r.fem
                 .as_ref()
-                .map(|f| format!("{} mesh", analysis::qty(f.mesh.size, "mm", units, 2))),
+                .map(|f| crate::tf!("{} mesh", analysis::qty(f.mesh.size, "mm", units, 2))),
         ]
         .into_iter()
         .flatten()
@@ -614,9 +625,9 @@ impl SomaApp {
         .join(" · ");
         meta.push_str(" · ");
         meta.push_str(&if busy {
-            "recalculating …".to_string()
+            crate::i18n::tr("recalculating …").to_string()
         } else if r.stale {
-            "older than the code".to_string()
+            crate::i18n::tr("older than the code").to_string()
         } else {
             analysis::fmt_when(r.created)
         });
@@ -644,7 +655,7 @@ impl SomaApp {
                         .text_color(c(TX2))
                         .hover(|d| d.bg(c(S3)))
                         .child(icon("left", 13.))
-                        .child(format!("All analyses {n}"))
+                        .child(crate::tf!("All analyses {}", n))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.ana.report = false;
                             cx.notify();
@@ -711,7 +722,7 @@ impl SomaApp {
                     .gap(px(6.))
                     .text_size(px(12.))
                     .text_color(c(WARN))
-                    .child(format!(
+                    .child(crate::tf!(
                         "Values belong to the model as it was at {}.",
                         analysis::fmt_when(r.created)
                     ))
@@ -719,7 +730,7 @@ impl SomaApp {
                         Button::new("an-recalc")
                             .small()
                             .ghost()
-                            .label("Recalculate")
+                            .label(crate::i18n::tr("Recalculate"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.analysis_rerun(rid2.clone(), cx)
                             })),
@@ -732,7 +743,7 @@ impl SomaApp {
         col = col.child(
             self.report_fold(
                 "calc",
-                "CALCULATION",
+                crate::i18n::tr("CALCULATION"),
                 rep.calc
                     .iter()
                     .map(|(k, v)| (k.clone(), v.clone(), Tone::Plain))
@@ -754,9 +765,10 @@ impl SomaApp {
                     .bg(c(S2))
                     .text_size(px(11.5))
                     .text_color(c(TX2))
-                    .child(format!(
-                        "Clicked in the model: {} · {text}. \"Send to agent\" passes this spot along.",
-                        p["name"].as_str().unwrap_or("")
+                    .child(crate::tf!(
+                        "Clicked in the model: {} · {}. \"Send to agent\" passes this spot along.",
+                        p["name"].as_str().unwrap_or(""),
+                        text
                     )),
             );
         }
@@ -946,7 +958,7 @@ impl SomaApp {
         let mut col = div()
             .flex()
             .flex_col()
-            .child(Self::section_head("INPUTS", String::new()));
+            .child(Self::section_head(crate::i18n::tr("INPUTS"), String::new()));
         for (i, row) in rep.inputs.iter().enumerate() {
             let key = format!("in{i}");
             let open = self.ana.open_rows.contains(&key);
@@ -1000,7 +1012,7 @@ impl SomaApp {
             }
         };
         let mut col = div().flex().flex_col().child(Self::section_head(
-            &format!("PARTS {}", t.rows.len()),
+            &crate::tf!("PARTS {}", t.rows.len()),
             t.by.clone(),
         ));
         let mut head = div().flex().gap(px(6.)).px(px(14.)).py(px(2.));
@@ -1080,7 +1092,7 @@ impl SomaApp {
                 .hover(|d| d.bg(c(S2)))
                 .on_click(on)
                 .child(icon(if open { "down" } else { "right" }, 13.))
-                .child(format!("NOTES {}", rep.notes.len())),
+                .child(crate::tf!("NOTES {}", rep.notes.len())),
         );
         if open {
             for (text, warn) in &rep.notes {

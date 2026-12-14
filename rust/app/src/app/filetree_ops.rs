@@ -192,38 +192,38 @@ fn row_menu(
             })
         };
         let mut m = menu
-            .item(item("New file", |t, p, w, cx| {
+            .item(item(crate::i18n::tr("New file"), |t, p, w, cx| {
                 t.tree_start_new(p, false, w, cx)
             }))
-            .item(item("New folder", |t, p, w, cx| {
+            .item(item(crate::i18n::tr("New folder"), |t, p, w, cx| {
                 t.tree_start_new(p, true, w, cx)
             }));
         if !path.is_empty() {
             m = m
                 .item(PopupMenuItem::separator())
-                .item(item("Rename (F2)", |t, p, w, cx| {
+                .item(item(crate::i18n::tr("Rename (F2)"), |t, p, w, cx| {
                     t.tree_start_rename(p, w, cx)
                 }));
             if !dir && external_kind {
-                m = m.item(item("Open with the system", |t, p, _, cx| {
-                    t.tree_open_system(p, cx)
-                }));
+                m = m.item(item(
+                    crate::i18n::tr("Open with the system"),
+                    |t, p, _, cx| t.tree_open_system(p, cx),
+                ));
             }
         }
         m = m.item(item(
             if cfg!(target_os = "macos") {
-                "Show in Finder"
+                crate::i18n::tr("Show in Finder")
             } else {
-                "Show in file manager"
+                crate::i18n::tr("Show in file manager")
             },
             |t, p, _, cx| t.tree_reveal(p, cx),
         ));
         if !path.is_empty() {
-            m = m
-                .item(PopupMenuItem::separator())
-                .item(item("Move to Trash (Del)", |t, p, _, cx| {
-                    t.tree_ask_delete(p, cx)
-                }));
+            m = m.item(PopupMenuItem::separator()).item(item(
+                crate::i18n::tr("Move to Trash (Del)"),
+                |t, p, _, cx| t.tree_ask_delete(p, cx),
+            ));
         }
         m
     }
@@ -279,12 +279,12 @@ impl SomaApp {
         }
         walk(&g.rest, 0, "", &open, &t.edit, &new_here, &mut lines);
         if searching && g.rest.is_empty() && g.managed.is_empty() {
-            lines.push(Line::Hint(format!(
+            lines.push(Line::Hint(crate::tf!(
                 "No file name contains \u{201c}{}\u{201d}.",
                 t.query.trim()
             )));
         } else if g.rest.is_empty() && t.edit.is_none() && !searching {
-            lines.push(Line::Hint("No files yet.".into()));
+            lines.push(Line::Hint(crate::i18n::tr("No files yet.").into()));
         }
         let mut group = |key: &str,
                          ico: &'static str,
@@ -309,8 +309,8 @@ impl SomaApp {
             group(
                 treeview::FEEDBACK,
                 "image",
-                "Markups",
-                "Images from \u{201c}Mark up\u{201d}, stored in .soma/feedback/.",
+                crate::i18n::tr("Markups"),
+                crate::i18n::tr("Images from \u{201c}Mark up\u{201d}, stored in .soma/feedback/."),
                 f.children,
             );
         }
@@ -318,8 +318,8 @@ impl SomaApp {
             group(
                 treeview::SKILLS,
                 "book",
-                "Skills",
-                "Copies of the skills this model uses, stored in .soma/skills/.",
+                crate::i18n::tr("Skills"),
+                crate::i18n::tr("Copies of the skills this model uses, stored in .soma/skills/."),
                 s.children,
             );
         }
@@ -327,8 +327,10 @@ impl SomaApp {
             group(
                 "#managed",
                 "lock",
-                "Managed by the app",
-                "The app creates these files and renews them with updates. There is no need to change them.",
+                crate::i18n::tr("Managed by the app"),
+                crate::i18n::tr(
+                    "The app creates these files and renews them with updates. There is no need to change them.",
+                ),
                 g.managed,
             );
         }
@@ -352,7 +354,8 @@ impl SomaApp {
     /// The file tree of the open model (the Files side panel).
     pub(super) fn tree_side(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if self.files.tree.search.is_none() {
-            let s = cx.new(|cx| InputState::new(window, cx).placeholder("Search files"));
+            let s = cx
+                .new(|cx| InputState::new(window, cx).placeholder(crate::i18n::tr("Search files")));
             cx.subscribe_in(&s, window, |this, st, ev: &InputEvent, _, cx| {
                 if matches!(ev, InputEvent::Change) {
                     this.files.tree.query = st.read(cx).value().to_string();
@@ -557,21 +560,30 @@ impl SomaApp {
                     .border_b_1()
                     .border_color(c(LINE))
                     .bg(c(S1))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child("Files"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(crate::i18n::tr("Files")),
+                    )
                     .child(div().flex_1())
                     .child(
-                        hbtn("tree-new-file", "fileplus", "New file").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
+                        hbtn("tree-new-file", "fileplus", crate::i18n::tr("New file")).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
                                 let p = parent_of(
                                     this.model.as_ref().map_or(&[][..], |m| &m.tree),
                                     this.files.tree.sel.as_deref(),
                                 );
                                 this.tree_start_new(&p, false, window, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     )
                     .child(
-                        hbtn("tree-new-folder", "folderplus", "New folder").on_click(cx.listener(
+                        hbtn(
+                            "tree-new-folder",
+                            "folderplus",
+                            crate::i18n::tr("New folder"),
+                        )
+                        .on_click(cx.listener(
                             |this, _: &ClickEvent, window, cx| {
                                 let p = parent_of(
                                     this.model.as_ref().map_or(&[][..], |m| &m.tree),
@@ -586,9 +598,9 @@ impl SomaApp {
                             "tree-reveal",
                             "openext",
                             if cfg!(target_os = "macos") {
-                                "Show in Finder"
+                                crate::i18n::tr("Show in Finder")
                             } else {
-                                "Show in file manager"
+                                crate::i18n::tr("Show in file manager")
                             },
                         )
                         .on_click(cx.listener(
@@ -599,18 +611,18 @@ impl SomaApp {
                         )),
                     )
                     .child(
-                        hbtn("files-components", "pkg", "Components").on_click(cx.listener(
-                            |this, _: &ClickEvent, _, cx| {
+                        hbtn("files-components", "pkg", crate::i18n::tr("Components")).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.toggle_side(shell::Side::Components, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     )
-                    .child(hbtn("side-close", "x", "Close").on_click(cx.listener(
-                        |this, _: &ClickEvent, _, cx| {
+                    .child(hbtn("side-close", "x", crate::i18n::tr("Close")).on_click(
+                        cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.side = None;
                             cx.notify();
-                        },
-                    ))),
+                        }),
+                    )),
             )
             .child(query_box);
         if let Some(p) = self.files.tree.confirm_delete.clone() {
@@ -628,24 +640,30 @@ impl SomaApp {
                     .flex_col()
                     .gap(px(6.))
                     .text_size(px(12.))
-                    .child(format!(
-                        "Move \u{201c}{name}\u{201d} to the Trash? It can be restored from there."
+                    .child(crate::tf!(
+                        "Move \u{201c}{}\u{201d} to the Trash? It can be restored from there.",
+                        name
                     ))
                     .child(
                         div()
                             .flex()
                             .gap(px(6.))
-                            .child(text_btn("del-yes", "Move to Trash", true).on_click(
-                                cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                    this.tree_delete_confirmed(window, cx)
-                                }),
-                            ))
-                            .child(text_btn("del-no", "Cancel", false).on_click(cx.listener(
-                                |this, _: &ClickEvent, _, cx| {
-                                    this.files.tree.confirm_delete = None;
-                                    cx.notify();
-                                },
-                            ))),
+                            .child(
+                                text_btn("del-yes", crate::i18n::tr("Move to Trash"), true)
+                                    .on_click(cx.listener(
+                                        move |this, _: &ClickEvent, window, cx| {
+                                            this.tree_delete_confirmed(window, cx)
+                                        },
+                                    )),
+                            )
+                            .child(
+                                text_btn("del-no", crate::i18n::tr("Cancel"), false).on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.files.tree.confirm_delete = None;
+                                        cx.notify();
+                                    }),
+                                ),
+                            ),
                     ),
             );
         }
@@ -745,7 +763,7 @@ impl SomaApp {
                 cx,
             );
         };
-        self.say(format!("Nothing can be created here. {why}"), cx);
+        self.say(crate::tf!("Nothing can be created here. {}", why), cx);
     }
 
     pub(super) fn tree_start_rename(
@@ -757,7 +775,7 @@ impl SomaApp {
         if let Ok(Some(why)) =
             soma_core::shared::file_op_block_reason(path.to_string(), "rename".into())
         {
-            return self.say(format!("{path} cannot be renamed. {why}"), cx);
+            return self.say(crate::tf!("{} cannot be renamed. {}", path, why), cx);
         }
         self.tree_begin(Edit::Rename(path.to_string()), window, cx)
     }
@@ -819,7 +837,11 @@ impl SomaApp {
         };
         if !r.ok {
             // the field stays open with the typed name so it can be corrected
-            return self.say(r.error.unwrap_or_else(|| "That did not work.".into()), cx);
+            return self.say(
+                r.error
+                    .unwrap_or_else(|| crate::i18n::tr("That did not work.").into()),
+                cx,
+            );
         }
         let new = r.path.unwrap_or_default();
         self.files.tree.edit = None;
@@ -863,7 +885,7 @@ impl SomaApp {
                         m.expanded.insert(new.clone());
                     }
                 }
-                self.say(format!("Renamed to {name}"), cx);
+                self.say(crate::tf!("Renamed to {}", name), cx);
             }
             Edit::New { dir: is_dir, .. } => {
                 self.files.tree.sel = Some(new.clone());
@@ -871,10 +893,10 @@ impl SomaApp {
                     if let Some(m) = &mut self.model {
                         m.expanded.insert(new.clone());
                     }
-                    self.say(format!("Created folder {new}"), cx);
+                    self.say(crate::tf!("Created folder {}", new), cx);
                 } else {
                     self.tree_activate(&new, window, cx);
-                    self.say(format!("Created {new}"), cx);
+                    self.say(crate::tf!("Created {}", new), cx);
                 }
             }
         }
@@ -889,7 +911,7 @@ impl SomaApp {
         if let Ok(Some(why)) =
             soma_core::shared::file_op_block_reason(path.to_string(), "delete".into())
         {
-            return self.say(format!("{path} cannot be deleted. {why}"), cx);
+            return self.say(crate::tf!("{} cannot be deleted. {}", path, why), cx);
         }
         self.files.tree.confirm_delete = Some(path.to_string());
         self.side = Some(shell::Side::Files);
@@ -933,7 +955,7 @@ impl SomaApp {
                 self.tree_activate(&next, window, cx);
             }
         }
-        self.say(format!("Moved {path} to the Trash."), cx);
+        self.say(crate::tf!("Moved {} to the Trash.", path), cx);
     }
 
     pub(super) fn tree_reveal(&mut self, rel: &str, cx: &mut Context<Self>) {
@@ -1076,7 +1098,13 @@ impl SomaApp {
         // unsaved text is never dropped on the first click
         if dirty && self.files.tree.confirm_close.as_deref() != Some(rel) {
             self.files.tree.confirm_close = Some(rel.to_string());
-            return self.say(format!("{rel} has unsaved changes. Save it first, or click the x again to discard them."), cx);
+            return self.say(
+                crate::tf!(
+                    "{} has unsaved changes. Save it first, or click the x again to discard them.",
+                    rel
+                ),
+                cx,
+            );
         }
         let was_current = self.tree_current().as_deref() == Some(rel);
         let t = &mut self.files.tree;
@@ -1194,13 +1222,17 @@ impl SomaApp {
                     .text_size(px(12.))
                     .child(div().flex_1().child(why))
                     .child(
-                        text_btn("disk-load", "Load from disk", true).on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| this.tree_load_disk(window, cx),
-                        )),
+                        text_btn("disk-load", crate::i18n::tr("Load from disk"), true).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.tree_load_disk(window, cx)
+                            }),
+                        ),
                     )
-                    .child(text_btn("disk-keep", "Keep mine", false).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.tree_keep_mine(cx)),
-                    )),
+                    .child(
+                        text_btn("disk-keep", crate::i18n::tr("Keep mine"), false).on_click(
+                            cx.listener(|this, _: &ClickEvent, _, cx| this.tree_keep_mine(cx)),
+                        ),
+                    ),
             );
         }
         col.into_any_element()
@@ -1226,7 +1258,9 @@ impl SomaApp {
         }
         self.files.tree.disk_changed = None;
         self.say(
-            "Kept your text. Saving will replace the other change (a backup is made).",
+            crate::i18n::tr(
+                "Kept your text. Saving will replace the other change (a backup is made).",
+            ),
             cx,
         );
     }
@@ -1281,17 +1315,21 @@ impl SomaApp {
                             .gap(px(10.))
                             .text_size(px(12.))
                             .text_color(c(TX3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .child(format!("{name}, {} KB", (size + 1023) / 1024)),
-                            )
-                            .child(open_btn("Open in image viewer", cx, rel)),
+                            .child(div().flex_1().child(crate::tf!(
+                                "{}, {} KB",
+                                name,
+                                (size + 1023) / 1024
+                            )))
+                            .child(open_btn(crate::i18n::tr("Open in image viewer"), cx, rel)),
                     )
                     .into_any_element()
             }
             Special::External(_, kind) => {
-                let what = if kind == Kind::Pdf { "PDF" } else { "video" };
+                let what = if kind == Kind::Pdf {
+                    crate::i18n::tr("PDF")
+                } else {
+                    crate::i18n::tr("video")
+                };
                 div()
                     .id("external-view")
                     .flex_1()
@@ -1315,14 +1353,20 @@ impl SomaApp {
                             .text_color(c(TX))
                             .child(name),
                     )
-                    .child(div().text_size(px(12.)).text_color(c(TX3)).child(format!(
-                        "SOMA does not draw a {what} itself yet. Your system opens it."
-                    )))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(c(TX3))
+                            .child(crate::tf!(
+                                "SOMA does not draw a {} itself yet. Your system opens it.",
+                                what
+                            )),
+                    )
                     .child(open_btn(
                         if kind == Kind::Pdf {
-                            "Open in the PDF viewer"
+                            crate::i18n::tr("Open in the PDF viewer")
                         } else {
-                            "Open in the video player"
+                            crate::i18n::tr("Open in the video player")
                         },
                         cx,
                         rel,
@@ -1353,7 +1397,7 @@ impl SomaApp {
             .update(cx, |s, cx| s.set_value(text, window, cx));
         if let Some(rel) = m.file.clone() {
             self.files.tree.file_stamp = treeview::file_stamp(&m.dir.join(&rel));
-            self.say(format!("{rel} changed on disk and was reloaded."), cx);
+            self.say(crate::tf!("{} changed on disk and was reloaded.", rel), cx);
         }
     }
 
@@ -1400,15 +1444,17 @@ impl SomaApp {
                         if !is_dirty(&editor_text, m.base.as_deref()) {
                             t.pending_reload = Some(disk);
                         } else {
-                            t.disk_changed = Some(format!(
-                                "{rel} changed on disk (an agent?) and you have unsaved edits."
+                            t.disk_changed = Some(crate::tf!(
+                                "{} changed on disk (an agent?) and you have unsaved edits.",
+                                rel
                             ));
                         }
                         notify = true;
                     }
                     Err(_) => {
-                        t.disk_changed = Some(format!(
-                            "{rel} was removed or renamed outside SOMA. Your text is still here."
+                        t.disk_changed = Some(crate::tf!(
+                            "{} was removed or renamed outside SOMA. Your text is still here.",
+                            rel
                         ));
                         notify = true;
                     }

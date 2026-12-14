@@ -175,7 +175,7 @@ impl SomaApp {
                 .items_center()
                 .justify_center()
                 .text_color(c(TX3))
-                .child("Drawing the page ...")
+                .child(crate::i18n::tr("Drawing the page ..."))
                 .into_any_element(),
         };
         let r = rel.clone();
@@ -218,7 +218,12 @@ impl SomaApp {
                         cx.listener(|this, _: &ClickEvent, _, cx| this.tree_pdf_step(0, 1, cx)),
                     ))
                     .child(
-                        btn("pdf-system", "Open in the PDF viewer", true).on_click(cx.listener(
+                        btn(
+                            "pdf-system",
+                            crate::i18n::tr("Open in the PDF viewer"),
+                            true,
+                        )
+                        .on_click(cx.listener(
                             move |this, _: &ClickEvent, _, cx| this.tree_open_system(&r, cx),
                         )),
                     )

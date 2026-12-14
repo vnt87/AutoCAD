@@ -65,9 +65,11 @@ impl SomaApp {
                 self.anim_ui.state = Some(v.clone());
             }
             "anim_error" => {
-                self.anim_ui.error = Some(format!(
+                self.anim_ui.error = Some(crate::tf!(
                     "Could not load the animation: {}",
-                    v["message"].as_str().unwrap_or("unknown error")
+                    v["message"]
+                        .as_str()
+                        .unwrap_or(crate::i18n::tr("unknown error"))
                 ));
             }
             _ => {}
@@ -139,7 +141,12 @@ impl SomaApp {
             .and_then(|id| self.anim_ui.anims.animations.iter().find(|a| a.id == id))
             .map(|a| a.file.clone())
             .unwrap_or_default();
-        self.pending_insert = Some(format!("[Animation: \"{name}\" ({file}) at {t:.2} s] "));
+        self.pending_insert = Some(format!(
+            "[Animation: \"{}\" ({}) at {} s] ",
+            name,
+            file,
+            format!("{:.2}", t)
+        ));
         self.agent_open = true;
         cx.notify();
     }
@@ -175,7 +182,7 @@ impl SomaApp {
                 div()
                     .text_size(px(12.))
                     .text_color(c(TX3))
-                    .child("Build an animation to play it here."),
+                    .child(crate::i18n::tr("Build an animation to play it here.")),
             );
         }
         for (i, a) in list.iter().enumerate() {
@@ -210,7 +217,7 @@ impl SomaApp {
                             .text_size(px(11.))
                             .text_color(c(if a.stale { WARN } else { TX3 }))
                             .child(if a.stale {
-                                format!("{} · out of date", secs(a.duration))
+                                crate::tf!("{} · out of date", secs(a.duration))
                             } else {
                                 secs(a.duration)
                             }),
@@ -341,9 +348,14 @@ impl SomaApp {
             .flex()
             .flex_wrap()
             .gap(px(4.))
-            .child(toggle("anim-follow", "Camera", "follow", cx))
-            .child(toggle("anim-loop", "Loop", "loop", cx))
-            .child(toggle("anim-texts", "Texts", "texts", cx));
+            .child(toggle(
+                "anim-follow",
+                crate::i18n::tr("Camera"),
+                "follow",
+                cx,
+            ))
+            .child(toggle("anim-loop", crate::i18n::tr("Loop"), "loop", cx))
+            .child(toggle("anim-texts", crate::i18n::tr("Texts"), "texts", cx));
         for (i, v) in [0.25f64, 0.5, 1.0, 2.0].iter().enumerate() {
             let v = *v;
             let on = (speed - v).abs() < 1e-6;
@@ -368,12 +380,12 @@ impl SomaApp {
                     .text_size(px(10.5))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(c(TX3))
-                    .child(format!(
+                    .child(crate::tf!(
                         "STEPS {}",
                         if s["stepsFromSubtitles"].as_bool() == Some(true) {
-                            "· from the subtitles"
+                            crate::i18n::tr("· from the subtitles")
                         } else {
-                            "· from the animation"
+                            crate::i18n::tr("· from the animation")
                         }
                     )),
             );

@@ -106,8 +106,10 @@ impl SomaApp {
                         div()
                             .text_size(px(11.))
                             .text_color(c(TX3))
-                            .child(format!(
-                                "[{alt}: the picture {name} is missing from this installation]"
+                            .child(crate::tf!(
+                                "[{}: the picture {} is missing from this installation]",
+                                alt,
+                                name
                             ))
                             .into_any_element()
                     });

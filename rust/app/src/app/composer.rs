@@ -67,7 +67,7 @@ impl SomaApp {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Attach".into()),
+            prompt: Some(crate::i18n::tr("Attach").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -98,7 +98,7 @@ impl SomaApp {
                 Ok(()) => {
                     self.composer.effort = Some(level.to_string());
                     self.say(
-                        format!(
+                        crate::tf!(
                             "Effort for new conversations: {}.",
                             ext::effort_label(level)
                         ),
@@ -120,8 +120,9 @@ impl SomaApp {
                     this.composer.effort = Some(level);
                 } else {
                     this.say(
-                        r.error
-                            .unwrap_or_else(|| "The effort could not be changed.".into()),
+                        r.error.unwrap_or_else(|| {
+                            crate::i18n::tr("The effort could not be changed.").into()
+                        }),
                         cx,
                     );
                 }
@@ -180,7 +181,9 @@ impl SomaApp {
             self.composer.effort.clone().or_else(|| {
                 soma_core::aiauth::default_effort(&self.ws.dirs.user_data.join("somaai"))
             });
-        let label = shown.as_deref().map_or("Effort", ext::effort_label);
+        let label = shown
+            .as_deref()
+            .map_or(crate::i18n::tr("Effort"), ext::effort_label);
         let chip = |id: &'static str| {
             div()
                 .id(id)
@@ -241,7 +244,9 @@ impl SomaApp {
                     .py(px(4.))
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("Effort: how long SOMA AI thinks before it answers"),
+                    .child(crate::i18n::tr(
+                        "Effort: how long SOMA AI thinks before it answers",
+                    )),
             );
         for (i, l) in levels.into_iter().enumerate() {
             let on = self.composer.effort.as_deref() == Some(l.as_str());

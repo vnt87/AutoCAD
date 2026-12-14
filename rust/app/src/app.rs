@@ -221,9 +221,10 @@ impl SomaApp {
         let key_input = cx.new(|cx| {
             InputState::new(window, cx)
                 .masked(true)
-                .placeholder("Paste an API key")
+                .placeholder(crate::i18n::tr("Paste an API key"))
         });
-        let chat_input = cx.new(|cx| InputState::new(window, cx).placeholder("Ask SOMA AI ..."));
+        let chat_input = cx
+            .new(|cx| InputState::new(window, cx).placeholder(crate::i18n::tr("Ask SOMA AI ...")));
         cx.subscribe_in(
             &chat_input,
             window,
@@ -242,7 +243,7 @@ impl SomaApp {
             preview: false,
             agent_ui: agent_tabs::AgentTabsUi::new(cx),
             keys: shortcuts::ShortcutsUi::new(cx),
-            status: "Ready".into(),
+            status: crate::i18n::tr("Ready").into(),
             selftest_log: None,
             building: false,
             chat: ChatLog::default(),
@@ -399,6 +400,13 @@ impl SomaApp {
                             invert_zoom: s["viewer"]["invertZoom"].as_bool().unwrap_or(false),
                         },
                     );
+                    v.send(
+                        cx,
+                        &viewer::ViewerMessage::Appearance {
+                            theme: s["appearance"]["theme"].as_str().unwrap_or("dark").into(),
+                            lang: s["appearance"]["language"].as_str().unwrap_or("en").into(),
+                        },
+                    );
                     let mut d = s["viewer"].clone();
                     d["axes"] = s["viewer"]["axes"].clone();
                     v.send(cx, &viewer::ViewerMessage::Display(d));
@@ -411,12 +419,12 @@ impl SomaApp {
                         let name = m.name.clone();
                         v.send(cx, &viewer::ViewerMessage::Title(name));
                     }
-                    self.status = format!(
-                        "Viewer: {} part(s), {:.1} x {:.1} x {:.1} mm",
+                    self.status = crate::tf!(
+                        "Viewer: {} part(s), {} x {} x {} mm",
                         parts.len(),
-                        size[0],
-                        size[1],
-                        size[2]
+                        format!("{:.1}", size[0]),
+                        format!("{:.1}", size[1]),
+                        format!("{:.1}", size[2])
                     )
                     .into();
                     self.parts = parts.into_iter().map(|p| (p, true)).collect();
@@ -459,9 +467,11 @@ impl SomaApp {
                             // the note for the agent: where the picture is, in its input line and on the clipboard (E11)
                             self.pending_insert = Some(format!("[Markup: {p}] "));
                             self.agent_open = true;
-                            format!("Markup saved: {p}")
+                            crate::tf!("Markup saved: {}", p)
                         }
-                        (_, e) => e.unwrap_or_else(|| "The markup could not be saved.".into()),
+                        (_, e) => e.unwrap_or_else(|| {
+                            crate::i18n::tr("The markup could not be saved.").into()
+                        }),
                     }
                     .into();
                     if let Some(m) = &mut self.model {
@@ -471,7 +481,7 @@ impl SomaApp {
                 }
                 viewer::ViewerEvent::Pick(Some(name)) => {
                     self.tools_on_pick(&name);
-                    self.status = format!("Selected: {name}").into();
+                    self.status = crate::tf!("Selected: {}", name).into();
                     cx.notify();
                 }
                 viewer::ViewerEvent::Pick(None) => {}
@@ -485,7 +495,7 @@ impl SomaApp {
                 viewer::ViewerEvent::Ext(msg) => viewer_ext::queue(msg),
                 viewer::ViewerEvent::Overlay(v) => analysis_panel::queue(v),
                 viewer::ViewerEvent::Error(e) => {
-                    self.status = format!("Viewer: {e}").into();
+                    self.status = crate::tf!("Viewer: {}", e).into();
                     cx.notify();
                 }
             }
@@ -585,7 +595,7 @@ impl SomaApp {
         })?;
         let ai_dir = self.ws.dirs.user_data.join("somaai");
         prepare_ai_dir(&ai_dir)
-            .map_err(|e| format!("SOMA AI could not write its settings: {e}"))?;
+            .map_err(|e| crate::tf!("SOMA AI could not write its settings: {}", e))?;
         let mut env = pi_process_env(&ai_dir);
         env.push(("PI_OFFLINE".into(), "1".into()));
         env.push(("SOMA_VERSION".into(), SOMA_VERSION.into()));
@@ -616,7 +626,8 @@ impl SomaApp {
             .update(cx, |s, cx| s.set_value("", window, cx));
         let Some(m) = &self.model else {
             self.chat.items.push(ChatItem::Notice(
-                "Open a model first: SOMA AI works in the folder of a model.".into(),
+                crate::i18n::tr("Open a model first: SOMA AI works in the folder of a model.")
+                    .into(),
             ));
             return cx.notify();
         };
@@ -624,22 +635,23 @@ impl SomaApp {
         let images = std::mem::take(&mut self.composer.images);
         let shown = match (text.is_empty(), images.len()) {
             (_, 0) => text.clone(),
-            (true, n) => format!("({n} picture{})", if n == 1 { "" } else { "s" }),
-            (false, n) => format!("{text} ({n} picture{})", if n == 1 { "" } else { "s" }),
+            (true, n) => format!("({n} picture{})", crate::i18n::s(n)),
+            (false, n) => crate::tf!("{} ({} picture{})", text, n, crate::i18n::s(n)),
         };
         self.chat.push_user(&shown);
         // typing while it works: pi reads it after the current step (it steers), and the chat says so
         let steer = self.chat.running;
         if steer {
             self.chat.items.push(ChatItem::Notice(
-                "SOMA AI reads this after its current step.".into(),
+                crate::i18n::tr("SOMA AI reads this after its current step.").into(),
             ));
         }
         let dir = m.dir.clone();
         let existing = self.ai.clone();
         if existing.is_none() && self.ai_starting {
             self.chat.items.push(ChatItem::Notice(
-                "SOMA AI is still starting. Send the message again in a moment.".into(),
+                crate::i18n::tr("SOMA AI is still starting. Send the message again in a moment.")
+                    .into(),
             ));
             return cx.notify();
         }
@@ -664,7 +676,7 @@ impl SomaApp {
                         (None, Some(Ok((program, args, env, _)))) => {
                             Arc::new(PiClient::start(&program, &args, &dir, &env)?)
                         }
-                        _ => return Err("SOMA AI is not available.".to_string()),
+                        _ => return Err(crate::i18n::tr("SOMA AI is not available.").to_string()),
                     };
                     let mut cmd = soma_core::somaai_ext::prompt_command(&msg, &images)?;
                     if steer {
@@ -674,9 +686,9 @@ impl SomaApp {
                     if r.ok {
                         Ok(client)
                     } else {
-                        Err(r
-                            .error
-                            .unwrap_or_else(|| "SOMA AI refused the message.".into()))
+                        Err(r.error.unwrap_or_else(|| {
+                            crate::i18n::tr("SOMA AI refused the message.").into()
+                        }))
                     }
                 })
                 .await;
@@ -713,7 +725,7 @@ impl SomaApp {
     fn answer_question(&mut self, id: &str, method: &str, label: &str, cx: &mut Context<Self>) {
         let Some(ai) = self.ai.clone() else { return };
         let res = if method == "confirm" {
-            serde_json::json!({"id": id, "confirmed": label == "Yes"})
+            serde_json::json!({"id": id, "confirmed": label == crate::i18n::tr("Yes")})
         } else {
             serde_json::json!({"id": id, "value": label})
         };
@@ -723,7 +735,7 @@ impl SomaApp {
             .retain(|i| !matches!(i, ChatItem::Question { id: q, .. } if q == id));
         self.chat.items.push(ChatItem::Answered {
             ok: true,
-            text: format!("You answered: {label}"),
+            text: crate::tf!("You answered: {}", label),
         });
         cx.notify();
     }
@@ -763,7 +775,7 @@ impl SomaApp {
                         (None, Some(Ok((program, args, env, _)))) => {
                             Arc::new(PiClient::start(&program, &args, &dir, &env)?)
                         }
-                        _ => return Err("SOMA AI is not available.".to_string()),
+                        _ => return Err(crate::i18n::tr("SOMA AI is not available.").to_string()),
                     };
                     client.switch_session(&path)?;
                     let messages = client.messages()?;
@@ -791,8 +803,10 @@ impl SomaApp {
     fn open_model_menu(&mut self, cx: &mut Context<Self>) {
         let Some(ai) = self.ai.clone() else {
             self.chat.items.push(ChatItem::Notice(
-                "Send a message first: SOMA AI starts with it, then the models can be listed."
-                    .into(),
+                crate::i18n::tr(
+                    "Send a message first: SOMA AI starts with it, then the models can be listed.",
+                )
+                .into(),
             ));
             return cx.notify();
         };
@@ -823,8 +837,8 @@ impl SomaApp {
                 .background_executor()
                 .spawn(async move {
                     ai.use_model(&p, &i)?;
-                    soma_core::aiauth::set_default_model(&dir, &p, &i).map_err(|e| format!("The model is used in this conversation, but not saved for new ones: {e}"))?;
-                    Ok::<String, String>(format!("Model: {p}/{i}"))
+                    soma_core::aiauth::set_default_model(&dir, &p, &i).map_err(|e| crate::tf!("The model is used in this conversation, but not saved for new ones: {}", e))?;
+                    Ok::<String, String>(crate::tf!("Model: {}/{}", p, i))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
@@ -845,7 +859,7 @@ impl SomaApp {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Open".into()),
+            prompt: Some(crate::i18n::tr("Open").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -893,7 +907,7 @@ impl SomaApp {
             files: false,
             directories: true,
             multiple: false,
-            prompt: Some("Open folder".into()),
+            prompt: Some(crate::i18n::tr("Open folder").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -913,7 +927,10 @@ impl SomaApp {
     fn save_model_clicked(&mut self, save_as: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(m) = &self.model else { return };
         if self.ws.is_folder_project(&m.id) {
-            return self.say("This model is a folder: its files are saved in place.", cx);
+            return self.say(
+                crate::i18n::tr("This model is a folder: its files are saved in place."),
+                cx,
+            );
         }
         let known = self
             .ws
@@ -948,7 +965,7 @@ impl SomaApp {
                             if zip != chosen && zip.exists() {
                                 this.decision = Some(Decision::ReplaceFile {
                                     id: id.clone(),
-                                    message: format!(
+                                    message: crate::tf!(
                                         "{} already exists. Replace it?",
                                         zip.file_name().map_or_else(String::new, |n| n
                                             .to_string_lossy()
@@ -993,7 +1010,7 @@ impl SomaApp {
 
     /// Saves in the background (the snapshot and packing take a while).
     fn run_save(&mut self, id: String, zip: PathBuf, replace: bool, cx: &mut Context<Self>) {
-        self.say("Saving ...", cx);
+        self.say(crate::i18n::tr("Saving ..."), cx);
         let dirs = self.ws.dirs.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
@@ -1008,11 +1025,11 @@ impl SomaApp {
                     if let Some(m) = &mut this.model {
                         m.versions = GitRepo::new(&m.dir).log(100);
                     }
-                    let mut text = format!(
-                        "Saved {} ({} files, {:.1} MB)",
+                    let mut text = crate::tf!(
+                        "Saved {} ({} files, {} MB)",
                         zip.display(),
                         r.files,
-                        r.bytes as f64 / 1e6
+                        format!("{:.1}", r.bytes as f64 / 1e6)
                     );
                     for w in r.warnings {
                         text.push_str(&format!(". {w}"));
@@ -1033,16 +1050,25 @@ impl SomaApp {
                 message, detail, ..
             } => (
                 format!("{message} {detail}"),
-                vec![("Replace", 0), ("Save as ...", 1), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Replace"), 0),
+                    (crate::i18n::tr("Save as ..."), 1),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
             Decision::OpenDiffers { why, .. } => (
-                format!(
-                    "Working folder and file differ. {why} Keep current work: the model opens as it is. Load file: the working folder is backed up, nothing is deleted."
+                crate::tf!(
+                    "Working folder and file differ. {} Keep current work: the model opens as it is. Load file: the working folder is backed up, nothing is deleted.",
+                    why
                 ),
-                vec![("Keep current work", 0), ("Load file", 1), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Keep current work"), 0),
+                    (crate::i18n::tr("Load file"), 1),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
             Decision::UpdateChanged { names } => (
-                format!(
+                crate::tf!(
                     "{} changed in this model. The update replaces those changes with the original; the changed copy is kept in .soma/component-backups/.",
                     names
                         .iter()
@@ -1050,26 +1076,40 @@ impl SomaApp {
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
-                vec![("Update", 0), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Update"), 0),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
             Decision::InsertSecond { name, .. } => (
-                format!(
-                    "This model has such a component already. Insert it a second time as \u{201c}{name}\u{201d}?"
+                crate::tf!(
+                    "This model has such a component already. Insert it a second time as \u{201c}{}\u{201d}?",
+                    name
                 ),
-                vec![("Insert", 0), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Insert"), 0),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
             Decision::Unlink { name } => (
-                format!(
-                    "Make \u{201c}{name}\u{201d} an independent copy? It stays as it is, but no longer follows the original."
+                crate::tf!(
+                    "Make \u{201c}{}\u{201d} an independent copy? It stays as it is, but no longer follows the original.",
+                    name
                 ),
-                vec![("Unlink", 0), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Unlink"), 0),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
             Decision::FolderCopy { folder, .. } => (
-                format!(
+                crate::tf!(
                     "This file is a copy of a model you opened as a folder ({}). SOMA does not replace a folder of yours with a file.",
                     folder.display()
                 ),
-                vec![("Open the folder", 0), ("Cancel", 9)],
+                vec![
+                    (crate::i18n::tr("Open the folder"), 0),
+                    (crate::i18n::tr("Cancel"), 9),
+                ],
             ),
         };
         let mut row = div()
@@ -1100,7 +1140,7 @@ impl SomaApp {
             return;
         };
         match (d, code) {
-            (_, 9) => self.say("Cancelled. Nothing was changed.", cx),
+            (_, 9) => self.say(crate::i18n::tr("Cancelled. Nothing was changed."), cx),
             (Decision::UpdateChanged { names }, _) => self.run_component_update(names, true, cx),
             (Decision::InsertSecond { file, copy, name }, _) => {
                 self.insert_component(file, copy, Some(name), cx)
@@ -1192,12 +1232,12 @@ impl SomaApp {
                 .rounded_md()
                 .border_1()
                 .border_color(cx.theme().border)
-                .child(div().text_sm().child("New to SOMA?"))
+                .child(div().text_sm().child(crate::i18n::tr("New to SOMA?")))
                 .child(
                     div()
                         .text_xs()
                         .text_color(cx.theme().muted_foreground)
-                        .child("A short tour of the window, two minutes."),
+                        .child(crate::i18n::tr("A short tour of the window, two minutes.")),
                 )
                 .child(
                     div()
@@ -1207,7 +1247,7 @@ impl SomaApp {
                             Button::new("tour-start")
                                 .small()
                                 .primary()
-                                .label("Start the tour")
+                                .label(crate::i18n::tr("Start the tour"))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.tour = Some(0);
                                     cx.notify();
@@ -1217,7 +1257,7 @@ impl SomaApp {
                             Button::new("tour-dismiss")
                                 .small()
                                 .ghost()
-                                .label("Got it")
+                                .label(crate::i18n::tr("Got it"))
                                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                     this.set_setting(
                                         serde_json::json!({"start": {"tutorialCard": false}}),
@@ -1291,16 +1331,16 @@ impl SomaApp {
         );
         match result {
             Ok((id, _)) => self.open_model(&id, window, cx),
-            Err(e) => self.say(format!("Could not create the model: {e}"), cx),
+            Err(e) => self.say(crate::tf!("Could not create the model: {}", e), cx),
         }
     }
 
     fn open_model(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Ok(dir) = self.ws.project_dir(id) else {
-            return self.say("Invalid model.", cx);
+            return self.say(crate::i18n::tr("Invalid model."), cx);
         };
         if !dir.exists() {
-            return self.say("The folder of this model is missing.", cx);
+            return self.say(crate::i18n::tr("The folder of this model is missing."), cx);
         }
         self.start_before_open(id, &self.ws.inspect_project(id).1);
         // SOMA AI works in the folder of the open model: the process of the previous model must not live on. The terminals
@@ -1324,9 +1364,9 @@ impl SomaApp {
         });
         self.say(
             if problems.is_empty() {
-                format!("Opened {name}")
+                crate::tf!("Opened {}", name)
             } else {
-                format!("Opened {name}. {}", problems.join(" "))
+                crate::tf!("Opened {}. {}", name, problems.join(" "))
             },
             cx,
         );
@@ -1368,7 +1408,10 @@ impl SomaApp {
                 self.tree_entered_file(rel, window, cx);
                 cx.notify();
             }
-            Err(_) => self.say(format!("{rel} cannot be shown here (not a text file)."), cx),
+            Err(_) => self.say(
+                crate::tf!("{} cannot be shown here (not a text file).", rel),
+                cx,
+            ),
         }
     }
 
@@ -1380,7 +1423,7 @@ impl SomaApp {
         let r = write_project_text(&m.dir, &rel, &text, m.base.as_deref(), false, &backups);
         if r.conflict {
             self.say(
-                format!("{rel} changed on disk (an agent?). Nothing was saved."),
+                crate::tf!("{} changed on disk (an agent?). Nothing was saved.", rel),
                 cx,
             );
         } else if let Some(e) = r.error {
@@ -1389,17 +1432,17 @@ impl SomaApp {
             m.base = Some(text);
             // A folder the person opened has its own Git history: SOMA never commits into it (folders.ts)
             if self.ws.is_folder_project(&m.id) {
-                return self.say(format!("Saved {rel}"), cx);
+                return self.say(crate::tf!("Saved {}", rel), cx);
             }
             let git = GitRepo::new(&m.dir);
             self.ws.stamp_app_version(&m.id);
-            let snap = git.snapshot("Automatic snapshot on save");
+            let snap = git.snapshot(crate::i18n::tr("Automatic snapshot on save"));
             m.versions = git.log(100);
             self.say(
                 match snap {
-                    Ok(Some(_)) => format!("Saved {rel}"),
-                    Ok(None) => format!("Saved {rel} (no change to record)"),
-                    Err(e) => format!("Saved {rel}, but the snapshot failed: {e}"),
+                    Ok(Some(_)) => crate::tf!("Saved {}", rel),
+                    Ok(None) => crate::tf!("Saved {} (no change to record)", rel),
+                    Err(e) => crate::tf!("Saved {}, but the snapshot failed: {}", rel, e),
                 },
                 cx,
             );
@@ -1423,7 +1466,7 @@ impl SomaApp {
         self.model = None;
         self.drop_agent();
         self.projects = self.ws.list_projects();
-        self.say("Ready", cx);
+        self.say(crate::i18n::tr("Ready"), cx);
     }
 
     /// Flattens the tree with the expanded folders. The tree panel builds its rows from `soma_core::treeview`
@@ -1451,7 +1494,7 @@ impl SomaApp {
                 .items_center()
                 .justify_center()
                 .text_color(cx.theme().muted_foreground)
-                .child("Open a model or create a new one.")
+                .child(crate::i18n::tr("Open a model or create a new one."))
                 .into_any_element();
         };
         div()
@@ -1466,9 +1509,11 @@ impl SomaApp {
                     .px_2()
                     .py_1()
                     .child(
-                        div()
-                            .text_sm()
-                            .child(m.file.clone().unwrap_or_else(|| "No file open".into())),
+                        div().text_sm().child(
+                            m.file
+                                .clone()
+                                .unwrap_or_else(|| crate::i18n::tr("No file open").into()),
+                        ),
                     )
                     .child(
                         div()
@@ -1483,7 +1528,11 @@ impl SomaApp {
                                         Button::new("preview")
                                             .ghost()
                                             .small()
-                                            .label(if self.preview { "Edit" } else { "Preview" })
+                                            .label(if self.preview {
+                                                crate::i18n::tr("Edit")
+                                            } else {
+                                                crate::i18n::tr("Preview")
+                                            })
                                             .on_click(cx.listener(
                                                 |this, _: &ClickEvent, _, cx| {
                                                     this.preview = !this.preview;
@@ -1499,7 +1548,11 @@ impl SomaApp {
                                     .load(std::sync::atomic::Ordering::Relaxed);
                                 Button::new("codelink")
                                     .small()
-                                    .label(if linked { "Linked" } else { "Link" })
+                                    .label(if linked {
+                                        crate::i18n::tr("Linked")
+                                    } else {
+                                        crate::i18n::tr("Link")
+                                    })
                                     .when(linked, |b| b.primary())
                                     .when(!linked, |b| b.ghost())
                                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1510,7 +1563,7 @@ impl SomaApp {
                                 Button::new("export-zip")
                                     .ghost()
                                     .small()
-                                    .label("Export ZIP")
+                                    .label(crate::i18n::tr("Export ZIP"))
                                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                         this.export_clicked(true, window, cx)
                                     })),
@@ -1519,7 +1572,7 @@ impl SomaApp {
                                 Button::new("export-step")
                                     .ghost()
                                     .small()
-                                    .label("Export STEP")
+                                    .label(crate::i18n::tr("Export STEP"))
                                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                         this.export_clicked(false, window, cx)
                                     })),
@@ -1527,7 +1580,7 @@ impl SomaApp {
                             .child(
                                 Button::new("savemodel")
                                     .small()
-                                    .label("Save model")
+                                    .label(crate::i18n::tr("Save model"))
                                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                         this.save_model_clicked(false, window, cx)
                                     })),
@@ -1536,7 +1589,7 @@ impl SomaApp {
                                 Button::new("saveas")
                                     .ghost()
                                     .small()
-                                    .label("Save as ...")
+                                    .label(crate::i18n::tr("Save as ..."))
                                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                         this.save_model_clicked(true, window, cx)
                                     })),
@@ -1545,9 +1598,9 @@ impl SomaApp {
                                 Button::new("build")
                                     .small()
                                     .label(if self.building {
-                                        "Building..."
+                                        crate::i18n::tr("Building...")
                                     } else {
-                                        "Build"
+                                        crate::i18n::tr("Build")
                                     })
                                     .on_click(
                                         cx.listener(|this, _: &ClickEvent, _, cx| this.build(cx)),
@@ -1557,7 +1610,7 @@ impl SomaApp {
                                 Button::new("save")
                                     .primary()
                                     .small()
-                                    .label("Save")
+                                    .label(crate::i18n::tr("Save"))
                                     .on_click(
                                         cx.listener(|this, _: &ClickEvent, _, cx| this.save(cx)),
                                     ),
@@ -1587,12 +1640,56 @@ impl SomaApp {
     }
 
     /// Changes settings (`settings.json`, E81) and tells the viewer what it shows.
+    /// Dark or light, English or Vietnamese: persists the choice and applies it at once everywhere (palette, menus, viewer,
+    /// open windows). Settings and the quick toggles in the top bar both come here.
+    pub(crate) fn set_appearance(
+        &mut self,
+        theme: Option<&str>,
+        lang: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        let mut a = serde_json::Map::new();
+        if let Some(t) = theme {
+            a.insert("theme".into(), t.into());
+        }
+        if let Some(l) = lang {
+            a.insert("language".into(), l.into());
+        }
+        if a.is_empty() {
+            return;
+        }
+        self.set_setting(serde_json::json!({ "appearance": a }), cx);
+    }
+
+    /// Puts the saved appearance in force: the palette, the language, the application menu and the viewer page.
+    pub(crate) fn apply_appearance(&mut self, s: &serde_json::Value, cx: &mut Context<Self>) {
+        let (light, vi) = (
+            s["appearance"]["theme"] == "light",
+            s["appearance"]["language"] == "vi",
+        );
+        crate::i18n::set_vi(vi);
+        crate::theme::apply(cx, light);
+        cx.set_menus(crate::menus::menus());
+        self.view(
+            viewer::ViewerMessage::Appearance {
+                theme: if light { "light" } else { "dark" }.into(),
+                lang: crate::i18n::code().into(),
+            },
+            cx,
+        );
+        cx.refresh_windows();
+        cx.notify();
+    }
+
     fn set_setting(&mut self, patch: serde_json::Value, cx: &mut Context<Self>) {
         let r = soma_core::settings::write_settings(&self.ws.dirs, &patch);
         if let Some(e) = r.error {
             return self.say(e, cx);
         }
         let s = r.state.settings;
+        if patch.get("appearance").is_some() {
+            self.apply_appearance(&s, cx);
+        }
         let nav = soma_core::shared::nav_preset(
             s["viewer"]["navigation"]
                 .as_str()
@@ -1631,7 +1728,7 @@ impl SomaApp {
             .size_full()
             .overflow_y_scroll()
             .text_sm();
-        col = col.child(div().text_lg().child("Settings"));
+        col = col.child(div().text_lg().child(crate::i18n::tr("Settings")));
         if let Some(p) = state.problem {
             col = col.child(div().text_xs().text_color(muted).child(p));
         }
@@ -1658,7 +1755,7 @@ impl SomaApp {
                     this.set_setting(patch.clone(), cx)
                 }))
         };
-        let mut units = row("Units");
+        let mut units = row(crate::i18n::tr("Units"));
         for (i, u) in ["mm", "in"].into_iter().enumerate() {
             units = units.child(choice(
                 "units",
@@ -1669,7 +1766,7 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut nav = row("Mouse navigation");
+        let mut nav = row(crate::i18n::tr("Mouse navigation"));
         for (i, p) in ["soma", "solidworks", "fusion", "onshape", "creo", "rhino"]
             .into_iter()
             .enumerate()
@@ -1687,7 +1784,7 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut proj = row("Projection");
+        let mut proj = row(crate::i18n::tr("Projection"));
         for (i, p) in ["perspective", "orthographic"].into_iter().enumerate() {
             proj = proj.child(choice(
                 "proj",
@@ -1698,7 +1795,7 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut decimals = row("Decimals");
+        let mut decimals = row(crate::i18n::tr("Decimals"));
         for d in 0..=4u64 {
             decimals = decimals.child(choice(
                 "dec",
@@ -1709,12 +1806,12 @@ impl SomaApp {
                 cx,
             ));
         }
-        let mut limit = row("Build time limit");
+        let mut limit = row(crate::i18n::tr("Build time limit"));
         for (i, m) in [5u64, 10, 20, 30, 60, 120, 0].into_iter().enumerate() {
             let label = if m == 0 {
-                "none".to_string()
+                crate::i18n::tr("none").to_string()
             } else {
-                format!("{m} min")
+                crate::tf!("{} min", m)
             };
             limit = limit.child(choice(
                 "limit",
@@ -1735,7 +1832,7 @@ impl SomaApp {
                 .child(choice(
                     id,
                     0,
-                    "On".into(),
+                    crate::i18n::tr("On").into(),
                     on,
                     serde_json::json!({ sec: { key: true } }),
                     cx,
@@ -1743,7 +1840,7 @@ impl SomaApp {
                 .child(choice(
                     id,
                     1,
-                    "Off".into(),
+                    crate::i18n::tr("Off").into(),
                     !on,
                     serde_json::json!({ sec: { key: false } }),
                     cx,
@@ -1755,28 +1852,62 @@ impl SomaApp {
             .child(proj)
             .child(decimals)
             .child(limit)
-            .child(flag("Invert zoom", "inv", "viewer", "invertZoom", cx))
-            .child(flag("Edges", "edges-s", "viewer", "edges", cx))
-            .child(flag("Axes", "axes-s", "viewer", "axes", cx))
-            .child(flag("Ask before websites", "web", "ai", "askWeb", cx))
-            .child(flag("External agents", "ext", "external", "allow", cx))
-            .child(flag("Check for updates", "upd", "start", "updateCheck", cx))
+            .child(flag(
+                crate::i18n::tr("Invert zoom"),
+                "inv",
+                "viewer",
+                "invertZoom",
+                cx,
+            ))
+            .child(flag(
+                crate::i18n::tr("Edges"),
+                "edges-s",
+                "viewer",
+                "edges",
+                cx,
+            ))
+            .child(flag(
+                crate::i18n::tr("Axes"),
+                "axes-s",
+                "viewer",
+                "axes",
+                cx,
+            ))
+            .child(flag(
+                crate::i18n::tr("Ask before websites"),
+                "web",
+                "ai",
+                "askWeb",
+                cx,
+            ))
+            .child(flag(
+                crate::i18n::tr("External agents"),
+                "ext",
+                "external",
+                "allow",
+                cx,
+            ))
+            .child(flag(
+                crate::i18n::tr("Check for updates"),
+                "upd",
+                "start",
+                "updateCheck",
+                cx,
+            ))
             .child(
                 div().child(
                     Button::new("check-now")
                         .small()
-                        .label("Check now")
+                        .label(crate::i18n::tr("Check now"))
                         .on_click(
                             cx.listener(|this, _: &ClickEvent, _, cx| this.check_updates(cx)),
                         ),
                 ),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(muted)
-                    .child(format!("File: {}", self.ws.dirs.settings_file().display())),
-            );
+            .child(div().text_xs().text_color(muted).child(crate::tf!(
+                "File: {}",
+                self.ws.dirs.settings_file().display()
+            )));
         col = col.child(self.ai_settings(cx));
         col.into_any_element()
     }
@@ -1792,10 +1923,10 @@ impl SomaApp {
             .flex_col()
             .gap_2()
             .pt_3()
-            .child(div().text_lg().child("SOMA AI"));
+            .child(div().text_lg().child(crate::i18n::tr("SOMA AI")));
         let accounts = aiauth::accounts(&ai_dir);
         if accounts.is_empty() {
-            col = col.child(div().text_xs().text_color(muted).child("No sign-in yet. Paste an API key below. Signing in with ChatGPT or GitHub Copilot is not in the Rust app yet."));
+            col = col.child(div().text_xs().text_color(muted).child(crate::i18n::tr("No sign-in yet. Paste an API key below. Signing in with ChatGPT or GitHub Copilot is not in the Rust app yet.")));
         }
         let default = aiauth::default_model(&ai_dir);
         for (i, a) in accounts.iter().enumerate() {
@@ -1812,10 +1943,10 @@ impl SomaApp {
                         if a.kind == "oauth" {
                             "account"
                         } else {
-                            "API key"
+                            crate::i18n::tr("API key")
                         },
                         if is_default {
-                            ", used for new conversations"
+                            crate::i18n::tr(", used for new conversations")
                         } else {
                             ""
                         }
@@ -1824,12 +1955,12 @@ impl SomaApp {
                         Button::new(("ai-out", i))
                             .small()
                             .ghost()
-                            .label("Sign out")
+                            .label(crate::i18n::tr("Sign out"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 let dir = this.ws.dirs.user_data.join("somaai");
                                 let r = aiauth::sign_out(&dir, &p);
                                 this.say(
-                                    r.map_or_else(|e| e, |_| format!("Signed out of {p}.")),
+                                    r.map_or_else(|e| e, |_| crate::tf!("Signed out of {}.", p)),
                                     cx,
                                 );
                             })),
@@ -1841,7 +1972,7 @@ impl SomaApp {
             .flex_wrap()
             .gap_1()
             .items_center()
-            .child(div().w(px(150.)).child("API key for"));
+            .child(div().w(px(150.)).child(crate::i18n::tr("API key for")));
         for (i, (_, label)) in aiauth::KEY_PROVIDERS.iter().enumerate() {
             providers = providers.child(
                 Button::new(("ai-prov", i))
@@ -1865,7 +1996,7 @@ impl SomaApp {
                     Button::new("ai-save-key")
                         .small()
                         .primary()
-                        .label("Save key")
+                        .label(crate::i18n::tr("Save key"))
                         .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                             let key = this.key_input.read(cx).value().to_string();
                             let provider = aiauth::KEY_PROVIDERS[this.key_provider].0;
@@ -1876,7 +2007,7 @@ impl SomaApp {
                                         .update(cx, |s, cx| s.set_value("", window, cx));
                                     // a running SOMA AI uses the new sign-in at its next start
                                     this.ai = None;
-                                    this.say(format!("API key for {provider} saved."), cx);
+                                    this.say(crate::tf!("API key for {} saved.", provider), cx);
                                 }
                                 Err(e) => this.say(e, cx),
                             }
@@ -1889,7 +2020,7 @@ impl SomaApp {
             .flex_wrap()
             .gap_1()
             .items_center()
-            .child(div().w(px(150.)).child("Effort"));
+            .child(div().w(px(150.)).child(crate::i18n::tr("Effort")));
         for (i, level) in ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
             .into_iter()
             .enumerate()
@@ -1906,7 +2037,7 @@ impl SomaApp {
                         this.say(
                             r.map_or_else(
                                 |e| e,
-                                |_| format!("Effort for new conversations: {level}."),
+                                |_| crate::tf!("Effort for new conversations: {}.", level),
                             ),
                             cx,
                         );
@@ -1923,7 +2054,7 @@ impl SomaApp {
         let (file, label) = if zip {
             (format!("{name}.zip"), "ZIP")
         } else {
-            (format!("{name}.step"), "STEP file")
+            (format!("{name}.step"), crate::i18n::tr("STEP file"))
         };
         let start = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -1941,7 +2072,7 @@ impl SomaApp {
                 let _ = this.update_in(cx, |this, _, cx| {
                     if dest != chosen && dest.exists() {
                         return this.say(
-                            format!(
+                            crate::tf!(
                                 "{} already exists. Nothing was exported: choose another name.",
                                 dest.display()
                             ),
@@ -1949,15 +2080,16 @@ impl SomaApp {
                         );
                     }
                     let r = if zip {
-                        projects::export_zip(&this.ws, &id, &dest)
-                            .map(|(n, b)| format!("{n} files, {:.1} MB", b as f64 / 1e6))
+                        projects::export_zip(&this.ws, &id, &dest).map(|(n, b)| {
+                            crate::tf!("{} files, {} MB", n, format!("{:.1}", b as f64 / 1e6))
+                        })
                     } else {
                         projects::export_main_output(&this.ws, &id, &dest, true)
-                            .map(|_| "STEP file".to_string())
+                            .map(|_| crate::i18n::tr("STEP file").to_string())
                     };
                     match r {
                         Ok(what) => this.say(
-                            format!("Exported {label} to {} ({what})", dest.display()),
+                            crate::tf!("Exported {} to {} ({})", label, dest.display(), what),
                             cx,
                         ),
                         Err(e) => this.say(e, cx),
@@ -1974,7 +2106,7 @@ impl SomaApp {
             soma_core::settings::read_settings(&self.ws.dirs).settings["start"]["updateCheck"]
                 .as_bool()
                 .unwrap_or(true);
-        self.say("Checking for updates ...", cx);
+        self.say(crate::i18n::tr("Checking for updates ..."), cx);
         cx.spawn(async move |this, cx| {
             let info = cx
                 .background_executor()
@@ -1986,7 +2118,7 @@ impl SomaApp {
                         match agent
                             .get(url)
                             .set("Accept", "application/vnd.github+json")
-                            .set("User-Agent", &format!("SOMA/{SOMA_VERSION}"))
+                            .set("User-Agent", &format!("SOMA/{}", SOMA_VERSION))
                             .call()
                         {
                             Ok(r) => {
@@ -2010,9 +2142,11 @@ impl SomaApp {
             let _ = this.update(cx, |this, cx| {
                 use soma_core::updates::UpdateState::*;
                 let text = match info.state {
-                    Skipped => "Update check is switched off in the settings.".to_string(),
-                    Current => format!("SOMA {} is the newest version.", info.current),
-                    Newer => format!(
+                    Skipped => {
+                        crate::i18n::tr("Update check is switched off in the settings.").to_string()
+                    }
+                    Current => crate::tf!("SOMA {} is the newest version.", info.current),
+                    Newer => crate::tf!(
                         "SOMA {} is available (you have {}): {}",
                         info.latest.unwrap_or_default(),
                         info.current,
@@ -2031,7 +2165,7 @@ impl SomaApp {
         let Some(m) = &mut self.model else { return };
         if self.ws.is_folder_project(&m.id) {
             return self.say(
-                "SOMA does not restore versions in a folder you opened. Use Git or your agent for that.",
+                crate::i18n::tr("SOMA does not restore versions in a folder you opened. Use Git or your agent for that."),
                 cx,
             );
         }
@@ -2041,11 +2175,11 @@ impl SomaApp {
                 m.versions = git.log(100);
                 m.tree = list_files(&m.dir);
                 let what = match (commit, safety) {
-                    (Some(_), Some(_)) => {
-                        "Restored. Your unsaved work was committed first as a backup."
-                    }
-                    (Some(_), None) => "Restored as a new version.",
-                    (None, _) => "This version is already the current one.",
+                    (Some(_), Some(_)) => crate::i18n::tr(
+                        "Restored. Your unsaved work was committed first as a backup.",
+                    ),
+                    (Some(_), None) => crate::i18n::tr("Restored as a new version."),
+                    (None, _) => crate::i18n::tr("This version is already the current one."),
                 };
                 if let Some(rel) = m.file.clone() {
                     self.open_file(&rel, window, cx);

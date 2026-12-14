@@ -40,7 +40,9 @@ impl SkillsLibUi {
     pub fn new(window: &mut Window, cx: &mut Context<SomaApp>) -> Self {
         Self {
             editor: cx.new(|cx| InputState::new(window, cx).multi_line(true).rows(24)),
-            name: cx.new(|cx| InputState::new(window, cx).placeholder("Name of a new skill")),
+            name: cx.new(|cx| {
+                InputState::new(window, cx).placeholder(crate::i18n::tr("Name of a new skill"))
+            }),
             sel: None,
             loaded: None,
             rows: Vec::new(),
@@ -54,9 +56,9 @@ impl SkillsLibUi {
 
 fn source_label(s: SkillSource) -> &'static str {
     match s {
-        SkillSource::Builtin => "Built in",
-        SkillSource::Edited => "Edited",
-        SkillSource::Own => "Your own",
+        SkillSource::Builtin => crate::i18n::tr("Built in"),
+        SkillSource::Edited => crate::i18n::tr("Edited"),
+        SkillSource::Own => crate::i18n::tr("Your own"),
     }
 }
 
@@ -87,7 +89,7 @@ impl SomaApp {
         self.ws
             .set_skill_default(id, mode_word(mode), mode_word(row.factory_mode));
         self.skills_lib_reload();
-        self.sl.note = Some(format!(
+        self.sl.note = Some(crate::tf!(
             "\u{201c}{}\u{201d}: new models get it {}.",
             row.title,
             mode_label(mode).to_lowercase()
@@ -122,9 +124,10 @@ impl SomaApp {
                 self.sl.name.update(cx, |s, cx| s.set_value("", window, cx));
                 self.skills_lib_reload();
                 self.open_in_editor(&id, window, cx);
-                self.sl.note = Some(format!(
-                    "\u{201c}{}\u{201d} created as {id}.md. Write the rules and save. In a model, switch it on under Skills.",
-                    title.trim()
+                self.sl.note = Some(crate::tf!(
+                    "\u{201c}{}\u{201d} created as {}.md. Write the rules and save. In a model, switch it on under Skills.",
+                    title.trim(),
+                    id
                 ));
             }
             Err(e) => self.sl.note = Some(e),
@@ -146,14 +149,15 @@ impl SomaApp {
                     Some(None) => self.ws.set_skill_base(&id, None),
                     None => {}
                 }
-                let mut said =
-                    "Saved. A model keeps its own copy: Take over under Skills replaces it."
-                        .to_string();
+                let mut said = crate::i18n::tr(
+                    "Saved. A model keeps its own copy: Take over under Skills replaces it.",
+                )
+                .to_string();
                 if let Some(b) = &saved.backup {
-                    said.push_str(&format!(" The earlier file is kept: {}", b.display()));
+                    said.push_str(&crate::tf!(" The earlier file is kept: {}", b.display()));
                 }
                 if !saved.warnings.is_empty() {
-                    said.push_str(&format!(" {} hint(s) below.", saved.warnings.len()));
+                    said.push_str(&crate::tf!(" {} hint(s) below.", saved.warnings.len()));
                 }
                 self.skills_lib_reload();
                 self.open_in_editor(&id, window, cx);
@@ -174,9 +178,9 @@ impl SomaApp {
             Ok(backup) => {
                 self.ws.set_skill_base(&id, None);
                 self.skills_lib_reload();
-                let mut said = "Removed.".to_string();
+                let mut said = crate::i18n::tr("Removed.").to_string();
                 if let Some(b) = backup {
-                    said.push_str(&format!(" The file is kept: {}", b.display()));
+                    said.push_str(&crate::tf!(" The file is kept: {}", b.display()));
                 }
                 // an edited skill is still there (as the built-in), an own one is gone
                 if self.sl.rows.iter().any(|r| r.id == id) {
@@ -200,7 +204,7 @@ impl SomaApp {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some("Import skills".into()),
+            prompt: Some(crate::i18n::tr("Import skills").into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             if let Ok(Ok(Some(paths))) = rx.await {
@@ -241,14 +245,17 @@ impl SomaApp {
         self.skills_lib_reload();
         let mut said = match r.ids.len() {
             0 => String::new(),
-            1 => format!(
+            1 => crate::tf!(
                 "\u{201c}{}\u{201d} imported. In a model, switch it on under Skills.",
                 r.ids[0]
             ),
-            n => format!("{n} skills imported. In a model, switch them on under Skills."),
+            n => crate::tf!(
+                "{} skills imported. In a model, switch them on under Skills.",
+                n
+            ),
         };
         for b in &r.backups {
-            said.push_str(&format!(" Kept: {}", b.display()));
+            said.push_str(&crate::tf!(" Kept: {}", b.display()));
         }
         for w in &r.warnings {
             said.push_str(&format!(" {w}"));
@@ -311,7 +318,7 @@ impl SomaApp {
                         .text_size(px(11.))
                         .text_color(c(TX3))
                         .child(if r.category.is_empty() {
-                            "Other".to_string()
+                            crate::i18n::tr("Other").to_string()
                         } else {
                             r.category.to_uppercase()
                         }),
@@ -371,7 +378,7 @@ impl SomaApp {
                                     .text_size(px(10.5))
                                     .text_color(c(if r.newer_builtin { WARN } else { TX3 }))
                                     .child(if r.newer_builtin {
-                                        "Built-in version is newer".to_string()
+                                        crate::i18n::tr("Built-in version is newer").to_string()
                                     } else {
                                         source_label(r.source).to_string()
                                     }),
@@ -392,21 +399,25 @@ impl SomaApp {
                                 div()
                                     .text_size(px(11.))
                                     .text_color(c(TX3))
-                                    .child("New models:"),
+                                    .child(crate::i18n::tr("New models:")),
                             )
                             .child(levels),
                     ),
             );
         }
         if rows.is_empty() {
-            list = list.child(div().text_color(c(TX3)).child("No skills yet."));
+            list = list.child(
+                div()
+                    .text_color(c(TX3))
+                    .child(crate::i18n::tr("No skills yet.")),
+            );
         }
         if !self.sl.ignored.is_empty() {
             let mut ig = div().pt(px(8.)).flex().flex_col().gap(px(2.)).child(
                 div()
                     .text_size(px(11.))
                     .text_color(c(WARN))
-                    .child("Files the app does not read"),
+                    .child(crate::i18n::tr("Files the app does not read")),
             );
             for f in &self.sl.ignored {
                 ig = ig.child(
@@ -435,7 +446,7 @@ impl SomaApp {
                 Button::new("sk-new")
                     .small()
                     .primary()
-                    .label("New skill")
+                    .label(crate::i18n::tr("New skill"))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.create_skill(None, window, cx)
                     })),
@@ -444,7 +455,7 @@ impl SomaApp {
                 let from = sel.clone();
                 Button::new("sk-copy")
                     .small()
-                    .label("Copy selected")
+                    .label(crate::i18n::tr("Copy selected"))
                     .disabled(sel.is_none())
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.create_skill(from.clone(), window, cx)
@@ -453,7 +464,7 @@ impl SomaApp {
             .child(
                 Button::new("sk-import")
                     .small()
-                    .label("Import files ...")
+                    .label(crate::i18n::tr("Import files ..."))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.skills_import_pick(window, cx)
                     })),
@@ -462,7 +473,7 @@ impl SomaApp {
                 Button::new("sk-folder")
                     .small()
                     .ghost()
-                    .label("Open folder")
+                    .label(crate::i18n::tr("Open folder"))
                     .on_click(
                         cx.listener(|this, _: &ClickEvent, _, cx| this.reveal_skills_folder(cx)),
                     ),
@@ -493,9 +504,13 @@ impl SomaApp {
         }
         for (i, (_, cl)) in self.sl.clashes.iter().enumerate() {
             let detail = if cl.source == SkillSource::Own {
-                "Replace: your current version goes into the backup. Import as a copy: the file gets its own name."
+                crate::i18n::tr(
+                    "Replace: your current version goes into the backup. Import as a copy: the file gets its own name.",
+                )
             } else {
-                "Replace: the file takes the place of the built-in skill (an edited version goes into the backup). Import as a copy: the file gets its own name."
+                crate::i18n::tr(
+                    "Replace: the file takes the place of the built-in skill (an edited version goes into the backup). Import as a copy: the file gets its own name.",
+                )
             };
             right = right.child(
                 div()
@@ -507,9 +522,11 @@ impl SomaApp {
                     .flex()
                     .flex_col()
                     .gap(px(6.))
-                    .child(format!(
+                    .child(crate::tf!(
                         "\u{201c}{}\u{201d} ({}.md) already exists. Importing {}.",
-                        cl.title, cl.id, cl.file
+                        cl.title,
+                        cl.id,
+                        cl.file
                     ))
                     .child(div().text_size(px(11.5)).text_color(c(TX2)).child(detail))
                     .child(
@@ -519,7 +536,7 @@ impl SomaApp {
                             .child(
                                 Button::new(("clash-replace", i))
                                     .small()
-                                    .label("Replace")
+                                    .label(crate::i18n::tr("Replace"))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.answer_clash(i, ImportChoice::Replace, cx)
                                     })),
@@ -527,7 +544,7 @@ impl SomaApp {
                             .child(
                                 Button::new(("clash-copy", i))
                                     .small()
-                                    .label("Import as a copy")
+                                    .label(crate::i18n::tr("Import as a copy"))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.answer_clash(i, ImportChoice::Copy, cx)
                                     })),
@@ -536,7 +553,7 @@ impl SomaApp {
                                 Button::new(("clash-skip", i))
                                     .small()
                                     .ghost()
-                                    .label("Skip")
+                                    .label(crate::i18n::tr("Skip"))
                                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         this.answer_clash(i, ImportChoice::Skip, cx)
                                     })),
@@ -547,9 +564,9 @@ impl SomaApp {
         if let Some(r) = sel_row {
             let removable = r.source != SkillSource::Builtin;
             let remove_label = if r.source == SkillSource::Own {
-                "Delete"
+                crate::i18n::tr("Delete")
             } else {
-                "Reset to built-in"
+                crate::i18n::tr("Reset to built-in")
             };
             right = right
                 .child(
@@ -560,7 +577,7 @@ impl SomaApp {
                         .child(
                             div()
                                 .font_weight(gpui::FontWeight::MEDIUM)
-                                .child(format!("{} ({}.md)", r.title, r.id)),
+                                .child(crate::tf!("{} ({}.md)", r.title, r.id)),
                         )
                         .child(div().text_color(c(TX3)).child(source_label(r.source)))
                         .child(div().flex_1())
@@ -568,7 +585,7 @@ impl SomaApp {
                             Button::new("sk-save")
                                 .small()
                                 .primary()
-                                .label("Save")
+                                .label(crate::i18n::tr("Save"))
                                 .disabled(!dirty || !check.errors.is_empty())
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     this.save_skill(window, cx)
@@ -577,7 +594,7 @@ impl SomaApp {
                         .child(
                             Button::new("sk-revert")
                                 .small()
-                                .label("Revert")
+                                .label(crate::i18n::tr("Revert"))
                                 .disabled(!dirty)
                                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                     if let Some(id) = this.sl.sel.clone() {
@@ -620,8 +637,7 @@ impl SomaApp {
         } else {
             right = right.child(
                 div().text_color(c(TX2)).child(
-                    "Skills are rules and know-how the agent reads in every model. Pick one to edit it, or create your own. \
-                     The level on each row is what new models get; models you already have keep theirs (change them under Skills).",
+                    crate::i18n::tr("Skills are rules and know-how the agent reads in every model. Pick one to edit it, or create your own. The level on each row is what new models get; models you already have keep theirs (change them under Skills)."),
                 ),
             );
         }

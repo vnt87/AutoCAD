@@ -44,14 +44,14 @@ impl SomaApp {
     /// Starts "Sign in with ChatGPT / GitHub Copilot". Nothing starts without pi's package and Node: the text says what is missing.
     fn start_signin(&mut self, provider: &'static str, cx: &mut Context<Self>) {
         if self.settings_ui.signin.is_some() {
-            return self.say("A sign-in is already running.", cx);
+            return self.say(crate::i18n::tr("A sign-in is already running."), cx);
         }
         let Some(p) = signin::account_provider(provider) else {
             return;
         };
         let ai_dir = self.ws.dirs.user_data.join("somaai");
         let started = soma_core::somaai::prepare_ai_dir(&ai_dir)
-            .map_err(|e| format!("SOMA AI could not write its settings: {e}"))
+            .map_err(|e| crate::tf!("SOMA AI could not write its settings: {}", e))
             .and_then(|()| signin::sign_in_parts(&platform::ai_resources_dir()))
             .and_then(|(index, helper)| {
                 signin::start_sign_in(&ai_dir, p.id, &signin::node_program(), &helper, &index)
@@ -62,7 +62,7 @@ impl SomaApp {
                     label: p.label,
                     handle: Arc::new(handle),
                     page: None,
-                    status: "Waiting for pi to name the sign-in page ...".into(),
+                    status: crate::i18n::tr("Waiting for pi to name the sign-in page ...").into(),
                 });
                 cx.notify();
             }
@@ -85,8 +85,8 @@ impl SomaApp {
             match e {
                 SignInEvent::Page(p) => {
                     s.status = match &p.code {
-                        Some(code) => format!("Open the page and type the code {code}."),
-                        None => "Finish signing in in your browser.".into(),
+                        Some(code) => crate::tf!("Open the page and type the code {}.", code),
+                        None => crate::i18n::tr("Finish signing in in your browser.").into(),
                     };
                     open = Some(p.url.clone());
                     s.page = Some(p);
@@ -107,11 +107,11 @@ impl SomaApp {
                 SignInOutcome::Ok => {
                     // a running SOMA AI uses the new sign-in at its next start
                     self.ai = None;
-                    self.say(format!("Signed in with {label}."), cx);
+                    self.say(crate::tf!("Signed in with {}.", label), cx);
                 }
-                SignInOutcome::Cancelled => self.say("Sign-in cancelled.", cx),
+                SignInOutcome::Cancelled => self.say(crate::i18n::tr("Sign-in cancelled."), cx),
                 SignInOutcome::Failed(e) => {
-                    self.say(format!("Signing in with {label} failed: {e}"), cx)
+                    self.say(crate::tf!("Signing in with {} failed: {}", label, e), cx)
                 }
             }
         }
@@ -125,10 +125,7 @@ impl SomaApp {
         let accounts = aiauth::accounts(&ai_dir);
         let default = aiauth::default_model(&ai_dir);
         let mut col = div().flex().flex_col().gap_3();
-        col = col.child(div().text_xs().text_color(c(TX3)).child(format!(
-            "For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.2 Astra (with ChatGPT), with {} effort or more.",
-            ext::effort_label(ext::RECOMMENDED_EFFORT)
-        )));
+        col = col.child(div().text_xs().text_color(c(TX3)).child(crate::tf!("For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.2 Astra (with ChatGPT), with {} effort or more.", ext::effort_label(ext::RECOMMENDED_EFFORT))));
 
         // Sign-ins that exist
         for (i, a) in accounts.iter().enumerate() {
@@ -155,10 +152,10 @@ impl SomaApp {
                         if a.kind == "oauth" {
                             "account"
                         } else {
-                            "API key"
+                            crate::i18n::tr("API key")
                         },
                         if is_default {
-                            ", used for new conversations"
+                            crate::i18n::tr(", used for new conversations")
                         } else {
                             ""
                         }
@@ -167,7 +164,7 @@ impl SomaApp {
                         Button::new(("ai-out", i))
                             .small()
                             .ghost()
-                            .label("Sign out")
+                            .label(crate::i18n::tr("Sign out"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 let dir = this.ws.dirs.user_data.join("somaai");
                                 let r = aiauth::sign_out(&dir, &p);
@@ -175,7 +172,7 @@ impl SomaApp {
                                     this.ai = None;
                                 }
                                 this.say(
-                                    r.map_or_else(|e| e, |_| format!("Signed out of {p}.")),
+                                    r.map_or_else(|e| e, |_| crate::tf!("Signed out of {}.", p)),
                                     cx,
                                 );
                             })),
@@ -184,7 +181,7 @@ impl SomaApp {
         }
         if accounts.is_empty() {
             col = col.child(div().text_xs().text_color(muted).child(
-                "No sign-in yet. Sign in with ChatGPT or GitHub Copilot, or paste an API key below.",
+                crate::i18n::tr("No sign-in yet. Sign in with ChatGPT or GitHub Copilot, or paste an API key below."),
             ));
         }
 
@@ -199,7 +196,7 @@ impl SomaApp {
                 .border_1()
                 .border_color(c(ACC))
                 .bg(c(S2))
-                .child(div().child(format!("Signing in with {} ...", s.label)))
+                .child(div().child(crate::tf!("Signing in with {} ...", s.label)))
                 .child(div().text_xs().text_color(muted).child(s.status.clone()));
             let mut row = div().flex().gap_2();
             if let Some(p) = &s.page {
@@ -210,7 +207,7 @@ impl SomaApp {
                     .child(
                         Button::new("signin-open")
                             .small()
-                            .label("Open the page again")
+                            .label(crate::i18n::tr("Open the page again"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 if let Err(e) = signin::open_in_browser(&url) {
                                     this.say(e, cx);
@@ -222,9 +219,9 @@ impl SomaApp {
                             .small()
                             .ghost()
                             .label(if code.is_some() {
-                                "Copy the code"
+                                crate::i18n::tr("Copy the code")
                             } else {
-                                "Copy the address"
+                                crate::i18n::tr("Copy the address")
                             })
                             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
@@ -237,7 +234,7 @@ impl SomaApp {
                 Button::new("signin-cancel")
                     .small()
                     .ghost()
-                    .label("Cancel")
+                    .label(crate::i18n::tr("Cancel"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         if let Some(s) = &this.settings_ui.signin {
                             s.handle.cancel();
@@ -258,7 +255,7 @@ impl SomaApp {
                 row = row.child(
                     Button::new(("ai-signin", i))
                         .small()
-                        .label(format!("Sign in with {}", p.label))
+                        .label(crate::tf!("Sign in with {}", p.label))
                         .when(signed, |b| b.ghost())
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.start_signin(id, cx)
@@ -266,7 +263,7 @@ impl SomaApp {
                 );
             }
             col = col.child(row).child(div().text_xs().text_color(c(TX3)).child(
-                "Signing in uses your ChatGPT Plus or Pro plan, or your GitHub Copilot plan. It needs Node on this computer (or SOMA_NODE).",
+                crate::i18n::tr("Signing in uses your ChatGPT Plus or Pro plan, or your GitHub Copilot plan. It needs Node on this computer (or SOMA_NODE)."),
             ));
         }
 
@@ -288,7 +285,7 @@ impl SomaApp {
         let chosen =
             aiauth::KEY_PROVIDERS[self.key_provider.min(aiauth::KEY_PROVIDERS.len() - 1)].0;
         col = col
-            .child(div().pt_2().child("API key"))
+            .child(div().pt_2().child(crate::i18n::tr("API key")))
             .child(providers)
             .child(
                 div()
@@ -300,7 +297,7 @@ impl SomaApp {
                         Button::new("ai-save-key")
                             .small()
                             .primary()
-                            .label("Save key")
+                            .label(crate::i18n::tr("Save key"))
                             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                                 let key = this.key_input.read(cx).value().to_string();
                                 let provider = aiauth::KEY_PROVIDERS[this.key_provider].0;
@@ -310,7 +307,7 @@ impl SomaApp {
                                         this.key_input
                                             .update(cx, |s, cx| s.set_value("", window, cx));
                                         this.ai = None;
-                                        this.say(format!("API key for {provider} saved."), cx);
+                                        this.say(crate::tf!("API key for {} saved.", provider), cx);
                                     }
                                     Err(e) => this.say(e, cx),
                                 }
@@ -320,7 +317,7 @@ impl SomaApp {
                         Button::new("ai-key-page")
                             .small()
                             .ghost()
-                            .label("Get a key")
+                            .label(crate::i18n::tr("Get a key"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 if let Err(e) = signin::open_in_browser(key_url(chosen)) {
                                     this.say(e, cx);
@@ -341,7 +338,7 @@ impl SomaApp {
             .flex_wrap()
             .gap_1()
             .items_center()
-            .child(div().w(px(170.)).child("Effort"));
+            .child(div().w(px(170.)).child(crate::i18n::tr("Effort")));
         for (i, level) in ext::EFFORT_LEVELS.into_iter().enumerate() {
             erow = erow.child(
                 Button::new(("ai-effort", i))
@@ -357,7 +354,7 @@ impl SomaApp {
                         // also in the running pi, so the chip follows at once
                         this.set_effort(level, cx);
                         this.say(
-                            format!(
+                            crate::tf!(
                                 "Effort for new conversations: {}.",
                                 ext::effort_label(level)
                             ),
@@ -368,13 +365,18 @@ impl SomaApp {
         }
         let s = soma_core::settings::read_settings(&self.ws.dirs).settings;
         let ask = s["ai"]["askWeb"].as_bool().unwrap_or(true);
-        let mut web = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .items_center()
-            .child(div().w(px(170.)).child("Ask before websites"));
-        for (i, (label, on)) in [("On", true), ("Off", false)].into_iter().enumerate() {
+        let mut web = div().flex().flex_wrap().gap_1().items_center().child(
+            div()
+                .w(px(170.))
+                .child(crate::i18n::tr("Ask before websites")),
+        );
+        for (i, (label, on)) in [
+            (crate::i18n::tr("On"), true),
+            (crate::i18n::tr("Off"), false),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             web = web.child(
                 Button::new(("ai-web", i))
                     .small()

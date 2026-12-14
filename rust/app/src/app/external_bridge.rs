@@ -134,7 +134,7 @@ fn render_route(host: &AppHost, body: &Value) -> (u16, Value) {
     let Some(dir) = host.model_dir() else {
         return (
             409,
-            json!({"ok": false, "error": "No model is open in this SOMA window."}),
+            json!({"ok": false, "error": crate::i18n::tr("No model is open in this SOMA window.")}),
         );
     };
     soma_core::render::submit(std::path::Path::new(&dir), body, true)

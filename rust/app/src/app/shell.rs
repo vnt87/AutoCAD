@@ -3,6 +3,7 @@
 //! Child module of `app` so it can use `SomaApp`'s private state.
 
 use super::{SomaApp, panels};
+use crate::i18n::tr;
 use crate::icons::icon;
 use crate::theme::{
     ACC, ACC_TX, AGENT_W, BG, EDITOR_W, ERR, LINE, LINE2, OK, RAIL_W, S1, S2, S3, SIDE_W, TERM,
@@ -128,6 +129,64 @@ impl SomaApp {
         cx.notify();
     }
 
+    /// The quick switches at the right end of the top bar: dark or light, English or Vietnamese. Each one applies at once and is
+    /// saved like the same choice in Settings (`set_appearance`).
+    pub(super) fn appearance_switches(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let light = crate::theme::light();
+        let vi = crate::i18n::vi();
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(px(2.))
+            .child(
+                ibtn(
+                    "quick-theme",
+                    if light { "moon" } else { "sun" },
+                    16.,
+                    false,
+                )
+                .tooltip(move |window, cx| {
+                    Tooltip::new(if light {
+                        tr("Switch to dark mode")
+                    } else {
+                        tr("Switch to light mode")
+                    })
+                    .build(window, cx)
+                })
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.set_appearance(Some(if light { "dark" } else { "light" }), None, cx)
+                })),
+            )
+            .child(
+                div()
+                    .id("quick-lang")
+                    .h(px(26.))
+                    .px(px(7.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .text_size(px(12.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(c(TX2))
+                    .hover(|d| d.bg(c(S3)).text_color(c(TX)))
+                    .child(if vi { "VI" } else { "EN" })
+                    .tooltip(move |window, cx| {
+                        Tooltip::new(if vi {
+                            crate::i18n::tr("Switch to English")
+                        } else {
+                            crate::i18n::tr("Chuyển sang tiếng Việt")
+                        })
+                        .build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.set_appearance(None, Some(if vi { "en" } else { "vi" }), cx)
+                    })),
+            )
+            .into_any_element()
+    }
+
     pub(super) fn top_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let has_model = self.model.is_some();
         let mut bar = div()
@@ -164,8 +223,10 @@ impl SomaApp {
                     div()
                         .text_size(px(14.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child("SOMA"),
+                        .child(crate::i18n::tr("SOMA")),
                 )
+                .child(div().flex_1())
+                .child(self.appearance_switches(cx))
                 .into_any_element();
         };
         // Save state: a message of the last few seconds wins, then unsaved changes, else when the newest version was made
@@ -174,7 +235,7 @@ impl SomaApp {
         let (state_dot, state_text) = if self.status_shown {
             (TX3, self.status.to_string())
         } else if dirty {
-            (WARN, "Unsaved changes".to_string())
+            (WARN, crate::i18n::tr("Unsaved changes").to_string())
         } else {
             let when = m
                 .versions
@@ -182,7 +243,10 @@ impl SomaApp {
                 .and_then(|v| crate::timefmt::when_text(&v.date, crate::timefmt::now_unix()));
             (
                 OK,
-                when.map_or_else(|| "Saved".to_string(), |w| format!("Saved \u{b7} {w}")),
+                when.map_or_else(
+                    || crate::i18n::tr("Saved").to_string(),
+                    |w| crate::tf!("Saved \u{b7} {}", w),
+                ),
             )
         };
         let save_state = div()
@@ -277,7 +341,7 @@ impl SomaApp {
                     },
                 )),
             );
-        bar = bar.child(toggles);
+        bar = bar.child(toggles).child(self.appearance_switches(cx));
 
         let btn = |id: &'static str| {
             div()
@@ -299,7 +363,7 @@ impl SomaApp {
             .child(
                 btn("import")
                     .child(icon("import", 15.))
-                    .child("Import")
+                    .child(crate::i18n::tr("Import"))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.import_clicked(window, cx)
                     })),
@@ -308,7 +372,7 @@ impl SomaApp {
                 btn("export")
                     .when(self.menu == Some(TopMenu::Export), |d| d.bg(c(S3)))
                     .child(icon("export", 15.))
-                    .child("Export")
+                    .child(crate::i18n::tr("Export"))
                     .child(icon("down", 13.))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.menu = (this.menu != Some(TopMenu::Export)).then_some(TopMenu::Export);
@@ -331,7 +395,7 @@ impl SomaApp {
                     .font_weight(FontWeight::SEMIBOLD)
                     .cursor_pointer()
                     .hover(|d| d.bg(c(0xf5a84f)))
-                    .child("Save")
+                    .child(crate::i18n::tr("Save"))
                     .child(
                         div()
                             .text_size(px(11.))
@@ -397,7 +461,7 @@ impl SomaApp {
                 item(
                     "r-params",
                     "sliders",
-                    "Parameters",
+                    crate::i18n::tr("Parameters"),
                     on_side(Side::Params, self),
                 )
                 .on_click(
@@ -405,7 +469,13 @@ impl SomaApp {
                 ),
             )
             .child(
-                item("r-files", "folder", "Files", on_side(Side::Files, self)).on_click(
+                item(
+                    "r-files",
+                    "folder",
+                    crate::i18n::tr("Files"),
+                    on_side(Side::Files, self),
+                )
+                .on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Files, cx)),
                 ),
             )
@@ -414,7 +484,7 @@ impl SomaApp {
                 item(
                     "r-analysis",
                     "gauge",
-                    "Analysis",
+                    crate::i18n::tr("Analysis"),
                     on_side(Side::Analysis, self),
                 )
                 .on_click(
@@ -422,29 +492,45 @@ impl SomaApp {
                 ),
             )
             .child(
-                item("r-anim", "anim", "Animation", on_side(Side::Anim, self)).on_click(
+                item(
+                    "r-anim",
+                    "anim",
+                    crate::i18n::tr("Animation"),
+                    on_side(Side::Anim, self),
+                )
+                .on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Anim, cx)),
                 ),
             )
             .child(
-                item("r-drawings", "drawing", "Drawings", drawings_on).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.settings_open = false;
-                        this.page = None;
-                        if this.code_open && this.code_view == CodeView::Drawings {
-                            this.code_open = false;
-                        } else {
-                            this.code_open = true;
-                            this.code_view = CodeView::Drawings;
-                            this.refresh_lists();
-                        }
-                        cx.notify();
-                    },
-                )),
+                item(
+                    "r-drawings",
+                    "drawing",
+                    crate::i18n::tr("Drawings"),
+                    drawings_on,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.settings_open = false;
+                    this.page = None;
+                    if this.code_open && this.code_view == CodeView::Drawings {
+                        this.code_open = false;
+                    } else {
+                        this.code_open = true;
+                        this.code_view = CodeView::Drawings;
+                        this.refresh_lists();
+                    }
+                    cx.notify();
+                })),
             )
             .child(sep())
             .child(
-                item("r-skills", "book", "Skills", on_side(Side::Skills, self)).on_click(
+                item(
+                    "r-skills",
+                    "book",
+                    crate::i18n::tr("Skills"),
+                    on_side(Side::Skills, self),
+                )
+                .on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Skills, cx)),
                 ),
             )
@@ -453,7 +539,7 @@ impl SomaApp {
                 item(
                     "r-help",
                     "help",
-                    "Help",
+                    crate::i18n::tr("Help"),
                     self.page == Some(panels::Page::Help),
                 )
                 .on_click(
@@ -463,13 +549,17 @@ impl SomaApp {
                 ),
             )
             .child(
-                item("r-settings", "cog", "Settings", self.settings_open).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.settings_open = !this.settings_open;
-                        this.page = None;
-                        cx.notify();
-                    },
-                )),
+                item(
+                    "r-settings",
+                    "cog",
+                    crate::i18n::tr("Settings"),
+                    self.settings_open,
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.settings_open = !this.settings_open;
+                    this.page = None;
+                    cx.notify();
+                })),
             );
         col.into_any_element()
     }
@@ -537,7 +627,7 @@ impl SomaApp {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(self.side_header("Animations", cx))
+                .child(self.side_header(crate::i18n::tr("Animations"), cx))
                 .child(self.anim_player(cx))
                 .child(
                     div()
@@ -551,7 +641,7 @@ impl SomaApp {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(self.side_header("Skills", cx))
+                .child(self.side_header(crate::i18n::tr("Skills"), cx))
                 .child(
                     div()
                         .id("skills-scroll")
@@ -564,7 +654,7 @@ impl SomaApp {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(self.side_header("Components", cx))
+                .child(self.side_header(crate::i18n::tr("Components"), cx))
                 .child(
                     div()
                         .id("components-scroll")
@@ -715,7 +805,7 @@ impl SomaApp {
                         .text_size(px(12.))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(c(if now_cur { ACC_TX } else { TX2 }))
-                        .child("Now"),
+                        .child(crate::i18n::tr("Now")),
                 )
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.viewer_back_to_model(cx))),
         );
@@ -728,7 +818,11 @@ impl SomaApp {
                     .gap(px(8.))
                     .text_color(c(TX2))
                     .child(icon("history", 16.))
-                    .child(div().font_weight(FontWeight::MEDIUM).child("History")),
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(crate::i18n::tr("History")),
+                    ),
             )
             .child(dots)
             .child(
@@ -753,9 +847,10 @@ impl SomaApp {
                                 .border_1()
                                 .border_color(acc_line())
                                 .tooltip(|window, cx| {
-                                    Tooltip::new("Cancel loading (Esc)").build(window, cx)
+                                    Tooltip::new(crate::i18n::tr("Cancel loading (Esc)"))
+                                        .build(window, cx)
                                 })
-                                .child("Cancel loading")
+                                .child(crate::i18n::tr("Cancel loading"))
                                 .on_click(
                                     cx.listener(|this, _: &ClickEvent, _, cx| this.cancel_load(cx)),
                                 ),
@@ -764,7 +859,7 @@ impl SomaApp {
                     .child(if n == 0 {
                         String::new()
                     } else {
-                        format!("{} versions", n + 1)
+                        crate::tf!("{} versions", n + 1)
                     }),
             )
             .into_any_element()
@@ -831,41 +926,45 @@ impl SomaApp {
             TopMenu::Doc => {
                 panel = panel
                     .left(px(RAIL_W))
-                    .child(entry("m-new".into(), "New model").on_click(cx.listener(
-                        |this, _: &ClickEvent, window, cx| {
-                            this.menu = None;
-                            this.new_model(window, cx)
-                        },
-                    )))
                     .child(
-                        entry("m-open".into(), "Open file ...").on_click(cx.listener(
+                        entry("m-new".into(), crate::i18n::tr("New model")).on_click(cx.listener(
                             |this, _: &ClickEvent, window, cx| {
+                                this.menu = None;
+                                this.new_model(window, cx)
+                            },
+                        )),
+                    )
+                    .child(
+                        entry("m-open".into(), crate::i18n::tr("Open file ...")).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.menu = None;
                                 this.open_file_dialog(window, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     )
                     .child(
-                        entry("m-folder".into(), "Open folder ...").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
+                        entry("m-folder".into(), crate::i18n::tr("Open folder ...")).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.menu = None;
                                 this.open_folder_dialog(window, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     )
                     .child(
-                        entry("m-cq".into(), "From CadQuery script ...").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| this.new_from_cadquery(window, cx),
-                        )),
+                        entry("m-cq".into(), crate::i18n::tr("From CadQuery script ...")).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.new_from_cadquery(window, cx)
+                            }),
+                        ),
                     )
                     .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
                     .child(
-                        entry("m-saveas".into(), "Save as ...").on_click(cx.listener(
-                            |this, _: &ClickEvent, window, cx| {
+                        entry("m-saveas".into(), crate::i18n::tr("Save as ...")).on_click(
+                            cx.listener(|this, _: &ClickEvent, window, cx| {
                                 this.menu = None;
                                 this.save_model_clicked(true, window, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     );
                 let current = self.model.as_ref().map(|m| m.id.clone());
                 let mut recents = Vec::new();
@@ -892,7 +991,7 @@ impl SomaApp {
                                 .py(px(4.))
                                 .text_size(px(11.))
                                 .text_color(c(TX3))
-                                .child("Recent"),
+                                .child(crate::i18n::tr("Recent")),
                         )
                         .children(recents);
                 }
@@ -966,7 +1065,9 @@ impl SomaApp {
             match &self.viewer {
                 Some(v) => div().size_full().child(v.view.clone()).into_any_element(),
                 None => div()
-                    .child("The viewer could not start on this system.")
+                    .child(crate::i18n::tr(
+                        "The viewer could not start on this system.",
+                    ))
                     .into_any_element(),
             }
         };

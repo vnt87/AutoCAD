@@ -41,11 +41,11 @@ impl SomaApp {
             msg["data"]
                 .as_str()
                 .and_then(viewer::decode_data_url)
-                .ok_or_else(|| "The viewer sent no picture.".to_string())
+                .ok_or_else(|| crate::i18n::tr("The viewer sent no picture.").to_string())
         } else {
             Err(msg["error"]
                 .as_str()
-                .unwrap_or("Rendering failed.")
+                .unwrap_or(crate::i18n::tr("Rendering failed."))
                 .to_string())
         };
         render::complete(id, png, warnings);
@@ -100,9 +100,15 @@ impl SomaApp {
                             b.len(),
                         )
                     });
-                say(format!("{out}: HTTP {status}, body {body}, png {dims:?}"));
+                say(crate::tf!(
+                    "{}: HTTP {}, body {}, png {}",
+                    out,
+                    status,
+                    body,
+                    format!("{:?}", dims)
+                ));
             }
-            say(format!("model folder {}", dir.display()));
+            say(crate::tf!("model folder {}", dir.display()));
         });
     }
 }

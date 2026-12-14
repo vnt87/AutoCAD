@@ -24,6 +24,7 @@ pub fn default_settings() -> Value {
         "open": { "tabs": [{ "kind": "ai" }], "front": 0 },
         "ai": { "askWeb": true },
         "external": { "allow": true },
+        "appearance": { "theme": "dark", "language": "en" },
     })
 }
 
@@ -120,6 +121,18 @@ fn sections() -> Vec<(&'static str, Vec<(&'static str, Check)>)> {
         ),
         ("ai", vec![("askWeb", is_bool)]),
         ("external", vec![("allow", is_bool)]),
+        // Two themes and two languages, no "system" value: the choice is always the user's
+        (
+            "appearance",
+            vec![
+                ("theme", |v| {
+                    matches!(v.as_str(), Some("dark") | Some("light"))
+                }),
+                ("language", |v| {
+                    matches!(v.as_str(), Some("en") | Some("vi"))
+                }),
+            ],
+        ),
     ]
 }
 
@@ -333,6 +346,25 @@ mod tests {
         );
         assert_eq!(s["build"]["timeLimit"], 1440);
         assert_eq!(ignored, ["viewer.decimals", "start"]);
+    }
+
+    #[test]
+    fn appearance_has_two_themes_two_languages_and_no_system() {
+        let d = default_settings();
+        assert_eq!(d["appearance"], json!({"theme": "dark", "language": "en"}));
+        let patched = apply_patch(
+            &d,
+            &json!({"appearance": {"theme": "light", "language": "vi"}}),
+        )
+        .unwrap();
+        assert_eq!(patched["appearance"]["theme"], "light");
+        assert_eq!(patched["appearance"]["language"], "vi");
+        assert!(apply_patch(&d, &json!({"appearance": {"theme": "system"}})).is_err());
+        assert!(apply_patch(&d, &json!({"appearance": {"language": "fr"}})).is_err());
+        // An old settings.json without the section gets the defaults
+        let (s, ignored) = clean_settings(&json!({"viewer": {}}), &d);
+        assert_eq!(s["appearance"]["theme"], "dark");
+        assert!(ignored.is_empty());
     }
 
     #[test]

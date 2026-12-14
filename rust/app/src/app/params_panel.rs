@@ -214,7 +214,7 @@ impl SomaApp {
         };
         if let Some(e) = &self.params.file_error {
             // the file is unreadable: set_params would say so too, this keeps the sentence short
-            let e = format!("{e} Nothing was changed.");
+            let e = crate::tf!("{} Nothing was changed.", e);
             return self.say(e, cx);
         }
         match set_params(&dir, &self.params_defs(), &changes) {
@@ -267,7 +267,10 @@ impl SomaApp {
                 self.params.loaded = false;
                 self.params_reload();
                 self.params_request_build(cx);
-                self.say("All parameters are back at the values from the code.", cx);
+                self.say(
+                    crate::i18n::tr("All parameters are back at the values from the code."),
+                    cx,
+                );
             }
         }
         cx.notify();
@@ -596,7 +599,11 @@ impl SomaApp {
             .border_b_1()
             .border_color(c(LINE))
             .bg(c(S1))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child("Parameters"))
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(crate::i18n::tr("Parameters")),
+            )
             .child(
                 div()
                     .ml(px(6.))
@@ -630,11 +637,13 @@ impl SomaApp {
             .flex_col();
         if self.params.info {
             list = list.child(Self::params_note(
-                "Parameters are values of the model you can change here. The agent creates them in the code with param() and decides which ones. Your values are kept in parameters.json and take the place of the values in the code. Resetting brings back the agent’s value.",
+                crate::i18n::tr("Parameters are values of the model you can change here. The agent creates them in the code with param() and decides which ones. Your values are kept in parameters.json and take the place of the values in the code. Resetting brings back the agent’s value."),
             ));
         }
         if self.model.is_none() {
-            list = list.child(Self::params_hint("Open a model to see its parameters."));
+            list = list.child(Self::params_hint(crate::i18n::tr(
+                "Open a model to see its parameters.",
+            )));
         }
         if let Some(e) = self.params.file_error.clone() {
             list = list.child(Self::params_warn(e));
@@ -642,9 +651,9 @@ impl SomaApp {
         match &self.params.tracker.params {
             None if self.model.is_some() => {
                 list = list.child(Self::params_hint(if self.building {
-                    "The parameters appear after the build …"
+                    crate::i18n::tr("The parameters appear after the build …")
                 } else {
-                    "The parameters appear after the first successful build."
+                    crate::i18n::tr("The parameters appear after the first successful build.")
                 }));
             }
             Some(l) if l.is_empty() => list = list.child(self.params_empty(cx)),
@@ -653,7 +662,7 @@ impl SomaApp {
         if !defs.is_empty() {
             if self.params.tracker.stale {
                 list = list.child(Self::params_note(
-                    "The last build failed before it reached the parameters. The list is from an earlier build.",
+                    crate::i18n::tr("The last build failed before it reached the parameters. The list is from an earlier build."),
                 ));
             }
             if let Some(f) = self.params_failed(&defs, cx) {
@@ -702,7 +711,7 @@ impl SomaApp {
                                     "· {}{}",
                                     items.len(),
                                     if changed > 0 {
-                                        format!(", {changed} changed")
+                                        crate::tf!(", {} changed", changed)
                                     } else {
                                         String::new()
                                     }
@@ -752,26 +761,30 @@ impl SomaApp {
             .child(header)
             .child(list);
         if n > 0 {
-            panel = panel.child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .py(px(8.))
-                    .pl(px(14.))
-                    .pr(px(10.))
-                    .border_t_1()
-                    .border_color(c(LINE))
-                    .text_size(px(12.))
-                    .text_color(c(TX2))
-                    .child(div().size(px(7.)).rounded_full().bg(c(ACC)))
-                    .child(div().child(format!("{n} changed")))
-                    .child(div().flex_1())
-                    .child(chip("pm-reset-all", "reset", "Reset all", false).on_click(
-                        cx.listener(|this, _: &ClickEvent, _, cx| this.params_reset_all(cx)),
-                    )),
-            );
+            panel =
+                panel.child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .py(px(8.))
+                        .pl(px(14.))
+                        .pr(px(10.))
+                        .border_t_1()
+                        .border_color(c(LINE))
+                        .text_size(px(12.))
+                        .text_color(c(TX2))
+                        .child(div().size(px(7.)).rounded_full().bg(c(ACC)))
+                        .child(div().child(crate::tf!("{} changed", n)))
+                        .child(div().flex_1())
+                        .child(
+                            chip("pm-reset-all", "reset", crate::i18n::tr("Reset all"), false)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.params_reset_all(cx)
+                                })),
+                        ),
+                );
         }
         panel.into_any_element()
     }
@@ -828,19 +841,19 @@ impl SomaApp {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child("This model has no parameters yet"),
+                    .child(crate::i18n::tr("This model has no parameters yet")),
             )
             .child(
                 div().text_size(px(12.)).text_color(c(TX2)).child(
-                    "Parameters are values of the model you can change here, such as a size, a count or an angle. The agent decides which ones, for example when you ask: “Make bore and stroke adjustable”.",
+                    crate::i18n::tr("Parameters are values of the model you can change here, such as a size, a count or an angle. The agent decides which ones, for example when you ask: “Make bore and stroke adjustable”."),
                 ),
             )
             .child(
                 div().child(
-                    chip("pm-ask", "send", "Ask the agent", true).on_click(cx.listener(
+                    chip("pm-ask", "send", crate::i18n::tr("Ask the agent"), true).on_click(cx.listener(
                         |this, _: &ClickEvent, _, cx| {
                             this.params_to_agent(
-                                "Make the main dimensions of the model adjustable with param(), so I can change them in the Parameters panel. ".into(),
+                                crate::i18n::tr("Make the main dimensions of the model adjustable with param(), so I can change them in the Parameters panel. ").into(),
                                 cx,
                             )
                         },
@@ -882,7 +895,7 @@ impl SomaApp {
                         .text_color(c(0xffb8b3))
                         .text_size(px(12.5))
                         .child(div().mt(px(1.)).child(icon("alert", 15.)))
-                        .child(div().flex_1().child(format!(
+                        .child(div().flex_1().child(crate::tf!(
                             "The build failed after {} was set to {}.",
                             p.label,
                             shown_value(&p, &after)
@@ -895,18 +908,23 @@ impl SomaApp {
                         .gap(px(8.))
                         .mt(px(8.))
                         .child(
-                            chip("pm-back", "undo", &format!("Back to {back_to}"), false).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            chip("pm-back", "undo", &crate::tf!("Back to {}", back_to), false)
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     this.params_commit(&name, before.clone(), cx)
-                                }),
-                            ),
+                                })),
                         )
                         .child(
-                            chip("pm-fail-send", "send", "Send to agent", true).on_click(
-                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            chip(
+                                "pm-fail-send",
+                                "send",
+                                crate::i18n::tr("Send to agent"),
+                                true,
+                            )
+                            .on_click(cx.listener(
+                                move |this, _: &ClickEvent, _, cx| {
                                     this.params_to_agent(note.clone(), cx)
-                                }),
-                            ),
+                                },
+                            )),
                         ),
                 ),
         )
@@ -928,10 +946,10 @@ impl SomaApp {
                     .px(px(14.))
                     .text_size(px(11.))
                     .text_color(c(TX3))
-                    .child("NOT IN THE MODEL ANYMORE"),
+                    .child(crate::i18n::tr("NOT IN THE MODEL ANYMORE")),
             )
             .child(Self::params_note(
-                "You set these values, but the code has no parameter with this name (anymore). They are not used.",
+                crate::i18n::tr("You set these values, but the code has no parameter with this name (anymore). They are not used."),
             ));
         for (i, (name, v)) in entries.into_iter().enumerate() {
             let shown = match &v {
@@ -954,11 +972,11 @@ impl SomaApp {
                     .child(div().text_color(c(TX3)).child(shown))
                     .child(div().flex_1())
                     .child(
-                        chip(("pm-orphan", i), "x", "Remove", false).on_click(cx.listener(
-                            move |this, _: &ClickEvent, _, cx| {
+                        chip(("pm-orphan", i), "x", crate::i18n::tr("Remove"), false).on_click(
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 this.params_write(vec![(key.clone(), None)], None, cx)
-                            },
-                        )),
+                            }),
+                        ),
                     ),
             );
         }
@@ -1336,19 +1354,16 @@ impl SomaApp {
         if let Some(h) = &p.help {
             x = x.child(div().text_color(c(TX2)).child(h.clone()));
         }
-        let mut facts = vec![format!("Code: {}", shown_value(p, &p.default))];
+        let mut facts = vec![crate::tf!("Code: {}", shown_value(p, &p.default))];
         if p.is_number() && (p.min.is_some() || p.max.is_some()) {
-            facts.push(format!("range {}", range_text(p)));
+            facts.push(crate::tf!("range {}", range_text(p)));
         }
         if let Some(s) = p.step {
-            facts.push(format!("step {}", num_text(s)));
+            facts.push(crate::tf!("step {}", num_text(s)));
         }
         x = x.child(div().text_color(c(TX3)).child(facts.join(" · ")));
         if out {
-            x = x.child(div().text_color(c(0xffb8b3)).child(format!(
-                "{} lies outside the range from the code. It is used anyway, the agent chose the range so the model works within it.",
-                shown_value(p, v)
-            )));
+            x = x.child(div().text_color(c(0xffb8b3)).child(crate::tf!("{} lies outside the range from the code. It is used anyway, the agent chose the range so the model works within it.", shown_value(p, v))));
         }
         if bad {
             let stored = self
@@ -1358,9 +1373,7 @@ impl SomaApp {
                 .find(|(k, _)| k == &p.name)
                 .map(|(_, v)| serde_json::to_string(v).unwrap_or_default())
                 .unwrap_or_default();
-            x = x.child(div().text_color(c(0xffb8b3)).child(format!(
-                "parameters.json holds {stored}, which does not fit this parameter. The value from the code applies."
-            )));
+            x = x.child(div().text_color(c(0xffb8b3)).child(crate::tf!("parameters.json holds {}, which does not fit this parameter. The value from the code applies.", stored)));
         }
         let (file, line) = (p.file.clone(), p.line);
         let note = param_note(p, v, changed);
@@ -1382,7 +1395,7 @@ impl SomaApp {
                 .items_center()
                 .gap(px(12.))
                 .child(
-                    link("pm-code", "code", format!("{}, line {}", p.file, p.line)).on_click(
+                    link("pm-code", "code", crate::tf!("{}, line {}", p.file, p.line)).on_click(
                         cx.listener(move |this, _: &ClickEvent, window, cx| {
                             this.params_open_code(&file, line, window, cx)
                         }),
@@ -1390,9 +1403,11 @@ impl SomaApp {
                 )
                 .child(div().flex_1())
                 .child(
-                    link("pm-send", "send", "Send to agent".into()).on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| this.params_to_agent(note.clone(), cx),
-                    )),
+                    link("pm-send", "send", crate::i18n::tr("Send to agent").into()).on_click(
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.params_to_agent(note.clone(), cx)
+                        }),
+                    ),
                 ),
         )
     }

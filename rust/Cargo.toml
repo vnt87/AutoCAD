@@ -5,3 +5,7 @@ members = ["app", "crates/*"]
 [workspace.package]
 edition = "2024"
 license = "Apache-2.0"
+
+# gpui 0.2.2 with one line changed (vendor/README.md): Vietnamese text must not wrap in the middle of a word
+[patch.crates-io]
+gpui = { path = "vendor/gpui" }

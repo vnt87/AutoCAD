@@ -183,7 +183,7 @@ pub fn route_insert(front: Front, ai_tab: bool, terminal: Option<u64>) -> Insert
 /// A tab's name as the strip shows it (`openTabTitle`).
 pub fn open_tab_title(t: &Value) -> String {
     match t["kind"].as_str().unwrap_or("") {
-        "ai" => "SOMA AI".into(),
+        "ai" => crate::i18n::tr("SOMA AI").into(),
         "terminal" => "Terminal".into(),
         "agent" => KNOWN_AGENTS
             .iter()
@@ -204,7 +204,7 @@ pub fn open_tab_title(t: &Value) -> String {
                 .and_then(|w| w.rsplit(['\\', '/']).next())
                 .unwrap_or("");
             if first.is_empty() {
-                "Command".into()
+                crate::i18n::tr("Command").into()
             } else {
                 first.into()
             }
@@ -305,7 +305,7 @@ impl SomaApp {
                     if ui.tabs.is_empty() {
                         "Terminal".into()
                     } else {
-                        format!("Terminal {}", ui.tabs.len() + 1)
+                        crate::tf!("Terminal {}", ui.tabs.len() + 1)
                     }
                 });
                 if let Some(cmd) = &command {
@@ -329,7 +329,7 @@ impl SomaApp {
                 Some(id)
             }
             Err(e) => {
-                self.say(format!("The terminal could not start: {e}"), cx);
+                self.say(crate::tf!("The terminal could not start: {}", e), cx);
                 None
             }
         }
@@ -488,7 +488,7 @@ impl SomaApp {
                 self.chat_input
                     .update(cx, |s, cx| s.set_value(next, window, cx));
                 self.say(
-                    "Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard.",
+                    crate::i18n::tr("Added to the input of SOMA AI. Enter sends it. Also copied to the clipboard."),
                     cx,
                 );
             }
@@ -500,7 +500,7 @@ impl SomaApp {
                 });
                 window.focus(&self.agent_ui.focus);
                 self.say(
-                    format!(
+                    crate::tf!(
                         "Added to the input of {}. Enter sends it. Also copied to the clipboard.",
                         title.unwrap_or_default()
                     ),
@@ -509,7 +509,9 @@ impl SomaApp {
             }
             InsertRoute::ClipboardOnly => {
                 self.say(
-                    "Copied to the clipboard. Paste it into your agent, or start one with +.",
+                    crate::i18n::tr(
+                        "Copied to the clipboard. Paste it into your agent, or start one with +.",
+                    ),
                     cx,
                 );
             }
@@ -521,13 +523,13 @@ impl SomaApp {
     /// there and SOMA shows what it changes.
     pub(super) fn copy_agent_path(&mut self, cx: &mut Context<Self>) {
         let Some(m) = &self.model else {
-            return self.say("No model is open.", cx);
+            return self.say(crate::i18n::tr("No model is open."), cx);
         };
         cx.write_to_clipboard(ClipboardItem::new_string(
             m.dir.to_string_lossy().into_owned(),
         ));
         self.say(
-            "Path copied. Open it as the project folder in your agent app.",
+            crate::i18n::tr("Path copied. Open it as the project folder in your agent app."),
             cx,
         );
     }
@@ -622,7 +624,11 @@ impl SomaApp {
             strip = strip.child(
                 tab_base("tab-ai".into(), on)
                     .child(div().size(px(8.)).rounded_full().bg(c(ai_state)))
-                    .child(div().font_weight(FontWeight::MEDIUM).child("SOMA AI"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(crate::i18n::tr("SOMA AI")),
+                    )
                     .child(closer("tab-ai-x".into()).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             cx.stop_propagation();
@@ -772,41 +778,43 @@ impl SomaApp {
                 .cursor_pointer()
                 .hover(|d| d.bg(c(S3)))
         };
-        let mut menu = div()
-            .id("agent-menu")
-            .occlude()
-            .absolute()
-            .top(px(42.))
-            .left(px(10.))
-            .w(px(300.))
-            .pb(px(6.))
-            .rounded(px(8.))
-            .border_1()
-            .border_color(c(crate::theme::LINE2))
-            .bg(c(crate::theme::S2))
-            .shadow_lg()
-            .text_size(px(13.))
-            .text_color(c(TX))
-            .flex()
-            .flex_col()
-            .child(head("START"))
-            .child(
-                item("agent-ai")
-                    .child(icon("sparkle", 15.))
-                    .child(
-                        div().flex().flex_col().child("SOMA AI").child(
+        let mut menu =
+            div()
+                .id("agent-menu")
+                .occlude()
+                .absolute()
+                .top(px(42.))
+                .left(px(10.))
+                .w(px(300.))
+                .pb(px(6.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(c(crate::theme::LINE2))
+                .bg(c(crate::theme::S2))
+                .shadow_lg()
+                .text_size(px(13.))
+                .text_color(c(TX))
+                .flex()
+                .flex_col()
+                .child(head(crate::i18n::tr("START")))
+                .child(
+                    item("agent-ai")
+                        .child(icon("sparkle", 15.))
+                        .child(
                             div()
-                                .text_size(px(11.))
-                                .text_color(c(TX3))
-                                .child("Built in. A chat, no terminal needed."),
-                        ),
-                    )
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.agent_ui.menu = false;
-                        this.show_ai_tab(cx);
-                    })),
-            )
-            .child(head("IN A TERMINAL"));
+                                .flex()
+                                .flex_col()
+                                .child(crate::i18n::tr("SOMA AI"))
+                                .child(div().text_size(px(11.)).text_color(c(TX3)).child(
+                                    crate::i18n::tr("Built in. A chat, no terminal needed."),
+                                )),
+                        )
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.agent_ui.menu = false;
+                            this.show_ai_tab(cx);
+                        })),
+                )
+                .child(head(crate::i18n::tr("IN A TERMINAL")));
         match &self.agent_ui.agents {
             None => {
                 menu = menu.child(
@@ -814,7 +822,7 @@ impl SomaApp {
                         .px(px(14.))
                         .py(px(4.))
                         .text_color(c(TX3))
-                        .child("Looking for agents ..."),
+                        .child(crate::i18n::tr("Looking for agents ...")),
                 );
             }
             Some(list) => {
@@ -827,13 +835,13 @@ impl SomaApp {
                                 if found { d.bg(c(OK)) } else { d.border_1().border_color(c(TX3)) }
                             }))
                             .child(div().flex_1().child(label))
-                            .when(!found, |d| d.child(div().text_size(px(11.)).text_color(c(TX3)).child("not installed")))
+                            .when(!found, |d| d.child(div().text_size(px(11.)).text_color(c(TX3)).child(crate::i18n::tr("not installed"))))
                             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                                 this.agent_ui.menu = false;
                                 if found {
                                     this.add_terminal(Some(command.into()), Some(label.into()), Some(window), cx);
                                 } else {
-                                    this.say(format!("{command} was not found in the PATH. Install the agent yourself, then it appears here."), cx);
+                                    this.say(crate::tf!("{} was not found in the PATH. Install the agent yourself, then it appears here.", command), cx);
                                 }
                             })),
                     );
@@ -845,11 +853,11 @@ impl SomaApp {
             .child(
                 item("agent-plain")
                     .child(icon("term", 15.))
-                    .child("Empty terminal")
+                    .child(crate::i18n::tr("Empty terminal"))
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.agent_ui.menu = false;
                         let n = this.agent_ui.tabs.len();
-                        let title = if n == 0 { "Terminal".to_string() } else { format!("Terminal {}", n + 1) };
+                        let title = if n == 0 { "Terminal".to_string() } else { crate::tf!("Terminal {}", n + 1) };
                         this.add_terminal(None, Some(title), Some(window), cx);
                     })),
             )
@@ -861,8 +869,8 @@ impl SomaApp {
                         div()
                             .flex()
                             .flex_col()
-                            .child("Copy path for agent app")
-                            .child(div().text_size(px(11.)).text_color(c(TX3)).child("For Claude Desktop, the Codex app and others: open this folder there. SOMA shows their changes.")),
+                            .child(crate::i18n::tr("Copy path for agent app"))
+                            .child(div().text_size(px(11.)).text_color(c(TX3)).child(crate::i18n::tr("For Claude Desktop, the Codex app and others: open this folder there. SOMA shows their changes."))),
                     )
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.agent_ui.menu = false;
@@ -1105,15 +1113,18 @@ impl SomaApp {
                 });
                 self.open_agent_tabs_from(&open, window, cx);
                 note(format!(
-                    "A05 tabs opened: {} terminals, ai tab {}, front {:?}, titles {:?}",
+                    "A05 tabs opened: {} terminals, ai tab {}, front {}, titles {}",
                     self.agent_ui.tabs.len(),
                     self.agent_ui.ai_tab,
-                    self.agent_ui.front,
-                    self.agent_ui
-                        .tabs
-                        .iter()
-                        .map(|t| t.title.clone())
-                        .collect::<Vec<_>>()
+                    format!("{:?}", self.agent_ui.front),
+                    format!(
+                        "{:?}",
+                        self.agent_ui
+                            .tabs
+                            .iter()
+                            .map(|t| t.title.clone())
+                            .collect::<Vec<_>>()
+                    )
                 ));
             }
             8 => {
@@ -1142,10 +1153,10 @@ impl SomaApp {
                     .and_then(|i| i.text())
                     .unwrap_or_default();
                 note(format!(
-                    "A08 send to agent: target {:?}, terminal shows it: {}, clipboard {:?}",
-                    id,
+                    "A08 send to agent: target {}, terminal shows it: {}, clipboard {}",
+                    format!("{:?}", id),
                     id.is_some_and(|i| self.agent_ui.terminal_text(i).contains("[File: model.py]")),
-                    clip
+                    format!("{:?}", clip)
                 ));
                 self.copy_agent_path(cx);
                 note(format!("A04 copy path: {}", self.status));
@@ -1162,16 +1173,19 @@ impl SomaApp {
                 window.dispatch_action(super::shortcuts::ToggleAgent.boxed_clone(), cx);
             }
             15 => note(format!(
-                "W03 before: agent {}, code {}, side {:?}; focus on the window {}, key contexts {:?}",
+                "W03 before: agent {}, code {}, side {}; focus on the window {}, key contexts {}",
                 self.agent_open,
                 self.code_open,
-                self.side,
+                format!("{:?}", self.side),
                 window.focused(cx).is_some(),
-                window
-                    .context_stack()
-                    .iter()
-                    .map(|c| format!("{c:?}"))
-                    .collect::<Vec<_>>()
+                format!(
+                    "{:?}",
+                    window
+                        .context_stack()
+                        .iter()
+                        .map(|c| format!("{c:?}"))
+                        .collect::<Vec<_>>()
+                )
             )),
             18 => note(format!("W03 agent after Ctrl 3: {}", self.agent_open)),
             21 => note(format!(
@@ -1179,8 +1193,11 @@ impl SomaApp {
                 self.agent_open, self.code_open
             )),
             25 => note(format!("W03 code restored {}", self.code_open)),
-            28 => note(format!("W03 side after Ctrl 1: {:?}", self.side)),
-            30 => note(format!("W03 side restored: {:?}", self.side)),
+            28 => note(format!(
+                "W03 side after Ctrl 1: {}",
+                format!("{:?}", self.side)
+            )),
+            30 => note(format!("W03 side restored: {}", format!("{:?}", self.side))),
             33 => note(format!(
                 "W04 F1 opens help: {}",
                 self.page == Some(panels::Page::Help)
@@ -1205,30 +1222,35 @@ impl SomaApp {
             }
             50 => {
                 note(format!(
-                    "A02/A03 + menu agents: {:?}",
-                    self.agent_ui.agents.as_ref().map(|a| a
-                        .iter()
-                        .map(|(k, f)| format!("{}={}", k.id, f))
-                        .collect::<Vec<_>>())
+                    "A02/A03 + menu agents: {}",
+                    format!(
+                        "{:?}",
+                        self.agent_ui.agents.as_ref().map(|a| a
+                            .iter()
+                            .map(|(k, f)| format!("{}={}", k.id, f))
+                            .collect::<Vec<_>>())
+                    )
                 ));
                 self.agent_ui.menu = false;
                 // closing: the front terminal goes, a neighbour or SOMA AI comes forward
                 let id = self.agent_ui.tabs[0].id;
                 self.close_agent_tab(Front::Term(id), window, cx);
                 note(format!(
-                    "A01 closed one tab: {} left, front {:?}",
+                    "A01 closed one tab: {} left, front {}",
                     self.agent_ui.tabs.len(),
-                    self.agent_ui.front
+                    format!("{:?}", self.agent_ui.front)
                 ));
                 self.close_agent_tab(Front::Ai, window, cx);
                 note(format!(
-                    "A01 closed SOMA AI: tab {}, front {:?}",
-                    self.agent_ui.ai_tab, self.agent_ui.front
+                    "A01 closed SOMA AI: tab {}, front {}",
+                    self.agent_ui.ai_tab,
+                    format!("{:?}", self.agent_ui.front)
                 ));
                 self.show_ai_tab(cx);
                 note(format!(
-                    "A02 + menu SOMA AI: tab {}, front {:?}",
-                    self.agent_ui.ai_tab, self.agent_ui.front
+                    "A02 + menu SOMA AI: tab {}, front {}",
+                    self.agent_ui.ai_tab,
+                    format!("{:?}", self.agent_ui.front)
                 ));
             }
             _ => {}

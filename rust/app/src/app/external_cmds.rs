@@ -132,15 +132,16 @@ fn idle_limit() -> Duration {
 /// What an agent's request is called in the note; other routes get the general text.
 pub fn note_text(route: &str) -> String {
     let what = match route {
-        "screenshot" => "looks at this window",
-        "save" => "saves the model",
-        "show" => "shows you the model",
-        "open" => "opens a model in a new window",
-        "new" => "creates a new model in a new window",
-        _ => "works with SOMA",
+        "screenshot" => crate::i18n::tr("looks at this window"),
+        "save" => crate::i18n::tr("saves the model"),
+        "show" => crate::i18n::tr("shows you the model"),
+        "open" => crate::i18n::tr("opens a model in a new window"),
+        "new" => crate::i18n::tr("creates a new model in a new window"),
+        _ => crate::i18n::tr("works with SOMA"),
     };
-    format!(
-        "An external agent {what}. Settings \u{203a} General \u{203a} External agents turns this off."
+    crate::tf!(
+        "An external agent {}. Settings \u{203a} General \u{203a} External agents turns this off.",
+        what
     )
 }
 
@@ -254,7 +255,7 @@ pub fn ask(c: impl FnOnce(Sender<ExtResult>) -> Cmd, wait: Duration) -> ExtResul
     let (tx, rx) = std::sync::mpsc::channel();
     shared().push(c(tx));
     rx.recv_timeout(wait)
-        .map_err(|_| "The SOMA window did not answer in time.".to_string())?
+        .map_err(|_| crate::i18n::tr("The SOMA window did not answer in time.").to_string())?
 }
 
 /// The picture of the viewer as the `screenshot` route returns it: raw base64 PNG, at most 1600 pixels wide (a
@@ -265,7 +266,7 @@ pub fn screenshot_reply(png: &[u8], width: u64, height: u64, visible: bool) -> V
         "ok": true,
         "png": base64::engine::general_purpose::STANDARD.encode(png),
         "width": width, "height": height, "visible": visible,
-        "note": "The 3D view of the SOMA window (the menus and panels are not part of the picture).",
+        "note": crate::i18n::tr("The 3D view of the SOMA window (the menus and panels are not part of the picture)."),
     })
 }
 
@@ -308,10 +309,10 @@ impl SomaApp {
         } else if target.is_file() && projects::is_model_file(&target.to_string_lossy()) {
             self.open_model_file(target, window, cx);
         } else {
-            self.say(format!("Not a SOMA model: {}", target.display()), cx);
+            self.say(crate::tf!("Not a SOMA model: {}", target.display()), cx);
         }
         if self.model.is_none() && self.decision.is_none() {
-            shared().set_open_error(format!(
+            shared().set_open_error(crate::tf!(
                 "{} did not open: {}",
                 target.display(),
                 self.status
@@ -396,7 +397,8 @@ impl SomaApp {
                 Cmd::Save { target, reply } => self.ext_save(target, reply, window, cx),
                 Cmd::Screenshot { rid, reply } => {
                     let Some(v) = &self.viewer else {
-                        let _ = reply.send(Err("The viewer is not running.".into()));
+                        let _ =
+                            reply.send(Err(crate::i18n::tr("The viewer is not running.").into()));
                         continue;
                     };
                     sh.screenshots.lock().unwrap().insert(rid, reply);
@@ -426,7 +428,7 @@ impl SomaApp {
                 !shared().headless.load(Ordering::SeqCst),
             )),
             (_, Some(e)) => Err(e.to_string()),
-            _ => Err("The viewer sent no picture.".into()),
+            _ => Err(crate::i18n::tr("The viewer sent no picture.").into()),
         };
         let _ = tx.send(r);
     }
@@ -454,13 +456,16 @@ impl SomaApp {
         cx: &mut Context<Self>,
     ) {
         let Some(m) = &self.model else {
-            let _ = reply.send(Err("No model is open in this SOMA window.".into()));
+            let _ = reply.send(Err(crate::i18n::tr(
+                "No model is open in this SOMA window.",
+            )
+            .into()));
             return;
         };
         let id = m.id.clone();
         if self.ws.is_folder_project(&id) {
             let _ = reply.send(Err(
-                "This model is a folder opened in SOMA: its files are the model and are saved in place, there is no file to save.".into(),
+                crate::i18n::tr("This model is a folder opened in SOMA: its files are the model and are saved in place, there is no file to save.").into(),
             ));
             return;
         }
@@ -546,7 +551,7 @@ impl SomaApp {
         reply: Sender<ExtResult>,
         cx: &mut Context<Self>,
     ) {
-        self.say("Saving ...", cx);
+        self.say(crate::i18n::tr("Saving ..."), cx);
         let dirs = self.ws.dirs.clone();
         cx.spawn(async move |this, cx| {
             let r = cx
@@ -561,7 +566,7 @@ impl SomaApp {
                     if let Some(m) = &mut this.model {
                         m.versions = soma_core::git::GitRepo::new(&m.dir).log(100);
                     }
-                    this.say(format!("Saved {}", zip.display()), cx);
+                    this.say(crate::tf!("Saved {}", zip.display()), cx);
                     let _ = reply.send(Ok(json!({
                         "zipPath": zip.to_string_lossy(), "warnings": r.warnings,
                         "files": r.files, "bytes": r.bytes,
@@ -603,7 +608,7 @@ impl SomaApp {
 /// Model name for a new model: one line, at most 80 characters (`external.ts` modelName).
 fn model_name(raw: &str) -> String {
     soma_core::somaai_external::model_name(&Value::String(raw.to_string()))
-        .unwrap_or_else(|| "New model".into())
+        .unwrap_or_else(|| crate::i18n::tr("New model").into())
 }
 
 #[cfg(test)]

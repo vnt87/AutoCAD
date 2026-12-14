@@ -113,21 +113,25 @@ fn menu_for(
                     app.update(cx, |this, cx| f(this, &p, window, cx));
                 })
             };
-        menu.item(item("Play", |t, p, _, cx| t.video_play(p, cx)))
-            .item(PopupMenuItem::separator())
-            .item(item("Rename", |t, p, w, cx| t.tree_start_rename(p, w, cx)))
-            .item(item(
-                if cfg!(target_os = "macos") {
-                    "Show in Finder"
-                } else {
-                    "Show in file manager"
-                },
-                |t, p, _, cx| t.tree_reveal(p, cx),
-            ))
-            .item(PopupMenuItem::separator())
-            .item(item("Move to Trash", |t, p, _, cx| {
-                t.tree_ask_delete(p, cx)
-            }))
+        menu.item(item(crate::i18n::tr("Play"), |t, p, _, cx| {
+            t.video_play(p, cx)
+        }))
+        .item(PopupMenuItem::separator())
+        .item(item(crate::i18n::tr("Rename"), |t, p, w, cx| {
+            t.tree_start_rename(p, w, cx)
+        }))
+        .item(item(
+            if cfg!(target_os = "macos") {
+                crate::i18n::tr("Show in Finder")
+            } else {
+                crate::i18n::tr("Show in file manager")
+            },
+            |t, p, _, cx| t.tree_reveal(p, cx),
+        ))
+        .item(PopupMenuItem::separator())
+        .item(item(crate::i18n::tr("Move to Trash"), |t, p, _, cx| {
+            t.tree_ask_delete(p, cx)
+        }))
     }
 }
 
@@ -177,7 +181,7 @@ impl SomaApp {
         if videos.is_empty() {
             return col
                 .child(div().text_size(px(11.)).text_color(c(TX3)).child(
-                    "No videos yet. The agent makes them with soma render (skill \"Animation and video\"); they appear here and play in the viewer.",
+                    crate::i18n::tr("No videos yet. The agent makes them with soma render (skill \"Animation and video\"); they appear here and play in the viewer."),
                 ))
                 .into_any_element();
         }
@@ -190,7 +194,7 @@ impl SomaApp {
                 .text_size(px(10.5))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(c(TX3))
-                .child(format!("VIDEOS {}", videos.len()))
+                .child(crate::tf!("VIDEOS {}", videos.len()))
                 .child(if one_dir {
                     format!(
                         "{}/",

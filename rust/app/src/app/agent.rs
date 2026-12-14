@@ -74,7 +74,11 @@ impl SomaApp {
                     .border_b_2()
                     .border_color(c(ACC))
                     .child(div().size(px(8.)).rounded_full().bg(c(state_color)))
-                    .child(div().font_weight(FontWeight::MEDIUM).child("SOMA AI")),
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child(crate::i18n::tr("SOMA AI")),
+                    ),
             )
             .child(div().flex_1())
             .child(div().h(px(40.)).flex().items_center().gap(px(2.)).child(
@@ -100,14 +104,14 @@ impl SomaApp {
             .text_size(px(12.))
             .text_color(c(TX2))
             .child(icon("shield", 14.))
-            .child("Works with your permissions \u{b7}")
+            .child(crate::i18n::tr("Works with your permissions \u{b7}"))
             .child(
                 div()
                     .id("ai-note-details")
                     .cursor_pointer()
                     .text_color(c(TX2))
                     .hover(|d| d.text_color(c(TX)))
-                    .child("Details")
+                    .child(crate::i18n::tr("Details"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.aix.note_forced = true;
                         cx.notify();
@@ -148,7 +152,7 @@ impl SomaApp {
                     div()
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child("No earlier conversations in this model."),
+                        .child(crate::i18n::tr("No earlier conversations in this model.")),
                 );
             }
             for (i, s) in list
@@ -157,10 +161,10 @@ impl SomaApp {
                 .filter(|(_, s)| view::matches_query(&session_q, &[&s.title]))
             {
                 let path = s.path.clone();
-                let label = format!(
+                let label = crate::tf!(
                     "{} ({} messages)",
                     if s.title.is_empty() {
-                        "Conversation"
+                        crate::i18n::tr("Conversation")
                     } else {
                         &s.title
                     },
@@ -193,12 +197,9 @@ impl SomaApp {
                 .gap(px(4.))
                 .child(Input::new(&self.aix.model_q).small());
             if list.is_empty() {
-                menu = menu.child(
-                    div()
-                        .text_size(px(12.))
-                        .text_color(c(TX3))
-                        .child("No models: sign in first (Settings > SOMA AI)."),
-                );
+                menu = menu.child(div().text_size(px(12.)).text_color(c(TX3)).child(
+                    crate::i18n::tr("No models: sign in first (Settings > SOMA AI)."),
+                ));
             }
             let mut k = 0usize;
             for (heading, entries) in view::model_groups(list, &model_q) {
@@ -236,7 +237,7 @@ impl SomaApp {
                         .px(px(10.))
                         .text_size(px(12.))
                         .text_color(c(TX3))
-                        .child("No model matches the search."),
+                        .child(crate::i18n::tr("No model matches the search.")),
                 );
             }
             menu.into_any_element()
@@ -246,7 +247,7 @@ impl SomaApp {
 
         let model_label: SharedString =
             soma_core::aiauth::default_model(&self.ws.dirs.user_data.join("somaai"))
-                .map_or_else(|| "Model".to_string(), |(_, id)| id)
+                .map_or_else(|| crate::i18n::tr("Model").to_string(), |(_, id)| id)
                 .into();
         let images_row = self.composer_images_row(cx);
         let effort_menu = self.composer_effort_menu(cx);
@@ -382,11 +383,9 @@ impl SomaApp {
             .gap(px(10.))
             .text_size(px(13.));
         if self.chat.items.is_empty() {
-            list = list.child(
-                div()
-                    .text_color(c(TX3))
-                    .child("SOMA AI works in the folder of the open model."),
-            );
+            list = list.child(div().text_color(c(TX3)).child(crate::i18n::tr(
+                "SOMA AI works in the folder of the open model.",
+            )));
         }
         let items = self.chat.items.clone();
         let mut i = 0usize;
