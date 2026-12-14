@@ -182,7 +182,16 @@ impl SomaApp {
             .flex()
             .flex_col()
             .child(self.top_bar(cx))
-            .child(div().flex_1().min_h_0().overflow_hidden().child(shown))
+            // Explicit width: the shown areas size themselves to 100%, and a stretch-sized wrapper
+            // leaves that percentage indefinite (the same collapse as the desktop agent column, I-041).
+            .child(
+                div()
+                    .w_full()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(shown),
+            )
             .child(bar)
             .into_any_element()
     }

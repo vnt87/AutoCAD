@@ -252,82 +252,93 @@ impl SomaApp {
         let effort_menu = self.composer_effort_menu(cx);
         let composer_btns = self.composer_buttons(cx);
         let stop = self.send_is_stop(cx);
-        let composer = div().flex_none().p(px(12.)).child(
-            div()
-                .rounded(px(10.))
-                .border_1()
-                .border_color(acc_line())
-                .bg(c(TERM))
-                .flex()
-                .flex_col()
-                .children(images_row)
-                .child(
-                    div().px(px(8.)).pt(px(6.)).child(
-                        Input::new(&self.chat_input)
-                            .appearance(false)
-                            .bordered(false),
-                    ),
-                )
-                .child(
-                    div()
-                        .h(px(40.))
-                        .px(px(10.))
-                        .flex()
-                        .items_center()
-                        .gap(px(4.))
-                        .child(
-                            div()
-                                .id("ai-model")
-                                .h(px(28.))
-                                .px(px(8.))
-                                .flex()
-                                .items_center()
-                                .gap(px(6.))
-                                .rounded(px(6.))
-                                .cursor_pointer()
-                                .text_size(px(12.))
-                                .text_color(c(TX2))
-                                .hover(|d| d.bg(c(S3)).text_color(c(TX)))
-                                .child(model_label)
-                                .child(icon("down", 12.))
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    if this.models.is_some() {
-                                        this.models = None;
-                                        cx.notify();
-                                    } else {
-                                        this.sessions = None;
-                                        this.open_model_menu(cx);
-                                    }
-                                })),
-                        )
-                        .child(composer_btns)
-                        .child(div().flex_1())
-                        .child(
-                            div()
-                                .id("ai-send")
-                                .size(px(28.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded_full()
-                                .cursor_pointer()
-                                .bg(c(ACC))
-                                .text_color(c(0x1b1206))
-                                .child(icon(if stop { "stop" } else { "arrowup" }, 16.))
-                                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                    if this.send_is_stop(cx) {
-                                        this.agent_stop(cx)
-                                    } else {
-                                        this.send_chat(window, cx)
-                                    }
-                                })),
+        let composer = div()
+            .absolute()
+            .bottom_0()
+            .left_0()
+            .right_0()
+            .flex_col()
+            .p(px(12.))
+            .child(
+                // Percent widths do not resolve inside this panel (the composer stayed 245 px in a 418 px
+                // column however often w_full was set), so it anchors by pixel offsets instead.
+                div()
+                    .w_full()
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(acc_line())
+                    .bg(c(TERM))
+                    .flex()
+                    .flex_col()
+                    .children(images_row)
+                    .child(
+                        div().px(px(8.)).pt(px(6.)).child(
+                            Input::new(&self.chat_input)
+                                .appearance(false)
+                                .bordered(false),
                         ),
-                ),
-        );
+                    )
+                    .child(
+                        div()
+                            .h(px(40.))
+                            .px(px(10.))
+                            .flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .id("ai-model")
+                                    .h(px(28.))
+                                    .px(px(8.))
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(6.))
+                                    .rounded(px(6.))
+                                    .cursor_pointer()
+                                    .text_size(px(12.))
+                                    .text_color(c(TX2))
+                                    .hover(|d| d.bg(c(S3)).text_color(c(TX)))
+                                    .child(model_label)
+                                    .child(icon("down", 12.))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        if this.models.is_some() {
+                                            this.models = None;
+                                            cx.notify();
+                                        } else {
+                                            this.sessions = None;
+                                            this.open_model_menu(cx);
+                                        }
+                                    })),
+                            )
+                            .child(composer_btns)
+                            .child(div().flex_1())
+                            .child(
+                                div()
+                                    .id("ai-send")
+                                    .size(px(28.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .rounded_full()
+                                    .cursor_pointer()
+                                    .bg(c(ACC))
+                                    .text_color(c(0x1b1206))
+                                    .child(icon(if stop { "stop" } else { "arrowup" }, 16.))
+                                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                        if this.send_is_stop(cx) {
+                                            this.agent_stop(cx)
+                                        } else {
+                                            this.send_chat(window, cx)
+                                        }
+                                    })),
+                            ),
+                    ),
+            );
 
         div()
             .id("agent-panel")
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             // Esc stops SOMA AI while it works (the input passes Escape on when it has nothing to close)
@@ -364,6 +375,8 @@ impl SomaApp {
             .overflow_y_scroll()
             .px(px(14.))
             .py(px(8.))
+            // room for the composer, which anchors over the bottom of the panel
+            .pb(px(110.))
             .flex()
             .flex_col()
             .gap(px(10.))

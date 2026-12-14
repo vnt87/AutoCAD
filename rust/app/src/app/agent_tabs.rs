@@ -736,7 +736,10 @@ impl SomaApp {
             .flex_col()
             .relative()
             .child(strip)
-            .child(div().flex_1().min_h_0().child(body))
+            // The width is explicit because the body sizes itself to 100% (agent_panel): a stretch-sized
+            // wrapper leaves that percentage indefinite and the whole subtree collapses to its content
+            // width (seen 2026-12-14: the chat input stayed 245 px in a 420 px column).
+            .child(div().w_full().flex_1().min_h_0().child(body))
             .children(menu)
             .into_any_element()
     }

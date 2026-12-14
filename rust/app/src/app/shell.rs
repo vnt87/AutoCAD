@@ -980,6 +980,7 @@ impl SomaApp {
                 .flex_col()
                 .child(
                     div()
+                        .w_full()
                         .flex_1()
                         .min_h_0()
                         .bg(c(BG))
