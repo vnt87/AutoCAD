@@ -101,6 +101,12 @@ fn small_ibtn(id: impl Into<gpui::ElementId>, name: &str) -> Stateful<gpui::Div>
 }
 
 impl SomaApp {
+    /// The 3D view is on screen: its area is shown (a narrow window shows one area at a time) and nothing is drawn over it.
+    pub(super) fn viewer_shown(&self, window: &Window) -> bool {
+        let compact = window.viewport_size().width < px(800.);
+        (!compact || self.compact_tab == 2) && !self.overlay_open()
+    }
+
     /// Something draws over the viewer area, so the native webview must not (it would cover it).
     pub(super) fn overlay_open(&self) -> bool {
         self.menu.is_some()
@@ -1046,7 +1052,7 @@ impl SomaApp {
             div()
                 .size_full()
                 .overflow_hidden()
-                .child(self.settings_panel(cx))
+                .child(self.settings_panel(false, cx))
                 .into_any_element()
         } else if let Some(p) = self.page {
             let panel = match p {
@@ -1063,7 +1069,33 @@ impl SomaApp {
                 .into_any_element()
         } else {
             match &self.viewer {
-                Some(v) => div().size_full().child(v.view.clone()).into_any_element(),
+                Some(v) => {
+                    let app = cx.entity();
+                    div()
+                        .size_full()
+                        .child(v.view.clone())
+                        // measures where the 3D view is: the tools' panels stand at its bottom left until they are dragged
+                        .child(
+                            gpui::canvas(
+                                move |b, _, cx| {
+                                    let r = super::floating::Rect {
+                                        x: f32::from(b.origin.x),
+                                        y: f32::from(b.origin.y),
+                                        w: f32::from(b.size.width),
+                                        h: f32::from(b.size.height),
+                                    };
+                                    app.update(cx, |this, cx| this.set_viewer_area(r, cx));
+                                },
+                                |_, _, _, _| {},
+                            )
+                            .absolute()
+                            // without an offset an absolute child stands where the flow would put it: below the view
+                            .top_0()
+                            .left_0()
+                            .size_full(),
+                        )
+                        .into_any_element()
+                }
                 None => div()
                     .child(crate::i18n::tr(
                         "The viewer could not start on this system.",

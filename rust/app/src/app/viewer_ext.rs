@@ -204,6 +204,17 @@ impl SomaApp {
         if self.selftest_log.is_none() || std::env::var_os("SOMA_SELFTEST_UI").is_some() {
             return;
         }
+        // `SOMA_SELFTEST_PANELS=1`: leave the Section and Explode panels open for the screenshots (floating.rs)
+        if std::env::var_os("SOMA_SELFTEST_PANELS").is_some() {
+            self.ext_send(
+                cx,
+                viewer::ViewerMessage::Raw(
+                    json!({"type": "section", "section": {"enabled": true, "axis": "z", "offset": 0.5, "flip": false}}),
+                ),
+            );
+            self.ext_send(cx, viewer::ViewerMessage::Explode(0.5));
+            return;
+        }
         let (stage, showing) = {
             let st = state();
             (st.selftest, st.showing.clone())
@@ -342,6 +353,11 @@ impl SomaApp {
         let rid = msg["rid"].as_u64();
         match msg["op"].as_str().unwrap_or("") {
             "sync" => self.ext_sync(cx),
+            // what a tool's card shows, for its native panel (floating.rs)
+            "panel_state" => {
+                let id = msg["id"].as_str().unwrap_or("").to_string();
+                self.floating_state(&id, msg["state"].clone(), cx);
+            }
             // a shortcut pressed while the viewer's webview had the focus (shortcuts.rs)
             "key" => {
                 let key = msg["key"].as_str().unwrap_or("").to_string();

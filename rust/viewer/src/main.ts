@@ -16,6 +16,7 @@ import { Viewer, type PickResult, type ViewName } from '../../../app/src/rendere
 import { VIEWER_HTML } from './dom';
 import { setLanguage } from './i18n';
 import { installExtras } from './extras';
+import { installPanels } from './panels';
 import { installOverlays } from './anim';
 import { installRender } from './render';
 import { createViewerSafely, installTools } from './tools2';
@@ -341,6 +342,9 @@ const tools = installTools({
   markupActive: () => markup.active,
 });
 
+// The cards of the tools as native panels of the app (panels.ts, rust/app/src/app/floating.rs)
+const nativePanels = installPanels(post);
+
 // `soma render`: pictures from a hidden second viewer (render.ts)
 const renderJobs = installRender({ post, fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); } });
 
@@ -372,6 +376,15 @@ const soma = {
       case 'markup': if (m.on) startMarkup(); else markup.close(); break;
       case 'markup_demo': void markupDemo(); break;
       case 'cards_demo': void cardsDemo(); break;
+      // Development self test of the native panels: pick the first part, or put the measure tool on (floating.rs)
+      case 'panels_demo': {
+        const first = viewer.partList()[0];
+        if (m.what === 'pick' && first) setPicked([first.id], first.id);
+        else if (m.what === 'measure') document.getElementById('btn-measure')?.click();
+        break;
+      }
+      // The app draws the cards of the tools itself: these stay as hidden controls the native panels press
+      case 'native_panels': document.body.classList.toggle('native-panels', !!m.on); nativePanels.resend(); break;
       case 'stats': post({ type: 'stats', stats: stats() }); break;
       // `screenshot` of an external agent: the 3D view as the person sees it (the shell adds the window's state)
       case 'capture': {
@@ -390,7 +403,7 @@ const soma = {
       case 'section': applySection(m.section ?? {}); break;
       case 'explode': void applyExplode(m.amount); break;
       case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
-      default: if (!renderJobs.handle(m) && !overlays.handle(m) && !tools.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
+      default: if (!nativePanels.handle(m) && !renderJobs.handle(m) && !overlays.handle(m) && !tools.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
   stats,

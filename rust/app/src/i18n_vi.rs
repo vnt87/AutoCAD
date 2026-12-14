@@ -8,6 +8,44 @@
 
 pub const TABLE: &[(&str, &str)] = &[
     (" (in front)", " (đang ở phía trước)"),
+    ("In front", "Ở phía trước"),
+    ("view only", "chỉ xem"),
+    ("Back to now", "Về hiện tại"),
+    ("Back to model", "Về mô hình"),
+    ("Restore", "Khôi phục"),
+    ("Open code", "Mở mã nguồn"),
+    (
+        "Your current work stays unchanged. Restore adds a new version, nothing is lost.",
+        "Công việc hiện tại giữ nguyên. Khôi phục sẽ thêm một phiên bản mới, không mất gì.",
+    ),
+    ("Measure", "Đo"),
+    ("Measure again", "Đo lại"),
+    ("Section", "Mặt cắt"),
+    ("Exploded view", "Hình tách rời"),
+    ("Face", "Mặt"),
+    ("Flip side", "Đổi phía"),
+    ("Look at section", "Nhìn vào mặt cắt"),
+    ("Distance", "Khoảng cách"),
+    ("Paths", "Đường đi"),
+    ("Fit", "Vừa khung"),
+    ("One step back (assemble)", "Lùi một bước (lắp lại)"),
+    ("One step forward (disassemble)", "Tiến một bước (tháo ra)"),
+    (
+        "Play the assembly step by step",
+        "Phát quá trình lắp từng bước",
+    ),
+    (
+        "Play the disassembly step by step",
+        "Phát quá trình tháo từng bước",
+    ),
+    (
+        "Add the disassembly order to the agent's input",
+        "Thêm thứ tự tháo rời vào ô nhập của agent",
+    ),
+    (
+        "LazyCAD AI is missing from this installation (pi's package). Set SOMA_PI_PACKAGE, or reinstall LazyCAD.",
+        "LazyCAD AI bị thiếu trong bản cài đặt này (gói pi). Hãy đặt SOMA_PI_PACKAGE hoặc cài lại LazyCAD.",
+    ),
     (" (updated before: {})", " (đã cập nhật trước đó: {})"),
     (" ... and {} more", " ... và {} mục nữa"),
     (" Kept: {}", "Đã giữ lại: {}"),
@@ -399,8 +437,8 @@ pub const TABLE: &[(&str, &str)] = &[
         "Cho STL, 3MF, AMF, OBJ, GLB và GLTF. Tự động: GLB và GLTF theo mét, trục Y hướng lên; các định dạng còn lại theo milimét, trục Z hướng lên.",
     ),
     (
-        "For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.2 Astra (with ChatGPT), with {} effort or more.",
-        "Để có kết quả tốt nhất, chúng tôi khuyên dùng Opus 5.5 (Claude, với khóa API) hoặc GPT-6.2 Astra (với ChatGPT), ở mức suy nghĩ {} trở lên.",
+        "For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.3 Astra (with ChatGPT), with {} effort or more.",
+        "Để có kết quả tốt nhất, chúng tôi khuyên dùng Opus 5.5 (Claude, với khóa API) hoặc GPT-6.3 Astra (với ChatGPT), ở mức suy nghĩ {} trở lên.",
     ),
     ("FreeCAD file", "Tệp FreeCAD"),
     (

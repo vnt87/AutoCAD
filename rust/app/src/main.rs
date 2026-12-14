@@ -1,6 +1,7 @@
 //! LazyCAD on GPUI (`rust/`, ADR-001 to ADR-008). The shell: projects, file tree, editor, viewer, versions.
 
 mod app;
+mod holes;
 mod i18n;
 mod i18n_vi;
 mod icons;
@@ -23,6 +24,7 @@ fn main() {
     unsafe {
         std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1")
     };
+    soma_core::agents::refresh_path();
     Application::new()
         .with_assets(icons::Assets)
         .run(|cx: &mut App| {

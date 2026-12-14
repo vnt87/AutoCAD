@@ -34,3 +34,10 @@ html, body { margin:0; height:100%; overflow:hidden; background:var(--bg); }
 :root[data-theme=light] .vbtns button[aria-pressed="true"] { color:var(--acc-tx); }
 :root[data-theme=light] .mc-err, :root[data-theme=light] .xt-err { color:#9b1c17; }
 :root[data-theme=light] .errmsg { color:#9b1c17; }
+
+/* The app draws the cards of the tools natively (panels.ts): here they stay in the page, invisible, as the controls the
+   native panels press. */
+body.native-panels #cards, body.native-panels #cards *,
+body.native-panels #errcard, body.native-panels #errcard *,
+body.native-panels #preview-banner, body.native-panels #preview-banner *,
+body.native-panels #file-banner, body.native-panels #file-banner * { visibility: hidden !important; pointer-events: none !important; }

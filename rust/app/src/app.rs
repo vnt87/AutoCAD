@@ -29,6 +29,8 @@ mod shortcuts;
 mod videos;
 pub use external_cmds::headless_start;
 mod filetree_ops;
+mod floating;
+mod floating_cards;
 mod help_images;
 mod import;
 mod panels;
@@ -162,6 +164,8 @@ pub struct SomaApp {
     /// A question the person has to answer before something is replaced (nothing is replaced unasked).
     decision: Option<Decision>,
     settings_open: bool,
+    /// The tools' cards as native panels (floating.rs).
+    floating: floating::FloatUi,
     page: Option<panels::Page>,
     jobs: panels::Jobs,
     /// In a narrow window one area at a time: 0 files, 1 editor, 2 viewer and chat.
@@ -255,6 +259,7 @@ impl SomaApp {
             key_provider: 0,
             decision: None,
             settings_open: false,
+            floating: Default::default(),
             page: None,
             jobs: panels::Jobs::default(),
             compact_tab: 2,
@@ -408,6 +413,12 @@ impl SomaApp {
                             lang: s["appearance"]["language"].as_str().unwrap_or("en").into(),
                         },
                     );
+                    v.send(
+                        cx,
+                        &viewer::ViewerMessage::Raw(
+                            serde_json::json!({"type": "native_panels", "on": crate::holes::supported()}),
+                        ),
+                    );
                     let mut d = s["viewer"].clone();
                     d["axes"] = s["viewer"]["axes"].clone();
                     v.send(cx, &viewer::ViewerMessage::Display(d));
@@ -514,6 +525,7 @@ impl SomaApp {
     fn poll_sources(&mut self, cx: &mut Context<Self>) {
         self.params_tick(cx);
         self.settings_tick(cx);
+        self.floating_selftest(cx);
         self.composer_tick(cx);
         self.ai_extras_tick(cx);
         self.start_tick(cx);
@@ -576,17 +588,12 @@ impl SomaApp {
         &self,
         dir: &std::path::Path,
     ) -> Result<(PathBuf, Vec<String>, Vec<(String, String)>, PathBuf), String> {
-        let program = std::env::var_os("SOMA_PI")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("pi"));
-        let guard = std::env::var_os("SOMA_PI_GUARD")
-            .map(PathBuf::from)
-            .filter(|p| p.exists());
+        let guard = soma_core::somaai_signin::find_guard();
         let res = platform::ai_resources_dir();
         let (own, prompt) = (res.join("soma.ts"), res.join("system.md"));
         let settings = soma_core::settings::read_settings(&self.ws.dirs).settings;
         let units = settings["viewer"]["units"].as_str().and_then(units_prompt);
-        let args = pi_args(&PiParts {
+        let mut args = pi_args(&PiParts {
             guard: guard.as_deref(),
             own_extension: own.exists().then_some(own.as_path()),
             search_extension: None,
@@ -597,6 +604,20 @@ impl SomaApp {
         let ai_dir = self.ws.dirs.user_data.join("somaai");
         prepare_ai_dir(&ai_dir)
             .map_err(|e| crate::tf!("LazyCAD AI could not write its settings: {}", e))?;
+        // `SOMA_PI` names a pi program; without it Node runs pi's RPC entry from the installation (as the Electron app does).
+        // pi started that way is not on the PATH, so nothing has to be installed next to LazyCAD
+        let program = match std::env::var_os("SOMA_PI").map(PathBuf::from) {
+            Some(p) => p,
+            None => {
+                let entry = soma_core::somaai_signin::find_pi_rpc_entry().ok_or_else(|| {
+                    crate::i18n::tr("LazyCAD AI is missing from this installation (pi's package). Set SOMA_PI_PACKAGE, or reinstall LazyCAD.").to_string()
+                })?;
+                // rpc-entry.js adds `--mode rpc` itself
+                args.drain(..2.min(args.len()));
+                args.insert(0, entry.to_string_lossy().into_owned());
+                soma_core::somaai_signin::node_program()
+            }
+        };
         let mut env = pi_process_env(&ai_dir);
         env.push(("PI_OFFLINE".into(), "1".into()));
         env.push(("SOMA_VERSION".into(), SOMA_VERSION.into()));
@@ -806,25 +827,70 @@ impl SomaApp {
         .detach();
     }
 
-    /// The model menu: asks pi which models the saved sign-ins offer and shows them in the chat.
+    /// The model menu: asks pi which models the saved sign-ins offer and shows them in the chat. pi is started for it when no
+    /// message has started it yet, so the menu works before the first message.
     fn open_model_menu(&mut self, cx: &mut Context<Self>) {
-        let Some(ai) = self.ai.clone() else {
-            self.chat.items.push(ChatItem::Notice(
-                crate::i18n::tr(
-                    "Send a message first: LazyCAD AI starts with it, then the models can be listed.",
-                )
-                .into(),
-            ));
-            return cx.notify();
+        let existing = self.ai.clone();
+        let notice = |this: &mut Self, text: &str, cx: &mut Context<Self>| {
+            this.chat
+                .items
+                .push(ChatItem::Notice(crate::i18n::tr(text).into()));
+            cx.notify();
         };
+        let launch = if existing.is_none() {
+            let Some(m) = &self.model else {
+                return notice(
+                    self,
+                    "Open a model first: LazyCAD AI works in the folder of a model.",
+                    cx,
+                );
+            };
+            if self.ai_starting {
+                return notice(
+                    self,
+                    "LazyCAD AI is still starting. Send the message again in a moment.",
+                    cx,
+                );
+            }
+            Some(self.ai_launch(&m.dir.clone()))
+        } else {
+            None
+        };
+        if let Some(Err(e)) = &launch {
+            self.chat.items.push(ChatItem::Notice(e.clone()));
+            return cx.notify();
+        }
+        let dir = self
+            .model
+            .as_ref()
+            .map(|m| m.dir.clone())
+            .unwrap_or_default();
+        self.ai_starting = existing.is_none();
+        cx.notify();
         cx.spawn(async move |this, cx| {
             let r = cx
                 .background_executor()
-                .spawn(async move { ai.models() })
+                .spawn(async move {
+                    let client = match (existing, launch) {
+                        (Some(c), _) => c,
+                        (None, Some(Ok((program, args, env, _)))) => {
+                            Arc::new(PiClient::start(&program, &args, &dir, &env)?)
+                        }
+                        _ => {
+                            return Err(crate::i18n::tr("LazyCAD AI is not available.").to_string());
+                        }
+                    };
+                    let list = client.models()?;
+                    Ok((client, list))
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                this.ai_starting = false;
                 match r {
-                    Ok(list) => this.models = Some(list),
+                    Ok((client, list)) => {
+                        this.ai = Some(client);
+                        this.models = Some(list);
+                    }
                     Err(e) => this.chat.items.push(ChatItem::Notice(e)),
                 }
                 cx.notify();
@@ -2214,7 +2280,7 @@ impl Render for SomaApp {
         let compact = window.viewport_size().width < px(800.);
         if let Some(v) = &self.viewer {
             // a native webview is not part of the element tree: hide it when its area is not shown or something is drawn over it
-            let visible = (!compact || self.compact_tab == 2) && !self.overlay_open();
+            let visible = self.viewer_shown(window);
             v.view.update(cx, |wv, _| {
                 if wv.visible() != visible {
                     if visible { wv.show() } else { wv.hide() }
@@ -2227,6 +2293,8 @@ impl Render for SomaApp {
             self.body(window, cx)
         };
         let overlay = self.overlays(cx);
+        let viewer_shown = self.viewer_shown(window);
+        let floating = self.floating_layer(window, viewer_shown, cx);
         div()
             .id("root")
             // a key context at the root: a binding like "!Terminal" (shortcuts.rs) needs at least one context in the stack
@@ -2237,6 +2305,18 @@ impl Render for SomaApp {
             .on_drop(cx.listener(|this, paths: &gpui::ExternalPaths, _, cx| {
                 this.import_paths(paths.paths().to_vec(), cx)
             }))
+            .on_mouse_move(cx.listener(|this, ev: &gpui::MouseMoveEvent, window, cx| {
+                if this.floating_root_events() {
+                    {
+                        let w = window.viewport_size();
+                        this.float_move(ev.position, (f32::from(w.width), f32::from(w.height)), cx)
+                    }
+                }
+            }))
+            .on_mouse_up(
+                gpui::MouseButton::Left,
+                cx.listener(|this, _: &gpui::MouseUpEvent, _, _| this.float_release()),
+            )
             .on_action(cx.listener(|this, _: &ToggleTree, _, cx| this.toggle_tree(cx)))
             .on_action(cx.listener(|this, _: &SaveFile, _, cx| this.save(cx)))
             .on_action(cx.listener(|this, _: &SaveModel, window, cx| {
@@ -2302,6 +2382,7 @@ impl Render for SomaApp {
             .children(tour)
             .children(tour_frame)
             .children(overlay)
+            .children(floating)
             .children(self.start_overlay(cx))
             .children(self.boot_overlay())
     }
