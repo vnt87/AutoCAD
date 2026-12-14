@@ -33,7 +33,7 @@ import { ResultLayer } from './resultview';
 import { SomaChat, type ChatState } from './chat';
 import { TerminalTabs } from './terminals';
 import { CompactLayout, type CompactView } from './compact';
-import { $, ask, el, fmtWhen, menuItem, menus, toast } from './ui';
+import { $, ask, el, fmtWhen, makeCardsDraggable, menuItem, menus, toast } from './ui';
 import { VersionsBar } from './versions';
 import { VideoView } from './videoview';
 import { PickResult, Viewer, ViewName } from './viewer';
@@ -792,6 +792,11 @@ const explodeTool = new ExplodeTool({
 // Gemessen wird in Einbaulage (die exakte Geometrie kennt keine Explosion): Messen setzt das Modell sofort zusammen.
 // Nach dem Knopf-Handler von MeasureTool registriert, isActive ist hier schon umgeschaltet.
 $('btn-measure').addEventListener('click', () => { if (measureTool.isActive) explodeTool.setActive(false, false); });
+
+// The cards at the bottom left can be dragged out of the stack by their header, so that they do not cover the
+// model; they may rest over the columns (clamped to the work area #body), and a double-click on the header puts
+// a card back (makeCardsDraggable in ui.ts).
+makeCardsDraggable($('cards'), $('body'));
 
 // ---- Markierung (E16) -------------------------------------------------------------------------------------------
 

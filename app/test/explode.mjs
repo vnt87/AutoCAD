@@ -339,6 +339,50 @@ try {
   await sleep(100);
   const rects = await ev(() => ['section-card', 'explode-card'].map((i) => document.getElementById(i).getBoundingClientRect().toJSON()));
   check('Schnitt und Explosion zugleich: Schnittkarte steht über der Explosionskarte', rects[0].bottom <= rects[1].top + 0.5, JSON.stringify(rects.map((r) => [r.top, r.bottom])));
+  // 5b) A card can be dragged by its header out of the stack and goes back with a double-click (makeCardsDraggable in ui.ts)
+  const dragBase = await ev(() => {
+    const c = document.getElementById('section-card').getBoundingClientRect();
+    const v = document.getElementById('viewer').getBoundingClientRect();
+    return { left: c.left, top: c.top, dx: Math.min(120, v.right - c.right - 16), dy: -Math.min(100, c.top - v.top - 16) };
+  });
+  await ev(({ dx, dy }) => {
+    const hd = document.querySelector('#section-card .mc-hd'), r = hd.getBoundingClientRect();
+    const x = r.left + 60, y = r.top + r.height / 2;
+    const fire = (type, cx, cy) => hd.dispatchEvent(new PointerEvent(type, { clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 3, isPrimary: true }));
+    fire('pointerdown', x, y); fire('pointermove', x + dx, y + dy); fire('pointerup', x + dx, y + dy);
+  }, dragBase);
+  const dragAfter = await ev(() => document.getElementById('section-card').getBoundingClientRect().toJSON());
+  check('Section card dragged by its header: it stands exactly where the drag took it',
+    near(dragAfter.left - dragBase.left, dragBase.dx, 1) && near(dragBase.top - dragAfter.top, -dragBase.dy, 1), JSON.stringify([dragBase, dragAfter.left, dragAfter.top]));
+  await ev(() => document.querySelector('#section-card .mc-hd').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+  const dragBack = await ev(() => document.getElementById('section-card').getBoundingClientRect().toJSON());
+  check('Double-click on the header: the card is back in the stack',
+    near(dragBack.left, dragBase.left, 1) && near(dragBack.top, dragBase.top, 1)
+    && await ev(() => document.getElementById('section-card').style.transform === ''), JSON.stringify([dragBack.left, dragBack.top]));
+  // 5c) At the edge of the window the card stops exactly and stays there (it used to move back and forth there)
+  const edge = await ev(() => {
+    const c = document.getElementById('section-card').getBoundingClientRect();
+    const b = document.getElementById('body').getBoundingClientRect();
+    return { left: c.left, width: c.width, right: b.right };
+  });
+  const dragBy = async (dx) => {
+    const at = await ev(() => {
+      const r = document.querySelector('#section-card .mc-hd').getBoundingClientRect();
+      return { x: r.left + 40, y: r.top + r.height / 2 };
+    });
+    await ev(({ x, y, dx }) => {
+      const hd = document.querySelector('#section-card .mc-hd');
+      const fire = (type, cx, cy) => hd.dispatchEvent(new PointerEvent(type, { clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 4, isPrimary: true }));
+      fire('pointerdown', x, y); fire('pointermove', x + dx, y); fire('pointerup', x + dx, y);
+    }, { ...at, dx });
+    return ev(() => document.getElementById('section-card').getBoundingClientRect().left);
+  };
+  const wantEdge = edge.right - 8 - edge.width;
+  const atEdge1 = await dragBy(wantEdge - edge.left + 60); // past the edge
+  const atEdge2 = await dragBy(60); // further past: the card must not move
+  check('Dragging past the right edge: the card stops exactly at it and stays there',
+    near(atEdge1, wantEdge, 1) && near(atEdge2, wantEdge, 0.5), JSON.stringify([atEdge1, atEdge2, wantEdge]));
+  await ev(() => document.querySelector('#section-card .mc-hd').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
   await ev(() => document.querySelector('#section-axes [data-axis="z"]').click());
   const sec = await ev(() => window.__t.section());
   vo = (await vs()).offsets;

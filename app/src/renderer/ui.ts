@@ -155,3 +155,80 @@ function showAsk(o: AskOptions): Promise<number> {
     btns[0].focus();
   });
 }
+
+/**
+ * Drag a tool card out of its stack at the bottom left by its header, so that it does not cover the model (the stack
+ * itself stays as in draft 2, E62). A card stays where it is dropped and stays inside `clip` (the work area, so a
+ * card may also rest over the columns); a double-click on its header puts it back into the stack. Only direct
+ * children of `cards` with a header (`.mc-hd` or `.sc-hd`) become draggable; the buttons keep working.
+ */
+export function makeCardsDraggable(cards: HTMLElement, clip: HTMLElement): void {
+  interface Drag { card: HTMLElement; off: [number, number] }
+  const drags: Drag[] = [];
+  const M = 8; // margin to the edge of the clip area
+  /**
+   * The offset that brings the card to (`wantL`, `wantT`), kept inside `clip`. `stack` is where the card stands in
+   * the stack (its rect without the transform of a former drag). A card larger than the clip area may hang over an
+   * edge, but a strip of it stays inside. Without a size (a hidden card or area) the result is null: the offset
+   * stays as it is.
+   */
+  function fit(card: HTMLElement, stack: [number, number], wantL: number, wantT: number): [number, number] | null {
+    const r = card.getBoundingClientRect(), v = clip.getBoundingClientRect();
+    if (!r.width || !r.height || !v.width || !v.height) return null;
+    const axis = (want: number, size: number, start: number, span: number, base: number): number => {
+      const lo = start + M - Math.max(0, size - (span - 2 * M));
+      const hi = start + span - M - Math.min(size, span - 2 * M);
+      return Math.min(Math.max(want, lo), hi) - base;
+    };
+    return [axis(wantL, r.width, v.left, v.width, stack[0]), axis(wantT, r.height, v.top, v.height, stack[1])];
+  }
+  /** Where the card stands in the stack right now: its rect without the transform of a former drag. */
+  const stackOf = (d: Drag): [number, number] => {
+    const r = d.card.getBoundingClientRect();
+    return [r.left - d.off[0], r.top - d.off[1]];
+  };
+  const apply = (d: Drag): void => {
+    d.card.style.transform = d.off[0] || d.off[1] ? `translate(${d.off[0]}px, ${d.off[1]}px)` : '';
+    if (!d.off[0] && !d.off[1]) d.card.style.zIndex = '';
+  };
+  for (const card of cards.querySelectorAll<HTMLElement>(':scope > .float')) {
+    const hd = card.querySelector<HTMLElement>(':scope > .mc-hd, :scope > .sc-hd');
+    if (!hd) continue;
+    const d: Drag = { card, off: [0, 0] };
+    drags.push(d);
+    let drag: { id: number; x: number; y: number; off: [number, number] } | null = null;
+    hd.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest('button')) return;
+      e.preventDefault();
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, off: [d.off[0], d.off[1]] };
+      card.classList.add('dragging');
+      card.style.zIndex = '30'; // above the other cards, whatever their place in the stack
+      try { hd.setPointerCapture(e.pointerId); } catch { /* a synthetic pointer (the tests): the events reach the header anyway */ }
+    });
+    hd.addEventListener('pointermove', (e) => {
+      if (!drag || drag.id !== e.pointerId) return;
+      // The wanted place: the stack position plus the offset at the start of the drag plus the distance so far.
+      // At the edge of the clip area the card stops exactly there instead of moving back and forth.
+      const stack = stackOf(d);
+      d.off = fit(d.card, stack, stack[0] + drag.off[0] + (e.clientX - drag.x), stack[1] + drag.off[1] + (e.clientY - drag.y)) ?? d.off;
+      apply(d);
+    });
+    const end = (e: PointerEvent) => {
+      if (!drag || (e.type === 'pointerup' && drag.id !== e.pointerId)) return;
+      drag = null;
+      card.classList.remove('dragging');
+    };
+    hd.addEventListener('pointerup', end);
+    hd.addEventListener('pointercancel', end);
+    // Double-click on the header: the card goes back into the stack
+    hd.addEventListener('dblclick', () => { drag = null; card.classList.remove('dragging'); d.off = [0, 0]; apply(d); });
+  }
+  // A resized window or column: a card that was moved stays inside the clip area
+  new ResizeObserver(() => {
+    for (const d of drags) if (d.off[0] || d.off[1]) {
+      const stack = stackOf(d);
+      d.off = fit(d.card, stack, stack[0], stack[1]) ?? d.off;
+      apply(d);
+    }
+  }).observe(clip);
+}

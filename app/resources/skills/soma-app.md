@@ -245,7 +245,7 @@ asking; the replaced copy is kept in `.soma/component-backups/`.
 2. **Section**: cuts the model open along X, Y, Z or parallel to a face. Move the plane with the slider or type a value, also a calculation (`20 - 2.5`) or a length with its unit (`1.5 in`).
 3. **Explode**: pulls the parts apart. Plays the disassembly step by step and can send the order to the agent. Reference parts stay in place: they are the surroundings the parts come out of.
 4. **Mark up**: draw on a picture of the view for the agent (see below).
-5. **Tool card**: settings of the active tool. The × closes the tool. None of the tools change the model.
+5. **Tool card**: settings of the active tool. The × closes the tool. None of the tools change the model. Drag a card by its title to move it out of the way of the model; a double-click on the title puts it back into the stack.
 
 ## Mark up
 
