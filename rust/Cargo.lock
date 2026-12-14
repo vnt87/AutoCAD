@@ -6593,6 +6593,7 @@ version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
  "base64",
+ "embed-resource",
  "gpui",
  "gpui-component",
  "portable-pty",
