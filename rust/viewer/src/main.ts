@@ -11,7 +11,7 @@ import { hydrateIcons } from '../../../app/src/renderer/icons';
 import { Markup } from '../../../app/src/renderer/markup';
 import { SectionTool } from '../../../app/src/renderer/sectiontool';
 import { StructureTree } from '../../../app/src/renderer/tree';
-import { $, menus, toast } from '../../../app/src/renderer/ui';
+import { $, makeCardsDraggable, menus, toast } from '../../../app/src/renderer/ui';
 import { Viewer, type PickResult, type ViewName } from '../../../app/src/renderer/viewer';
 import { VIEWER_HTML } from './dom';
 import { installExtras } from './extras';
@@ -143,6 +143,9 @@ const extras = installExtras({
   stopExplode: () => { if (explodeTool.isActive) explodeTool.setActive(false, false); },
   markupActive: () => markup.active,
 });
+
+// The cards can be dragged by their header out of the stack, as in the Electron app; a double-click puts one back
+makeCardsDraggable($('cards'), $('viewer'));
 
 /** The tools in the middle make room for the tree and shrink to icons when it gets tight (as renderer/main.ts fitDock). */
 function fitDock(): void {
