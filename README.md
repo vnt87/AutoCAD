@@ -1,60 +1,199 @@
-# SOMA on Rust and GPUI
+# SOMA trên Rust
 
-[Tiếng Việt (AI translation)](README.vi.md)
+[English](README.en.md) · **Tiếng Việt**
 
-A port of **SOMA** (*Solid Object Modeling with Agents*) from Electron to a native Rust app on [GPUI](https://www.gpui.rs). SOMA is a desktop app for designing parametric 3D models together with an AI agent: you describe the part, the agent writes it as Python code with [CadQuery](https://github.com/CadQuery/cadquery), SOMA builds it and shows the result, you look, measure and point at what is wrong, and the agent changes the code.
+**SOMA** (*Solid Object Modeling with Agents*) là ứng dụng desktop để thiết kế mô hình 3D tham số cùng với một trợ lý AI. Bạn mô tả chi tiết cần làm, trợ lý viết nó thành mã Python bằng [CadQuery](https://github.com/CadQuery/cadquery), SOMA dựng và hiển thị kết quả ngay trong cửa sổ. Bạn xoay xem, đo đạc, chỉ vào chỗ chưa ổn rồi nhờ trợ lý sửa tiếp. Mô hình của bạn luôn là mã nguồn thật, sửa được, nên đổi một kích thước là cả mô hình cập nhật theo.
 
-This is a fork of [Kai-Jungsthoefel/SOMA](https://github.com/Kai-Jungsthoefel/SOMA). The original Electron app and its releases live there. This repository keeps that app in `app/` as the reference for the port and adds the Rust app in `rust/`.
+Đây là bản fork của [Kai-Jungsthoefel/SOMA](https://github.com/Kai-Jungsthoefel/SOMA). **Điểm khác của fork này: ứng dụng chính là bản viết lại hoàn toàn bằng Rust**, nằm trong thư mục [`rust/`](rust/). Không còn Electron: một chương trình native duy nhất, giao diện vẽ bằng [GPUI](https://www.gpui.rs), khởi động nhanh và nhẹ hơn nhiều so với một trình duyệt đóng gói kèm. Ứng dụng Electron gốc vẫn được giữ trong [`app/`](app/) làm bản đối chiếu.
 
-![SOMA on GPUI showing a 14-part console case, the file tree and the agent panel](docs/images/rust-port.png)
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/rust-dark.png" alt="SOMA ở chế độ tối, giao diện tiếng Việt"></td>
+    <td width="50%"><img src="docs/images/rust-light.png" alt="SOMA ở chế độ sáng, giao diện tiếng Việt"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Chế độ tối</sub></td>
+    <td align="center"><sub>Chế độ sáng</sub></td>
+  </tr>
+</table>
 
-## Status
+## Vì sao viết lại bằng Rust
 
-Work in progress. The Rust app opens, builds and shows models, but it is not at feature parity with the Electron app yet, and nobody has released it.
+- **Một chương trình native.** Không Chromium, không Node trong tiến trình giao diện. Cửa sổ, cây tệp, trình soạn mã, terminal và các bảng đều do GPUI vẽ trực tiếp.
+- **Logic tách riêng và có kiểm thử.** Toàn bộ phần xử lý dự án, Git, dựng mô hình, cài đặt nằm trong thư viện `soma-core`, không phụ thuộc giao diện, hiện có hơn 200 bài kiểm thử.
+- **Mô hình cũ vẫn dùng được.** Thư viện `soma` và CadQuery vẫn là Python, chạy như một tiến trình con, nên tệp `.soma` và `model.py` hiện có không cần sửa gì.
+- **Khung nhìn 3D giữ nguyên chất lượng.** Phần xem 3D vẫn là three.js (khối điều hướng, mặt cắt, bung rời, đo, đánh dấu), đặt trong một webview nằm trong cửa sổ.
 
-- Developed and tested on macOS only. Windows and Linux have not run the app (the continuous integration workflow has never run either)
-- No installer you can download. Run it from source (below)
-- The window layout follows the Electron app: top bar, rail, file tree, code column, 3D viewer with history strip, agent column
-- Not done yet, in rough order: exact measuring in the viewer, STEP and mesh preview, animation playback, the analysis and drawings views, sign-in to SOMA AI with ChatGPT or GitHub Copilot, voice input, a bundled Python and Node, code signing
+## Giao diện sáng, tối và tiếng Việt
 
-`rust/ISSUES.md` lists every open problem, `rust/ROADMAP.md` the phases, `rust/parity.md` what replaces which Electron test.
+- **Sáng / tối:** bấm biểu tượng mặt trời hoặc mặt trăng ở thanh trên cùng, giao diện đổi ngay lập tức, kể cả khung nhìn 3D, terminal và menu. Chỉ có hai chế độ, không có chế độ tự theo hệ thống.
+- **Tiếng Anh / tiếng Việt:** bấm nút `EN` / `VI` cạnh đó để đổi ngôn ngữ tức thì.
+- Cả hai đều có trong **Cài đặt, mục Chung, nhóm Giao diện**, và được ghi nhớ cho lần mở sau.
+- Phần dịch bao gồm menu, nút, hộp thoại, chú thích và thông báo của ứng dụng. Nội dung gửi cho trợ lý và tài liệu kỹ năng giữ nguyên tiếng Anh vì trợ lý đọc bằng tiếng Anh.
 
-## What works today
+## Tính năng
 
-- Open and save `.soma` model files, open a folder as a model, history with restore, export as ZIP or STEP
-- Build with the Python environment (`soma build`) and show the result in the 3D viewer, with automatic rebuilds when the code changes
-- The viewer is the Electron app's three.js code in a webview: view cube, parts tree, section, explode, markup
-- Code editor with Python highlighting, Markdown preview and a terminal
-- SOMA AI chat through the `pi` agent: permission questions, model menu, earlier conversations
-- Settings, skills for the agent, components, a guided tour, a layout for narrow windows
+- Mở và lưu tệp mô hình `.soma` (có Git bên trong), mở thẳng một thư mục làm mô hình, lịch sử phiên bản có khôi phục, xuất ra ZIP, STEP, STL, 3MF và nhiều định dạng khác
+- Dựng bằng Python (`soma build`) và tự dựng lại mỗi khi mã thay đổi, hiển thị trong khung nhìn 3D với cây chi tiết
+- Bảng **Tham số** để chỉnh kích thước mà không cần sửa mã
+- Công cụ đo, mặt cắt, bung rời, đánh dấu để chỉ cho trợ lý biết chỗ cần sửa
+- Trình soạn mã tô màu Python, xem trước Markdown, PDF, DXF và terminal tích hợp
+- **SOMA AI**: trợ lý có sẵn (chạy qua `pi`), hỏi quyền trước khi làm việc, hoặc dùng trợ lý của bạn như Claude Code, Codex, OpenCode, Gemini CLI ngay trong terminal
+- Phân tích độ bền (FEM với CalculiX), hoạt cảnh, bản vẽ kỹ thuật, kỹ năng cho trợ lý, thành phần lắp ghép
+- Cho phép các trợ lý bên ngoài điều khiển SOMA qua máy chủ MCP (`soma mcp`)
+- Bố cục riêng cho cửa sổ hẹp
 
-## How it is built
+## Kiến trúc
 
-- `rust/crates/shared-rs`: the Electron app's `src/shared` code, ported with [rust-anything](https://crates.io/crates/rust-anything) and checked against 4180 recorded cases of the original
-- `rust/crates/soma-core`: the logic of `app/src/main` (projects, Git, builds, settings, SOMA AI client) as plain Rust with tests
-- `rust/app`: the GPUI window
-- `rust/viewer`: the 3D viewer, bundled from the Electron renderer code and shown in a [wry](https://github.com/tauri-apps/wry) webview inside the window
-- `python/soma` stays Python and runs as a subprocess, so existing models keep working
+Sơ đồ dưới đây cho thấy các phần của dự án và cách chúng nói chuyện với nhau.
 
-The decisions behind this are in `rust/DECISIONS.md`, a guide for the next person working on it in `rust/HANDOFF.md`.
+```mermaid
+flowchart TB
+    user(["Người dùng"])
 
-## Run from source
+    subgraph RUST["rust/ — ứng dụng chính (Rust)"]
+        direction TB
 
-Needs a recent stable Rust, Node.js 22 (only to rebuild the viewer), Python 3.12 with [uv](https://github.com/astral-sh/uv), and on macOS the Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`).
+        subgraph APP["rust/app — vỏ GPUI (soma-app)"]
+            direction LR
+            shell["Cửa sổ, thanh trên, menu<br/>(shell, menus)"]
+            panels["Các bảng<br/>tệp · tham số · phiên bản · phân tích<br/>hoạt cảnh · bản vẽ · kỹ năng · trợ giúp"]
+            settings["Cài đặt<br/>theme.rs (sáng/tối)<br/>i18n.rs (EN/VI)"]
+            term["Terminal<br/>alacritty_terminal + PTY"]
+            chat["Trò chuyện SOMA AI<br/>và các thẻ trợ lý"]
+        end
+
+        subgraph VIEW["rust/viewer — khung nhìn 3D"]
+            three["three.js trong wry webview<br/>cây chi tiết · mặt cắt · bung rời<br/>đo · đánh dấu · hoạt cảnh"]
+        end
+
+        subgraph CORE["rust/crates/soma-core — logic, không phụ thuộc giao diện"]
+            direction LR
+            proj["Dự án<br/>projects · zipio · git<br/>workspace · folders"]
+            build["Dựng<br/>build · buildrun · params<br/>previews · measure"]
+            cfg["Cài đặt và dữ liệu<br/>settings · storage · paths"]
+            ai["Trợ lý<br/>agents · somaai · skills<br/>aiauth · updates"]
+            eng["Phân tích và tài liệu<br/>analysis · drawings · dxf<br/>animations · render · export"]
+        end
+
+        shared["rust/crates/shared-rs<br/>mã dùng chung, chuyển từ app/src/shared"]
+    end
+
+    subgraph PY["python/soma — thư viện và CLI (tiến trình con)"]
+        direction TB
+        cq["CadQuery · OCCT<br/>add_part · param · component"]
+        cli["soma build · export · render<br/>analyze · drawing · mcp"]
+        fem["FEM với CalculiX"]
+    end
+
+    files[("Tệp mô hình .soma<br/>model.py · Git · output/")]
+    out[("STEP · GLB · model.map.json")]
+
+    subgraph AGENTS["Trợ lý AI"]
+        somaai["SOMA AI<br/>pi (Node, RPC)"]
+        ext["Claude Code · Codex · OpenCode<br/>chạy trong terminal"]
+        mcp["Trợ lý bên ngoài<br/>qua soma mcp"]
+    end
+
+    legacy["app/ — bản Electron gốc<br/>giữ làm tài liệu đối chiếu"]
+
+    user --> APP
+    APP <-->|"tin nhắn JSON"| VIEW
+    APP --> CORE
+    CORE --> shared
+    CORE -->|"chạy tiến trình"| PY
+    cq --> out
+    cli --> out
+    fem --> cli
+    out -->|"GLB"| VIEW
+    CORE <--> files
+    PY <--> files
+    chat <--> somaai
+    term <--> ext
+    mcp -->|"cầu nối bridges/pid.json"| APP
+    ext -.->|"sửa model.py"| files
+    somaai -.->|"sửa model.py"| files
+    legacy -.->|"đối chiếu hành vi"| RUST
+
+    classDef main fill:#fff3e0,stroke:#e5800f,color:#1b2027
+    classDef outer fill:#eef0fb,stroke:#5a67e0,color:#1b2027
+    class APP,VIEW,CORE,shared main
+    class PY,AGENTS outer
+```
+
+Cấu trúc thư mục:
 
 ```
-# Python environment with CadQuery and soma
+rust/
+  app/             vỏ GPUI: cửa sổ, các bảng, theme.rs, i18n.rs, i18n_vi.rs, menus.rs, terminal.rs
+  crates/
+    soma-core/     logic: dự án, Git, dựng, cài đặt, trợ lý, phân tích, bản vẽ
+    shared-rs/     mã dùng chung với bản Electron, đối chiếu với 4180 trường hợp đã ghi
+  viewer/          khung nhìn 3D (three.js), dựng bằng esbuild thành dist/viewer.js
+  vendor/gpui/     GPUI 0.2.2 kèm một chỉnh sửa nhỏ để chữ Việt không bị ngắt dòng giữa từ
+python/soma/       thư viện và CLI: dựng, xuất, phân tích, bản vẽ, MCP
+app/               ứng dụng Electron gốc (đối chiếu)
+docs/              hình ảnh cho README
+```
+
+Các quyết định thiết kế nằm trong [`rust/DECISIONS.md`](rust/DECISIONS.md), lộ trình trong [`rust/ROADMAP.md`](rust/ROADMAP.md), hiện trạng từng phần trong [`rust/MAP.md`](rust/MAP.md), các vấn đề còn mở trong [`rust/ISSUES.md`](rust/ISSUES.md).
+
+## Trạng thái
+
+Đang phát triển, chưa có bản phát hành. Ứng dụng Rust mở, dựng, hiển thị và chỉnh sửa mô hình được, nhưng chưa ngang bằng ứng dụng Electron ở mọi tính năng.
+
+- **Chỉ được thử trên Windows.** Bản dựng, kiểm thử và lượt chạy thử giao diện đều đã chạy trên Windows. macOS từng được dùng ở giai đoạn đầu, còn Linux chưa ai chạy thử.
+- Chưa có bộ cài để tải về, hãy chạy từ mã nguồn (xem bên dưới).
+- Danh sách việc còn dang dở nằm trong [`rust/ISSUES.md`](rust/ISSUES.md), ví dụ đo chính xác trong khung nhìn, đăng nhập SOMA AI bằng ChatGPT hoặc GitHub Copilot, nhập bằng giọng nói, đóng gói sẵn Python và Node, ký mã.
+- Bản dịch tiếng Việt do AI soạn, đã được rà qua giao diện thật nhưng chưa có người bản ngữ kiểm tra từng câu. Nếu thấy chỗ nào chưa tự nhiên, hãy mở issue hoặc sửa trực tiếp trong `rust/app/src/i18n_vi.rs`.
+
+## Chạy từ mã nguồn
+
+Cần Rust bản stable mới, Node.js 22 (chỉ để dựng lại khung nhìn), Python 3.12 và trên Windows là Visual Studio Build Tools.
+
+**Windows**
+
+```powershell
+# môi trường Python có CadQuery, soma và CalculiX (một lần)
+powershell -File python/scripts/setup_env.ps1
+
+# chạy ứng dụng
+cd rust
+$env:SOMA_PYTHON = "$env:LOCALAPPDATA\soma-dev\venv\Scripts\python.exe"
+cargo run -p soma-app
+```
+
+**macOS / Linux**
+
+```
 uv venv --python 3.12 ~/.venvs/soma
 uv pip install --python ~/.venvs/soma/bin/python -r python/requirements-base.txt
 uv pip install --python ~/.venvs/soma/bin/python -e python
 
-# run the app
 cd rust
 SOMA_PYTHON=~/.venvs/soma/bin/python cargo run -p soma-app
 ```
 
-The app keeps its data in its own folder (`SOMA-rs`), separate from the Electron app. Run the tests with `cargo test --workspace` in `rust/`. If you change `rust/viewer/src`, run `npm install` and `npm run build` in `rust/viewer` before `cargo build`. The Electron app still runs as before, see [app/README.md](app/README.md).
+Ứng dụng lưu dữ liệu trong thư mục riêng (`SOMA-rs`), tách khỏi ứng dụng Electron.
 
-## License
+**Kiểm thử và dựng lại khung nhìn**
 
-Free software under the [GNU General Public License v3.0](LICENSE) or any later version, like the original. The [SOMA Model Exception](MODEL-EXCEPTION.md) applies: what you design with SOMA is yours, and exported files like STEP or STL are not affected by the GPL. SOMA is by Kai Jungsthoefel, see the [original repository](https://github.com/Kai-Jungsthoefel/SOMA) and [somacad.app](https://somacad.app). Third-party components keep their own licenses, see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+```
+cd rust
+cargo test --workspace      # kiểm thử logic và giao diện
+cargo clippy --workspace
+cargo fmt --check
+
+# sau khi sửa rust/viewer/src
+cd viewer && npm install && npm run build
+```
+
+Ứng dụng Electron vẫn chạy như cũ, xem [app/README.md](app/README.md).
+
+## Đóng góp
+
+Xem [CONTRIBUTING.md](CONTRIBUTING.md). Khi thêm chữ mới vào giao diện Rust, hãy bọc bằng `tr("English text")` hoặc `tf!(...)` và thêm bản dịch vào `rust/app/src/i18n_vi.rs`. Một bài kiểm thử sẽ báo lỗi nếu bạn quên.
+
+## Giấy phép
+
+Phần mềm tự do theo [GNU General Public License v3.0](LICENSE) hoặc bản mới hơn, giống bản gốc. Áp dụng [ngoại lệ mô hình của SOMA](MODEL-EXCEPTION.md): những gì bạn thiết kế bằng SOMA thuộc về bạn, và các tệp xuất ra như STEP hay STL không bị ràng buộc bởi GPL. SOMA là của Kai Jungsthoefel, xem [kho gốc](https://github.com/Kai-Jungsthoefel/SOMA) và [somacad.app](https://somacad.app). Các thành phần bên thứ ba giữ giấy phép riêng, xem [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bản GPUI kèm trong `rust/vendor/gpui` theo giấy phép Apache 2.0.

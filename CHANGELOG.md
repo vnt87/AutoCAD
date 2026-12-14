@@ -8,6 +8,9 @@ the version is bumped.
 
 ### Added
 
+- Rust app: light mode next to dark mode, switched instantly from the sun/moon button in the top bar or under Settings, General, Appearance (two modes only, no "follow the system"). It covers the shell, the terminal, the menus and the 3D viewer
+- Rust app: Vietnamese interface (about 820 texts), switched instantly with the EN/VI button in the top bar or in Settings. The chosen theme and language are remembered
+- The root README is now Vietnamese and presents the Rust app as the main product of this fork, with an architecture diagram and screenshots in both themes; the English version is `README.en.md`
 - Tool cards (selection, measure, section, exploded view) can be dragged out of the stack at the bottom left by their header, so that they do not cover the model. A card stays where it is dropped and stays inside the window; it may rest over the side columns. A double-click on its header puts it back into the stack.
 - Make a copy of a model: "Make a copy …" in the model menu (Ctrl Shift S) asks for the name of the copy (`<name> copy.soma` next to the original suggested) and opens it as a new model, with everything the model has now, changes not saved yet included, and a history of its own. The original stays as it is, its file and its history too. Any version in the timeline can be copied too: "Make a copy" next to Restore, or "Make a copy of this version …" in the model menu while the version is shown.
 

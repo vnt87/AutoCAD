@@ -36,7 +36,7 @@ Details in `app/README.md`.
 - CLI: `soma build`, `component` (add, list, update, unlink, relink, remove), `export`, `fcstd`, `glb`, `serve` (measuring service, `measure.py`), `mcp` and `app` (external agents), `anim` (`anim.py`, `animrun.py`), `analyze` (`analysis.py`, FEM in `fem.py`, CalculiX via `ccx.py`, E84), `drawing` (`drawing.py`, `drawrun.py`, E76), `dxfview` (E80), `render` (via the app, opens the model headless when no window has it), `env` (`env.py`, `.soma/env` and `requirements.txt`, E67).
 - `python/scripts/`: `setup_env.ps1` (development environment from `python/requirements-base.txt`), `fetch_ccx.py` (CalculiX), `build_runtime.py` (standalone base environment for the installation packages).
 
-**`rust/`** the port to Rust and GPUI (in progress, ADR-001 to ADR-008 in `rust/DECISIONS.md`, plan in `rust/ROADMAP.md`, state in `rust/MAP.md`, open problems in `rust/ISSUES.md`): `app/` the GPUI shell, `crates/shared-rs` (`app/src/shared/`, ported with rust-anything), `crates/soma-core` (logic of `app/src/main/`), `viewer/` (three.js in a webview). `cargo test --workspace` in `rust/`; CI in `.github/workflows/rust.yml`. The Electron app stays as reference until the maintainer decides otherwise.
+**`rust/`** the port to Rust and GPUI, the main product of this fork (light and dark theme in `app/src/theme.rs`; English and Vietnamese UI in `i18n.rs` + `i18n_vi.rs`: the English text is the key, wrap it in `tr("...")` or `tf!(...)`, a test fails when a wrapped text has no entry; `vendor/gpui` is gpui 0.2.2 with one line patched so Vietnamese does not wrap mid-word) (in progress, ADR-001 to ADR-008 in `rust/DECISIONS.md`, plan in `rust/ROADMAP.md`, state in `rust/MAP.md`, open problems in `rust/ISSUES.md`): `app/` the GPUI shell, `crates/shared-rs` (`app/src/shared/`, ported with rust-anything), `crates/soma-core` (logic of `app/src/main/`), `viewer/` (three.js in a webview). `cargo test --workspace` in `rust/`; CI in `.github/workflows/rust.yml`. The Electron app stays as reference until the maintainer decides otherwise.
 
 **`design/`** UI drafts, local only (in `.gitignore`, in the Git history up to `v0.8.0`), open in a browser, arrow keys to page
 - `startseite-entwurf.html` (implemented): start page with Recent first, New model and Open next to the title, compact agents, update label next to the version.
@@ -46,7 +46,7 @@ Details in `app/README.md`.
 
 **`docs/`** `images/` for the README, `phase0-ergebnisse.md` (finished prototype, code in the Git history up to `v0.5.0`).
 
-**Root:** `README.md`, `README.vi.md` (AI translation, linked at the top of the README), `CHANGELOG.md`, `LICENSE`, `MODEL-EXCEPTION.md`, `THIRD_PARTY_NOTICES.md` (licenses of bundled components, shipped with the packages), `SECURITY.md`, `CONTRIBUTING.md` (issues and pull requests). Issue templates in `.github/ISSUE_TEMPLATE/`, pull request template in `.github/pull_request_template.md`.
+**Root:** `README.md` (Vietnamese, by the maintainer's decision), `README.en.md` (its English version), `CHANGELOG.md`, `LICENSE`, `MODEL-EXCEPTION.md`, `THIRD_PARTY_NOTICES.md` (licenses of bundled components, shipped with the packages), `SECURITY.md`, `CONTRIBUTING.md` (issues and pull requests). Issue templates in `.github/ISSUE_TEMPLATE/`, pull request template in `.github/pull_request_template.md`.
 
 ## Commands
 
@@ -85,7 +85,7 @@ npm run dist                         # installation package for this system, run
 - **English:** everything users, contributors or the agent see: interface, messages, dialogs, output and errors of `soma`, docstrings of the public API, skills including their header, handover notes to the agent, `AGENTS.md` and `model.py` of the template. Also all public documents in the repo: `README.md`, `CHANGELOG.md`, this `CLAUDE.md`, `THIRD_PARTY_NOTICES.md`, `SECURITY.md`, issue templates, release texts. Numbers with a decimal point.
 - **Everything new is English too (since November 2026):** code comments, commit and tag messages, test descriptions, internal docs (`app/README.md`, `docs/phase0-ergebnisse.md`, the local working documents). Older code and docs still have German text: it stays, no bulk translation.
 - What the app recognizes from older projects (commit subjects, trailers) it also recognizes in the old German form.
-- `README.md` in the root is the start page on GitHub (E70): plain and short, no emojis, images in `docs/images/`. `README.vi.md` is an AI translation of it, marked as such at the top: when the README changes, update the translation too.
+- `README.md` in the root is the start page on GitHub (E70): plain and short, no emojis, images in `docs/images/`. By the maintainer's decision it is written in natural Vietnamese and presents the Rust app (`rust/`) as the main product of this fork: the one exception to "public documents are English". `README.en.md` is the English version: when the README changes, update both.
 
 ### Interface
 
