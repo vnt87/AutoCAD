@@ -4,8 +4,9 @@
 > (re-checked against the code, 96.5 percent weighted), `MAP.md`, the `ROADMAP.md` status table (2026-12-14) and
 > `ISSUES.md` I-040/I-041 (the first Windows pass: build, workspace tests and the self test are green there; the doc
 > reconciliation, the Windows run and the visual pass are done — the viewer needed `GPUI_DISABLE_DIRECT_COMPOSITION`
-> on Windows, and Esc on the start page is fixed). What is open: Linux, the CI run, the video encode, FEM/CalculiX,
-> the sign-in flow with a real Node, and the packaging.
+> on Windows, and Esc on the start page is fixed. CalculiX is fetched and the FEM ran for real (I-031); `mediabunny`
+> is in `rust/viewer` for the video encode. What is open: Linux, the CI run, the video encode code, the FEM panel's
+> run button and result overlay, the sign-in flow with a real Node, and the packaging.
 
 For the next agent. Written 2026-12-03 at the end of a long session. Read this first, then `DECISIONS.md` (ADR-001 to ADR-008),
 `ISSUES.md` (every open problem, I-001 to I-022), `ROADMAP.md` (phases and status table), `MAP.md` (units) and `parity.md`
