@@ -12,6 +12,13 @@ const { check } = t;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-unit-'));
 
 try {
+  // Ports (platform.ts): only the Electron host imports electron, the rest also runs in the web version (web/)
+  const mainDir = path.join(APP, 'src', 'main');
+  const electronUsers = fs.readdirSync(mainDir).filter((f) => f.endsWith('.ts') && /from 'electron'/.test(fs.readFileSync(path.join(mainDir, f), 'utf8')));
+  check('Only main.ts and electron-platform.ts in src/main import electron', JSON.stringify(electronUsers.sort()) === '["electron-platform.ts","main.ts"]', electronUsers.join(','));
+  const sharedApi = fs.readFileSync(path.join(APP, 'src', 'shared', 'api.ts'), 'utf8');
+  check('src/shared/api.ts knows neither Electron nor Node', !/from 'electron'|from 'node:|process\.env|require\(/.test(sharedApi));
+
   const out = path.join(tmp, 'files.mjs');
   await build({ entryPoints: [path.join(APP, 'src', 'main', 'files.ts')], outfile: out, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
   const { importInputs, saveFeedbackImage, writeProjectText, backupText, createEntry, renameEntry, trashEntry, entryPath, listFiles } = await import(pathToFileURL(out).href);
@@ -848,6 +855,59 @@ try {
     && (PL.writeCache(plCache, fc, plFiles, 1234), PL.readCache(plCache, fc)?.fetched === 1234) && PL.readCache(plCache, fc).files.length === 6);
   fs.writeFileSync(path.join(plCache, 'freecad.json'), '{broken');
   check('part_library: a broken cache counts as none', PL.readCache(plCache, fc) === null);
+
+  // Watching the project: also after the editor replaced a file by renaming (Linux watched file by file before)
+  const wOut = path.join(tmp, 'watcher.mjs');
+  await build({ entryPoints: [path.join(APP, 'src', 'main', 'watcher.ts')], outfile: wOut, bundle: true, platform: 'node', format: 'esm', logLevel: 'silent' });
+  const { watchProject } = await import(pathToFileURL(wOut).href);
+  const wdir = path.join(tmp, 'watched');
+  fs.mkdirSync(wdir);
+  fs.writeFileSync(path.join(wdir, 'model.py'), 'a');
+  const seen = [];
+  const stopWatch = watchProject(wdir, (rel) => seen.push(rel), () => {});
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  await pause(100);
+  fs.writeFileSync(path.join(wdir, '.model.py.tmp'), 'b');
+  fs.renameSync(path.join(wdir, '.model.py.tmp'), path.join(wdir, 'model.py'));
+  await pause(300);
+  seen.length = 0;
+  fs.writeFileSync(path.join(wdir, 'model.py'), 'c');
+  fs.mkdirSync(path.join(wdir, 'parts'));
+  await pause(100);
+  fs.writeFileSync(path.join(wdir, 'parts', 'lid.py'), 'd');
+  await pause(400);
+  // A folder deleted and made again at once (a tool that rewrites it): the new one is watched
+  fs.rmSync(path.join(wdir, 'parts'), { recursive: true });
+  fs.mkdirSync(path.join(wdir, 'parts'));
+  await pause(300);
+  const before = seen.length;
+  fs.writeFileSync(path.join(wdir, 'parts', 'base.py'), 'e');
+  await pause(400);
+  const recreated = seen.slice(before).some((r) => /parts[\\/]base\.py$/.test(r ?? ''));
+  check('Watcher: a change after the file was replaced by renaming is seen, also in a new folder', seen.includes('model.py') && seen.some((r) => /parts[\\/]lid\.py$/.test(r ?? '')) && recreated, JSON.stringify(seen));
+  // Touching a folder (touch, chmod, cp -a) changes nothing in it: its files are not reported again (no build)
+  seen.length = 0;
+  const later = new Date(Date.now() + 60000);
+  fs.utimesSync(path.join(wdir, 'parts'), later, later);
+  fs.chmodSync(path.join(wdir, 'parts'), 0o755);
+  await pause(400);
+  check('Watcher: touching a folder does not report its files again', !seen.some((r) => /parts[\\/]base\.py$/.test(r ?? '')), JSON.stringify(seen));
+  // A venv or node_modules deeper down counts for the build (inputs/), only the top-level ones are skipped
+  fs.mkdirSync(path.join(wdir, 'inputs'));
+  await pause(100);
+  fs.mkdirSync(path.join(wdir, 'inputs', 'venv'));
+  await pause(100);
+  seen.length = 0;
+  fs.writeFileSync(path.join(wdir, 'inputs', 'venv', 'data.csv'), '1');
+  await pause(400);
+  check('Watcher: a file in a folder named venv under inputs/ is seen', seen.some((r) => /inputs[\\/]venv[\\/]data\.csv$/.test(r ?? '')), JSON.stringify(seen));
+  // Deleting a folder reports what was in it, not a path made of the folder's own name (inputs/inputs)
+  seen.length = 0;
+  fs.rmSync(path.join(wdir, 'inputs'), { recursive: true });
+  await pause(400);
+  stopWatch();
+  check('Watcher: deleting a folder reports no path that never existed', seen.some((r) => /inputs[\\/]venv/.test(r ?? '')) && !seen.some((r) => /inputs[\\/]inputs$/.test(r ?? '')), JSON.stringify(seen));
+
 } catch (e) {
   console.log('ABBRUCH:', e.message);
   t.fail();

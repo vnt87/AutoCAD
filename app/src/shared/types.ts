@@ -353,7 +353,17 @@ export interface SaveState {
   /** Zeitpunkt des letzten Speicherns (ms seit 1970), null wenn noch nie gespeichert. */
   savedAt: number | null;
 }
-export interface SaveResult { cancelled: boolean; zipPath?: string; snapshot?: string | null; files?: number; bytes?: number; warnings?: string[]; error?: string }
+/**
+ * `previous`: after "Rename or move …" (or an external agent naming another file) the model's previous file. `backup`:
+ * where it went (workspace-backups). Without `backup` it stayed where it was, and `kept` says why.
+ * `copied`: the file was saved elsewhere and the user chose "Make a copy …" instead: the copy is open now, this model
+ * was not saved.
+ */
+export interface SaveResult {
+  cancelled: boolean; zipPath?: string; snapshot?: string | null; files?: number; bytes?: number; warnings?: string[]; error?: string;
+  previous?: { path: string; backup?: string; kept?: string };
+  copied?: boolean;
+}
 export interface OpenResult { cancelled: boolean; opened?: boolean; error?: string }
 
 /** `byApp`: Stand hat die App angelegt (Start, Snapshot, Wiederherstellen), sonst der Agent oder der Nutzer. */
@@ -477,6 +487,9 @@ export interface ResultEntry extends ResultMeta {
   missing?: boolean;
 }
 
+/** A running terminal (term.list): tab title, started for an agent, the end of its output to show again. */
+export interface TerminalInfo { id: number; title: string; agent: boolean; output: string }
+
 /** Auftrag an das unsichtbare Render-Fenster (E58). Die Dateien kommen als Inhalt mit, das Fenster liest selbst nichts. */
 export interface RenderJob {
   id: number; kind: 'still' | 'sheet' | 'video'; width: number; height: number;
@@ -492,6 +505,8 @@ export interface RenderResult { ok: boolean; files: string[]; warnings: string[]
 export interface RenderNotice extends RenderResult { kind: 'still' | 'sheet' | 'video'; byAgent: boolean }
 
 export interface SomaApi {
+  /** Where the app runs: the Electron app, or the browser (web/). In the browser a few shortcuts differ (shortcuts.ts). */
+  platform: 'desktop' | 'web';
   testMode: boolean;
   /** Die App beginnt auf der Startseite (E69). Im Testmodus öffnet der Hauptprozess gleich ein Modell, außer SOMA_TEST_START=home. */
   startsHome: boolean;
@@ -508,11 +523,21 @@ export interface SomaApi {
     onOpenFile(cb: (file: string) => void): void;
     onChanged(cb: (p: ProjectInfo) => void): void;
     saveState(): Promise<SaveState>;
-    save(saveAs?: boolean): Promise<SaveResult>;
+    /**
+     * Saves into the model's file (the first time it asks where). `move`: "Rename or move …": asks for a new name or
+     * place, saves there (same model, same id) and puts the previous file into the backups.
+     */
+    save(move?: boolean): Promise<SaveResult>;
     /** Öffnet eine Modelldatei (.soma, auch .zip, E79). */
     openZip(): Promise<OpenResult>;
     /** „Open folder“ (Ordner-Modus): Ordner wählen, Hinweis, was angelegt und geändert wird, dann öffnen. */
     openFolder(): Promise<OpenResult>;
+    /**
+     * "Make a copy …": a new model (new id) from this one, with a fresh history. Asks for its name, then opens it. Without
+     * `hash` the copy is the model as it is now, unsaved changes included; with `hash` it is that version from the history.
+     * The original is never changed, neither its file nor its history.
+     */
+    makeCopy(hash?: string): Promise<OpenResult>;
     /** Das ganze Modell als ZIP exportieren (E79), ohne Snapshot. Die Modelldatei bleibt, wie sie ist. */
     exportZip(): Promise<ExportResult>;
     /** Neues Modell aus einem CadQuery-Skript (E100): Dateidialog, Import, erster Build. */
@@ -612,6 +637,8 @@ export interface SomaApi {
   };
   term: {
     create(opts?: { command?: string; title?: string }): Promise<number>;
+    /** Terminals of the open model that are still running, with their latest output (the web version after a reload). */
+    list(): Promise<TerminalInfo[]>;
     write(id: number, data: string): void;
     resize(id: number, cols: number, rows: number): void;
     kill(id: number): void;
@@ -638,6 +665,8 @@ export interface SomaApi {
     /** Account sign-in (shared/somaai.ts AI_ACCOUNT_PROVIDERS): opens the sign-in page in the browser, ends when signed in, failed or cancelled. */
     signIn(provider: string): Promise<AiSignInResult>;
     cancelSignIn(): Promise<void>;
+    /** The address the ChatGPT sign-in page ended at, when it cannot reach SOMA by itself (the web version). */
+    signInCode(url: string): Promise<AiResult>;
     signOut(provider: string): Promise<{ ok: boolean; error?: string }>;
     /** The sign-in page, as soon as it is known (a link in case the browser did not open), with the code to type for Copilot. */
     onSignInPage(cb: (page: AiSignInPage) => void): void;

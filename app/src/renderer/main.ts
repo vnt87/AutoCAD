@@ -37,6 +37,7 @@ import { $, ask, el, fmtWhen, menuItem, menus, toast } from './ui';
 import { VersionsBar } from './versions';
 import { VideoView } from './videoview';
 import { PickResult, Viewer, ViewName } from './viewer';
+import { WEB_ALT_KEYS, webKeys } from './shortcuts';
 
 hydrateIcons();
 const api = window.soma;
@@ -1287,7 +1288,7 @@ function scheduleThumb(): void {
 }
 
 const versions = new VersionsBar({
-  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), live: $<HTMLButtonElement>('btn-live'),
+  dots: $('vdots'), info: $('vinfo'), problem: $('vproblem'), restore: $<HTMLButtonElement>('btn-restore'), copy: $<HTMLButtonElement>('btn-copy-version'), live: $<HTMLButtonElement>('btn-live'),
   banner: $('preview-banner'), bannerTitle: $('bn-title'), bannerSub: $('bn-sub'), viewer: $('viewer'),
 }, {
   async show(res: PreviewResult | null, restored = false) {
@@ -1303,6 +1304,7 @@ const versions = new VersionsBar({
   toast,
   beforeRestore: () => leaveEditor('Restore version'), // Wiederherstellen ersetzt Dateien
   busy: (title, cancel) => busy.show(title, cancel),
+  makeCopy: (hash) => doCopy(hash),
 });
 
 /**
@@ -1388,7 +1390,7 @@ async function onProject(p: ProjectInfo): Promise<void> {
   if (codeOpen) void code.open(p.entry); // die Code-Spalte bleibt offen, dann nicht leer
   // Ordner-Modus: Der Ordner ist das Modell (kein Speichern als .soma), den Verlauf gibt es nur zum Ansehen
   versions.setReadOnly(p.folder);
-  $('btn-save').hidden = $('btn-saveas').hidden = p.folder;
+  $('btn-save').hidden = $('btn-move').hidden = $('btn-copy').hidden = p.folder;
   resetViewLists();
   applyDisplayDefaults();
   selection = null;
@@ -1408,7 +1410,8 @@ async function onProject(p: ProjectInfo): Promise<void> {
   // "New model" waits for it)
   // Headless (E113): no agent CLI or SOMA AI in a window nobody sees, the tabs open when it is shown
   tabsWaiting = await api.external.headless();
-  const agentReady = tabsWaiting ? Promise.resolve() : openTabs(appSettings.settings.open);
+  // Terminals still running for this model (web version after a reload) come back instead; the desktop has none here
+  const agentReady = tabsWaiting ? Promise.resolve() : terminals.resume().then((n) => (n ? undefined : openTabs(appSettings.settings.open)));
   void refreshAgents();
   const st = await api.build.status();
   renderBuild(st);
@@ -1486,7 +1489,7 @@ let saving = false;
  * Speichern kann dauern (ein laufender oder veralteter Build wird abgewartet, dann Snapshot und .soma-Datei): Der Knopf zeigt das
  * sofort, weitere Klicks und Strg+S zählen solange nicht.
  */
-async function doSave(saveAs = false): Promise<void> {
+async function doSave(move = false): Promise<void> {
   if (saving) return;
   // Ordner-Modus: Strg+S schreibt nur die Eingaben im Editor in den Ordner, eine .soma-Datei gibt es nicht
   if (project?.folder) {
@@ -1507,13 +1510,17 @@ async function doSave(saveAs = false): Promise<void> {
     // Erst die Eingaben im Editor, sonst fehlten sie in Snapshot und Datei. Das Speichern baut danach, falls nötig.
     const c = await code.saveAll();
     if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So the model is not saved.', 'error'); return; }
-    const r = await api.project.save(saveAs);
+    const r = await api.project.save(move);
     if (r.cancelled) return;
+    // The file was saved elsewhere and the user made a copy instead of replacing it: the window has the copy now
+    if (r.copied) { await showCopy(r.error); return; }
     if (r.error) { toast(r.error, 'error'); return; }
     const kb = Math.round((r.bytes ?? 0) / 1024);
     const lines = [`Saved: ${r.zipPath}`, `${r.files} file${r.files === 1 ? '' : 's'}, ${kb} KB${r.snapshot ? ' · snapshot added to the history' : ''}`];
+    if (r.previous?.backup) lines.push(`The previous file is in the backups now: ${r.previous.backup}`);
     if (r.warnings?.length) lines.push(`Note: ${r.warnings.join(' ')}`);
-    toast(lines.join('\n'), r.warnings?.length ? 'error' : 'ok');
+    if (r.previous?.kept) lines.push(`Note: ${r.previous.kept}`);
+    toast(lines.join('\n'), r.warnings?.length ? 'error' : r.previous?.kept ? 'info' : 'ok');
     project = await api.project.current(); // der Modellname folgt dem Dateinamen
     $('doc-name').textContent = project.name;
     tree.setTitle(fileView.title ?? project.name);
@@ -1628,12 +1635,15 @@ window.addEventListener('keydown', (e) => {
 // Kurzbefehle gelten nicht im Terminal: dort gehören Strg+S/Strg+O den Programmen (Claude Code nutzt Strg+O selbst)
 window.addEventListener('keydown', (e) => {
   // Die Einstellungen liegen über allem und haben eigene Kurzbefehle (Strg+S speichert den Skill), die Hilfe ebenso
-  if (settings.isOpen || help.isOpen || (e.target as HTMLElement | null)?.closest?.('#terminals') || !e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  // In the browser a few of them are on Alt (shortcuts.ts WEB_ALT_KEYS), Ctrl there belongs to the browser
+  const alt = api.platform === 'web' && e.altKey && !e.ctrlKey && !e.metaKey && WEB_ALT_KEYS.includes(k);
+  if (settings.isOpen || help.isOpen || (e.target as HTMLElement | null)?.closest?.('#terminals') || (!alt && (!e.ctrlKey || e.altKey))) return;
   // Ohne offenes Modell (Startseite beim Start, E69) gibt es nur Neu und Öffnen
   if (!project && k !== 'n' && k !== 'o') return;
   // Im Editor speichert Strg+S den Code und baut, sonst das ganze Modell als .soma-Datei
-  if (k === 's') { e.preventDefault(); if (!e.shiftKey && (e.target as HTMLElement | null)?.closest?.('#code-view')) void saveCode(); else void doSave(e.shiftKey); }
+  // Ctrl Shift S is "Save as" elsewhere, a new file while the original stays: here that is "Make a copy …"
+  if (k === 's') { e.preventDefault(); if (e.shiftKey) void doCopy(versions.previewed?.hash); else if ((e.target as HTMLElement | null)?.closest?.('#code-view')) void saveCode(); else void doSave(); }
   else if (k === 'o' && !e.shiftKey) { e.preventDefault(); void doOpen().then((ok) => { if (ok) showStart(false); }); }
   else if (k === 'n' && !e.shiftKey) { e.preventDefault(); void doNew().then(() => showStart(false)); }
   else if (k === 'b' && !e.shiftKey) { e.preventDefault(); void doBuild(); }
@@ -1653,16 +1663,50 @@ async function renderRecent(): Promise<void> {
   $('recent-list').replaceChildren(...others.map((p) => menuItem(p.name, { icon: 'cube', sub: fmtWhen(p.modified, true), onClick: () => void openProject(p.id) })));
 }
 
-$('btn-doc').addEventListener('click', () => { void renderRecent().then(() => menus.toggle($('menu-doc'), $('btn-doc'))); });
+$('btn-doc').addEventListener('click', () => {
+  // The menu says what the copy is of: the version in the preview or the model as it is now
+  $('btn-copy-label').textContent = versions.previewed ? 'Make a copy of this version …' : 'Make a copy …';
+  void renderRecent().then(() => menus.toggle($('menu-doc'), $('btn-doc')));
+});
 $('btn-new').addEventListener('click', () => void doNew());
 $('btn-new-cq').addEventListener('click', () => { menus.close(); void doNewFromCadQuery(); });
 $('btn-open').addEventListener('click', () => void doOpen());
 $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpenFolder().then((ok) => { if (ok) showStart(false); }); });
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
-$('btn-saveas').addEventListener('click', () => void doSave(true));
+$('btn-move').addEventListener('click', () => void doSave(true));
 $('btn-reveal').addEventListener('click', () => void api.project.reveal());
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
+// Make a copy (model menu): the version shown in the timeline, otherwise the model as it is now
+$('btn-copy').addEventListener('click', () => { menus.close(); void doCopy(versions.previewed?.hash); });
+
+let copying = false;
+/** "Make a copy …": a new model from this one (without `hash` as it is now, with `hash` that version), with its own history. */
+async function doCopy(hash?: string): Promise<void> {
+  if (!project || loading.active || saving || copying) return;
+  if (project.folder) { toast('This model is a folder of yours: copy the folder in the file manager and open the copy with “Open folder”.', 'info'); return; }
+  copying = true;
+  try {
+    if (!hash) {
+      // The inputs in the editor go into the copy (into the working folder, the model's file stays as it is)
+      const c = await code.saveAll();
+      if (!c.ok) { toast('Not everything in the editor could be saved (see the note in the code). So no copy was made.', 'error'); return; }
+    } else if (!(await leaveEditor('Make a copy'))) return; // the copy opens in this window
+    const r = await api.project.makeCopy(hash).catch((e: unknown) => ({ cancelled: false, opened: false, error: e instanceof Error ? e.message : String(e) }));
+    if (!r.opened) { if (r.error) toast(r.error, 'error'); return; }
+    await showCopy(r.error);
+  } finally { copying = false; }
+}
+
+/** The window has a copy now (Make a copy, or instead of saving over a file saved elsewhere). */
+async function showCopy(error?: string): Promise<void> {
+  project = await api.project.current(); // named after the copy's file
+  $('doc-name').textContent = project.name;
+  tree.setTitle(fileView.title ?? project.name);
+  void refreshSaveState();
+  if (error) toast(error, 'error');
+  else toast(`This is the copy, a new model: ${project.name}. The original stays as it was, under Recent.`, 'info');
+}
 $('btn-start').addEventListener('click', () => showStart(true));
 $('btn-home').addEventListener('click', () => showStart(true));
 // Versionsnummer (E68): neben dem Namen auf der Startseite und im Hinweis des Logos
@@ -2028,14 +2072,14 @@ function revealChat(s: ChatState): void {
   if (s === 'wait' && !chatOn) void showChat(true);
 }
 
-/**
- * The tabs of Settings > General for a model that opens, in their order, then the chosen one to the front. A command is
- * typed into a terminal in the model folder like an agent from the + menu: when it ends, the shell stays.
- */
 /** The tabs of a headless window, opened when it is shown (api.external.onShown). */
 let tabsWaiting = false;
 api.external.onShown(() => { if (tabsWaiting && project) { tabsWaiting = false; void openTabs(appSettings.settings.open); } });
 
+/**
+ * The tabs of Settings > General for a model that opens, in their order, then the chosen one to the front. A command is
+ * typed into a terminal in the model folder like an agent from the + menu: when it ends, the shell stays.
+ */
 async function openTabs(o: OpenPrefs): Promise<void> {
   const tabs = o.tabs.length ? o.tabs : DEFAULT_SETTINGS.open.tabs;
   const hasAi = tabs.some((t) => t.kind === 'ai');
@@ -2273,6 +2317,9 @@ api.fs.onEditorRequest(async (action) => {
   if (action === 'save') return { ok: (await code.saveAll()).ok };
   return { ok: await code.discardAll() };
 });
+// In the browser closing the tab asks no main process (the model stays open on the server): only text not yet saved in
+// the editor would be lost, the browser asks then (its own question, pages cannot word it)
+if (api.platform === 'web') window.addEventListener('beforeunload', (e) => { if (code.unsaved().length) e.preventDefault(); });
 // Rückfragen des Hauptprozesses (etwa „Save the model?“ beim Schließen) im Stil der App statt als weißer Dialog des Systems
 api.dialog.onShow((o) => ask(o));
 api.versions.onChanged(() => void versions.refresh());
@@ -2412,6 +2459,8 @@ if (store.get('soma.agentCollapsed') === '1') setAgentCollapsed(true);
   });
   compact.mark('agent', agentMark(lastChatState as ChatState));
 }
+// In the browser a few shortcuts are on Alt: the labels in the window say so (shortcuts.ts)
+if (api.platform === 'web') webKeys(document);
 // Die App beginnt auf der Startseite (E69), der Hauptprozess öffnet kein Modell. Nur im Testmodus öffnet er gleich eins.
 if (api.startsHome) void showStart(true);
 // Erst jetzt steht, was der Nutzer sehen soll, die Startseite liegt schon über der Oberfläche

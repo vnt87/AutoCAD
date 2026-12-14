@@ -1,4 +1,3 @@
-import { shell, type BrowserWindow, type WebContents } from 'electron';
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,6 +27,7 @@ import {
   type SkillValues,
 } from './skills';
 import { isNewerVersion } from '../shared/version';
+import { platform } from './platform';
 import { SomaAI } from './somaai';
 import { TerminalManager } from './terminals';
 import { watchProject } from './watcher';
@@ -136,9 +136,7 @@ export class ProjectController {
   /** Called when the open model changes (opened, left, saved to a file): main.ts tells external agents (bridge.ts). */
   onModel: (() => void) | null = null;
 
-  constructor(private readonly getWin: () => BrowserWindow | null, private readonly wc: WebContents) {}
-
-  private send(channel: string, ...args: unknown[]) { if (!this.wc.isDestroyed()) this.wc.send(channel, ...args); }
+  private send(channel: string, ...args: unknown[]) { platform().send(channel, ...args); }
   need(): Session { if (!this.session) throw new Error('No project open'); return this.session; }
 
   // ---- Sitzung ----------------------------------------------------------------------------------------------------
@@ -196,8 +194,8 @@ export class ProjectController {
     const folder = isFolderProject(id);
     if (folder && !fs.existsSync(dir)) { markClosed(id); throw new Error(`The folder no longer exists: ${dir}. Open it again with “Open folder” at its new place.`); }
     const builds = new BuildManager(dir);
-    const terminals = new TerminalManager(this.wc, dir);
-    const ai = new SomaAI(this.wc, dir, !!getAppState(id).aiFresh, () => patchAppState(id, { aiFresh: false }));
+    const terminals = new TerminalManager(dir);
+    const ai = new SomaAI(dir, !!getAppState(id).aiFresh, () => patchAppState(id, { aiFresh: false }));
     const git = new GitRepo(dir);
     // Ältere Projekte: Zwischenergebnisse auch aus den Commits des Agenten heraushalten. Im Ordner-Modus gehört das Repository
     // dem Nutzer, dort hält .soma/.gitignore die Zwischenergebnisse heraus
@@ -304,7 +302,7 @@ export class ProjectController {
    */
   async openFolder(given?: string): Promise<OpenResult> {
     // `given`: a known folder, e.g. the original of a component (components.ts), else the user picks one
-    const picked = given ?? await chooseFolder(this.getWin());
+    const picked = given ?? await chooseFolder();
     if (!picked) return { cancelled: true };
     const dir = path.resolve(picked);
     if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) return { cancelled: false, error: `Not a folder: ${dir}` };
@@ -325,7 +323,7 @@ export class ProjectController {
       const scripts = topLevelScripts(dir);
       if (!scripts.length) { createModel = true; entry = 'model.py'; }
       else {
-        const c = await choose(this.getWin(), {
+        const c = await choose({
           title: 'Open folder',
           message: 'Which script builds the model?',
           detail: `The folder has no model.py, but other Python scripts (${scripts.slice(0, 5).join(', ')}${scripts.length > 5 ? ' …' : ''}). ` +
@@ -335,7 +333,7 @@ export class ProjectController {
         if (c === 1) { createModel = true; entry = 'model.py'; }
         else if (c !== 0) return { cancelled: true };
         else {
-          const file = await chooseEntryScript(this.getWin(), dir);
+          const file = await chooseEntryScript(dir);
           if (!file) return { cancelled: true };
           const rel = path.relative(dir, file);
           if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) || !within(rel)) return { cancelled: false, error: 'The script must be inside the folder.' };
@@ -352,7 +350,7 @@ export class ProjectController {
       if (plan.create.length) lines.push('Creates:', ...plan.create.map((l) => `  ${l}`));
       if (plan.change.length) lines.push(...(lines.length ? [''] : []), 'Changes:', ...plan.change.map((l) => `  ${l}`), '', 'Changed files are backed up first.');
       lines.push('', 'Your other files stay as they are. SOMA does not create a Git repository or commit here.');
-      const c = await choose(this.getWin(), {
+      const c = await choose({
         title: 'Open folder',
         message: plan.change.length ? `SOMA creates and changes files in ${path.basename(dir)}.` : `SOMA creates files in ${path.basename(dir)}.`,
         detail: `${dir}\n\n${lines.join('\n')}`,
@@ -390,7 +388,7 @@ export class ProjectController {
    * inputs/, die ersetzte Vorlage in workspace-backups/. Scheitert der Import, entsteht kein Modell.
    */
   async createFromCadQuery(): Promise<CadQueryImportResult> {
-    const file = await chooseCadQueryScript(this.getWin());
+    const file = await chooseCadQueryScript();
     if (!file) return { cancelled: true, warnings: [] };
     // Import, erster Build und Startcommit dauern einige Sekunden: Das Fenster zeigt die Schritte in einer Ladeanzeige
     const step = (s: string) => this.send('project:step', { step: s, file: path.basename(file) });
@@ -482,8 +480,8 @@ export class ProjectController {
   async reveal(): Promise<void> {
     const s = this.need();
     const zip = getAppState(s.id).zipPath;
-    if (zip && fs.existsSync(zip)) shell.showItemInFolder(zip);
-    else await shell.openPath(s.dir);
+    if (zip && fs.existsSync(zip)) platform().showItemInFolder(zip);
+    else await platform().openPath(s.dir);
   }
 
   /**
@@ -501,7 +499,7 @@ export class ProjectController {
     const startDir = last && fs.existsSync(last) ? last : documentsDir();
     const modelName = safeFileName(readProjectJson(s.id)?.name ?? 'Model');
     const single = !!part || assembly;
-    const target = await chooseExportTarget(this.getWin(), part
+    const target = await chooseExportTarget(part
       ? { kind: 'file', title: `Export “${part}”`, defaultPath: path.join(startDir, `${safeFileName(part)}.${format}`), ext: format }
       : assembly
         ? { kind: 'file', title: 'Export the model as one STEP file', defaultPath: path.join(startDir, `${modelName}.step`), ext: 'step' }
@@ -531,7 +529,7 @@ export class ProjectController {
       // Beim Einzelexport hat der Speichern-Dialog für die Hauptdatei schon gefragt, alles andere fragt die App
       const exists = plan.filter(([, d], i) => !(single && i === 0) && fs.existsSync(d)).map(([, d]) => path.basename(d));
       if (exists.length) {
-        const c = await choose(this.getWin(), {
+        const c = await choose({
           title: 'Export', message: exists.length === 1 ? 'This file already exists in the folder:' : `These ${exists.length} files already exist in the folder:`,
           detail: `${exists.slice(0, 10).join('\n')}${exists.length > 10 ? `\n… and ${exists.length - 10} more` : ''}`, buttons: ['Replace', 'Cancel'],
         });
@@ -568,7 +566,7 @@ export class ProjectController {
       const folder = res.mode === 'folder';
       const last = getAppState(s.id).exportDir;
       const startDir = last && fs.existsSync(last) ? last : documentsDir();
-      const target = await chooseExportTarget(this.getWin(), folder
+      const target = await chooseExportTarget(folder
         ? { kind: 'dir', title: `Choose a folder for the CadQuery model (a folder “${name}” is created in it)`, defaultPath: startDir }
         : { kind: 'file', title: 'Export as CadQuery script', defaultPath: path.join(startDir, `${name}.py`), ext: 'py', label: 'CadQuery script' });
       if (!target) return { ok: false, files: [], cancelled: true };
@@ -587,7 +585,7 @@ export class ProjectController {
       // Für die Hauptdatei hat der Speichern-Dialog schon gefragt, alles andere fragt die App
       const exists = plan.filter(([, d], i) => !(!folder && i === 0) && fs.existsSync(d)).map(([, d]) => path.relative(path.dirname(dest), d));
       if (exists.length) {
-        const c = await choose(this.getWin(), {
+        const c = await choose({
           title: 'Export as CadQuery', message: exists.length === 1 ? 'This file already exists:' : `These ${exists.length} files already exist:`,
           detail: `${exists.slice(0, 10).join('\n')}${exists.length > 10 ? `\n… and ${exists.length - 10} more` : ''}`, buttons: ['Replace', 'Cancel'],
         });
@@ -617,7 +615,7 @@ export class ProjectController {
     const app = getAppState(s.id);
     const startDir = app.exportDir && fs.existsSync(app.exportDir) ? app.exportDir : documentsDir();
     const pj = readProjectJson(s.id);
-    const target = await chooseExportTarget(this.getWin(), {
+    const target = await chooseExportTarget({
       kind: 'file', title: 'Export the model as a ZIP', defaultPath: path.join(startDir, `${safeFileName(pj?.name ?? 'Model')}.zip`), ext: 'zip', label: 'ZIP',
     });
     if (!target) return { ok: false, files: [], cancelled: true };
@@ -626,7 +624,7 @@ export class ProjectController {
       return { ok: false, files: [], error: 'This is the model’s own file. Choose another name for the ZIP.' };
     }
     if (dest !== target && fs.existsSync(dest)) {
-      const c = await choose(this.getWin(), { title: 'Export', message: `${path.basename(dest)} already exists. Replace it?`, detail: dest, buttons: ['Replace', 'Cancel'] });
+      const c = await choose({ title: 'Export', message: `${path.basename(dest)} already exists. Replace it?`, detail: dest, buttons: ['Replace', 'Cancel'] });
       if (c !== 0) return { ok: false, files: [], cancelled: true };
     }
     const warnings: string[] = [];
@@ -660,12 +658,16 @@ export class ProjectController {
    * Speichern: Snapshot im Verlauf, dann die Modelldatei (.soma, eine ZIP, E79). Fragt beim ersten Mal nach dem Ort. Ein
    * Modell, das bisher in einer ZIP steckte (ältere Fassung, geöffnete ZIP), wird einmal mit Rückfrage als .soma daneben
    * gespeichert. Die ZIP bleibt unverändert.
+   * `move`: "Rename or move …" asks for a new name or place. The model stays the same (same id, history and chats) and
+   * lives in the new file from then on, its previous file goes into the backups (retirePrevious). An external agent
+   * naming another file (`target`, E113) does the same.
    */
-  async save(saveAs = false, target?: string): Promise<SaveResult> {
+  async save(move = false, target?: string): Promise<SaveResult> {
     const s = this.need();
     if (s.folder) return { cancelled: false, error: 'This model is a folder: its files are saved in place. Export › Everything as ZIP makes a copy as a file.' };
     const app = getAppState(s.id);
-    let zipPath = saveAs ? undefined : app.zipPath;
+    const before = app.zipPath; // the file until now, for a move
+    let zipPath = move ? undefined : app.zipPath;
     // An external agent names the file (E113): no file dialog, but replacing another file still asks the user
     let named = false;
     if (target !== undefined) {
@@ -674,7 +676,7 @@ export class ProjectController {
       if (!fs.existsSync(path.dirname(t))) return { cancelled: false, error: `The folder does not exist: ${path.dirname(t)}` };
       if (!app.zipPath || !samePath(t, app.zipPath)) {
         if (fs.existsSync(t)) {
-          const c = await choose(this.getWin(), {
+          const c = await choose({
             title: 'Save model', message: `${path.basename(t)} already exists. Replace it?`, detail: `An external agent wants to save this model there.
 
 ${t}`, buttons: ['Replace', 'Cancel'],
@@ -699,12 +701,12 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       const name = `${safeFileName(pj?.name ?? 'Model')}${MODEL_EXT}`;
       // Vorschlag: neben der bisherigen Datei, sonst in Dokumente
       const suggest = legacy ? modelPath(legacy) : prev && fs.existsSync(path.dirname(prev)) ? path.join(path.dirname(prev), name) : name;
-      const chosen = await choosePath(this.getWin(), 'save', suggest);
+      const chosen = await choosePath('save', suggest, move ? 'Rename or move model' : 'Save model');
       if (!chosen) return { cancelled: true };
       zipPath = modelPath(chosen);
       // Den Namen mit .soma hat der Dialog nicht gesehen: eine vorhandene Datei nicht ohne Rückfrage ersetzen
       if (zipPath !== chosen && fs.existsSync(zipPath)) {
-        const c = await choose(this.getWin(), {
+        const c = await choose({
           title: 'Save model', message: `${path.basename(zipPath)} already exists. Replace it?`, detail: zipPath, buttons: ['Replace', 'Cancel'],
         });
         if (c !== 0) return { cancelled: true };
@@ -717,16 +719,21 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       const other = 'error' in read ? null : read.info;
       const changed = other && (other.id !== s.id || (other.head ?? null) !== (app.savedHead ?? null));
       if ('error' in read || changed) {
-        const c = await choose(this.getWin(), {
+        const c = await choose({
           title: 'Save model',
           message: 'error' in read
             ? `${path.basename(zipPath)} cannot be read right now, so SOMA cannot check whether it was saved elsewhere. Replace it with your version?`
             : `${path.basename(zipPath)} was saved elsewhere since you opened or saved it here (another computer?). Replace it with your version?`,
-          detail: `${zipPath}\n\nReplace: the file there now is kept as a backup. Save as: your version goes into a new file, the other one stays.` +
+          detail: `${zipPath}\n\nReplace: the file there now is kept as a backup. Make a copy: your version becomes a new model with a file of its own, the other one stays as it is.` +
             ('error' in read ? `\nReason: ${read.error}` : other?.savedAt ? `\nThe other version was saved ${new Date(other.savedAt).toLocaleString()}.` : ''),
-          buttons: ['Replace', 'Save as …', 'Cancel'],
+          buttons: ['Replace', 'Make a copy …', 'Cancel'],
         });
-        if (c === 1) return this.save(true);
+        if (c === 1) {
+          // Not "save under another name": that file would be a second one of the same model (same id), and the next
+          // look at either of them would compare the two again
+          const r = await this.makeCopy();
+          return { cancelled: r.cancelled, error: r.error, copied: !!r.opened };
+        }
         if (c !== 0) return { cancelled: true };
         try {
           const dir = path.join(backupsDir(), `${s.id}-file-${new Date().toISOString().replace(/[:.]/g, '-')}`);
@@ -769,10 +776,12 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       }
       const r = await saveProjectZip(s.dir, zipPath, info);
       patchAppState(s.id, { zipPath, savedHead: head, savedAt: Date.now() });
+      // Moved: the previous file would stay behind as a second file of the same model
+      const previous = (move || named) && before ? await this.retirePrevious(s.id, before, zipPath, app.savedHead ?? null) : undefined;
       this.send('save:state', await this.saveState());
       this.send('versions:changed');
       this.onModel?.();
-      return { cancelled: false, zipPath, snapshot, files: r.files, bytes: r.bytes, warnings };
+      return { cancelled: false, zipPath, snapshot, files: r.files, bytes: r.bytes, warnings, ...(previous ? { previous } : {}) };
     } catch (e) {
       return { cancelled: false, error: `Saving failed: ${e instanceof Error ? e.message : String(e)}` };
     } finally {
@@ -783,7 +792,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
   // ---- Öffnen -----------------------------------------------------------------------------------------------------
 
   async openZip(): Promise<OpenResult> {
-    const picked = await choosePath(this.getWin(), 'open', '');
+    const picked = await choosePath('open', '');
     if (!picked) return { cancelled: true };
     return this.openZipFile(picked);
   }
@@ -812,7 +821,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
 
     // Die Datei ist ein Export eines geöffneten Ordners: den Ordner nie ersetzen, nur ihn öffnen
     if (isFolderProject(id)) {
-      const c = await choose(this.getWin(), {
+      const c = await choose({
         title: 'Open model', message: 'This file is a copy of a model you opened as a folder.',
         detail: `The folder: ${dir}\nSOMA does not replace a folder of yours with a file. To work on the file separately, open it on another computer or move the folder first.`,
         buttons: ['Open the folder', 'Cancel'],
@@ -845,7 +854,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     else if (info?.head && wsHead && (await git.isAncestor(info.head, wsHead))) why = 'The working folder is newer than the file.';
     else if (info?.head && wsHead && (await git.isAncestor(wsHead, info.head))) why = 'The file is newer than the working folder.';
     else why = 'The working folder and the file have different versions.';
-    const choice = await choose(this.getWin(), {
+    const choice = await choose({
       title: 'Working folder and file differ',
       message: `${elsewhere ? `${path.basename(zipPath)} was saved elsewhere since you last worked on it here (another computer, or a copy). ` : ''}${why} What do you want to open?`,
       detail: 'Keep current work: the model opens as it is on this computer.\n' +
@@ -866,6 +875,133 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     patchAppState(id, { aiFresh: true });
     await this.open(id);
     return { cancelled: false, opened: true };
+  }
+
+  /**
+   * "Make a copy …": a new model from this one. Asks for its name (a file dialog, "<name> copy.soma" next to the model's
+   * file suggested). Without `hash` the copy is the model as it is now, changes not saved yet included; with `hash` it is
+   * that version from the history. The original is never changed, neither its file nor its history: a copy is no reason
+   * to save it, and when its file was saved elsewhere (save() offers a copy then), saving it is just what must not
+   * happen. The copy gets a new id (with the same id SOMA would take it for the same model) and a history of its own
+   * that starts with one commit.
+   */
+  async makeCopy(hash?: string): Promise<OpenResult> {
+    const s = this.need();
+    if (s.folder) return { cancelled: false, error: 'This model is a folder of yours: copy the folder in the file manager and open the copy with “Open folder”.' };
+    if (hash !== undefined && !/^[0-9a-f]{7,40}$/.test(hash)) return { cancelled: false, error: 'Invalid version' };
+    if (hash !== undefined && !(await s.git.run(['cat-file', '-e', `${hash}^{commit}`])).ok) return { cancelled: false, error: 'This version is not in the history (any more).' };
+    const name = readProjectJson(s.id)?.name ?? 'Model';
+    const ofFile = getAppState(s.id).zipPath; // the file of this model, if it has one
+    // The name first: packing may wait for a build
+    const stem = ofFile && fs.existsSync(path.dirname(ofFile))
+      ? path.join(path.dirname(ofFile), path.basename(ofFile, path.extname(ofFile)))
+      : path.join(documentsDir(), safeFileName(name));
+    let suggest = `${stem} copy${MODEL_EXT}`;
+    for (let n = 2; fs.existsSync(suggest); n++) suggest = `${stem} copy ${n}${MODEL_EXT}`;
+    const chosen = await choosePath('save', suggest, 'Make a copy: name of the new model');
+    if (!chosen) return { cancelled: true };
+    const target = modelPath(chosen);
+    if (ofFile && samePath(target, ofFile)) return { cancelled: false, error: 'That is the file of this model. Pick another name for the copy.' };
+    // The dialog asked about the name it saw; one with .soma added it did not see
+    if (target !== chosen && fs.existsSync(target)) {
+      const c = await choose({ title: 'Make a copy', message: `${path.basename(target)} already exists. Replace it?`, detail: target, buttons: ['Replace', 'Cancel'] });
+      if (c !== 0) return { cancelled: true };
+    }
+    const source = path.join(os.tmpdir(), `soma-copy-${randomUUID()}.zip`);
+    try {
+      if (hash === undefined) {
+        // Like Save and Export: the current result, and no build while packing
+        if (!s.builds.busy && buildIsStale(s.dir)) s.builds.start('before making a copy');
+        await s.builds.whenIdle();
+        const release = s.builds.hold();
+        try {
+          try { writeResultsIndex(s.dir); } catch (e) { console.warn('[soma] Could not write the list of analyses:', e); }
+          // Without the history: the copy starts its own
+          await saveProjectZip(s.dir, source, { savedAt: new Date().toISOString(), head: null, id: s.id, name }, false);
+        } finally { release(); }
+      } else {
+        // That version's files, straight from Git: the working folder and the history of this model stay untouched
+        const a = await s.git.run(['archive', '--format=zip', '-o', source, hash]);
+        if (!a.ok) return { cancelled: false, error: `The version could not be read: ${(a.err || a.out).trim().slice(0, 300)}` };
+      }
+      return await this.openCopy(source, target, name, hash);
+    } catch (e) {
+      return { cancelled: false, error: `The copy could not be made: ${e instanceof Error ? e.message : String(e)}` };
+    } finally {
+      fs.rmSync(source, { force: true });
+    }
+  }
+
+  /** The copy in `source` (a model file) becomes a new model with its file at `target`, open in this window. */
+  private async openCopy(source: string, target: string, name: string, hash?: string): Promise<OpenResult> {
+    const id = randomUUID();
+    const dir = await extractProject(source, id);
+    const file = path.join(dir, '.soma', 'project.json');
+    let pj: Record<string, unknown>;
+    try { pj = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>; } catch {
+      fs.rmSync(dir, { recursive: true, force: true });
+      throw new Error('.soma/project.json is missing or unreadable in it');
+    }
+    fs.writeFileSync(file, `${JSON.stringify({ ...pj, id, name: path.basename(target, MODEL_EXT), created: new Date().toISOString() }, null, 2)}\n`);
+    // The copy starts its own history: the files as they are now, in one first commit (a new repository, like a new model)
+    fs.rmSync(path.join(dir, '.git'), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    try { await new GitRepo(dir).init(`Copy of “${name}”${hash ? ` (version ${hash.slice(0, 7)})` : ''}`); } catch (e) {
+      console.error('[soma] Could not create the Git history of the copy:', e); // usable without, the project check reports it
+    }
+    // Only now, with the copy ready, the file at the target is replaced. Never silently: it goes into the backups
+    let replaced: string | null = null;
+    if (fs.existsSync(target)) {
+      try {
+        const bdir = path.join(backupsDir(), `copy-replaced-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+        fs.mkdirSync(bdir, { recursive: true });
+        replaced = path.join(bdir, path.basename(target));
+        fs.copyFileSync(target, replaced); // not rename: the file may be on another drive
+        fs.rmSync(target);
+      } catch (e) {
+        await discardWorkspace(id);
+        throw new Error(`the file there could not be backed up, nothing was replaced (${e instanceof Error ? e.message : String(e)})`);
+      }
+    }
+    // The copy's file is its first save: until then it counts as unsaved, and it is never discarded as untouched
+    patchAppState(id, { zipPath: target }); // also the second copy of the project state (E27)
+    const inBackups = replaced ? ` The file that was at ${target} is in the backups: ${replaced}` : '';
+    try { await this.open(id); } catch (e) { throw new Error(`${e instanceof Error ? e.message : String(e)}.${inBackups}`); }
+    const r = await this.save();
+    return { cancelled: false, opened: true, error: r.error ? `${r.error}${inBackups}` : undefined };
+  }
+
+  /**
+   * After "Rename or move …": the model's previous file goes into the backups, so no second file of the same model (the
+   * same id) stays behind, which opening later would take for an older version of it. Only while it still holds what
+   * this computer saved or loaded: one saved elsewhere since (another computer) may hold work that is nowhere else, it
+   * stays where it is. Copied, not renamed: the backups may be on another drive.
+   */
+  private async retirePrevious(id: string, prev: string, now: string, savedHead: string | null): Promise<SaveResult['previous']> {
+    if (!isModelFile(prev) || samePath(prev, now) || !fs.existsSync(prev)) return undefined;
+    const name = path.basename(prev);
+    const read = await zipInfoOf(prev);
+    const info = 'error' in read ? null : read.info;
+    if (!info) return { path: prev, kept: `SOMA cannot tell whether ${name} holds anything that is not in this model, so it stays where it is: ${prev}` };
+    if (info.id !== id) return { path: prev, kept: `${name} holds another model now, so it stays where it is: ${prev}` };
+    if ((info.head ?? null) !== savedHead) {
+      return { path: prev, kept: `${name} was saved elsewhere since you opened or saved it here (another computer?), so it stays where it is: ${prev}` };
+    }
+    const stamp = fileStamp(prev);
+    const dir = path.join(backupsDir(), `${id}-moved-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      const backup = path.join(dir, name);
+      fs.copyFileSync(prev, backup);
+      // Written while it was being copied (a sync, another computer): the backup is not what is in it now
+      if (fileStamp(prev) !== stamp) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        return { path: prev, kept: `${name} changed while SOMA moved it, so it stays where it is: ${prev}` };
+      }
+      fs.rmSync(prev);
+      return { path: prev, backup };
+    } catch (e) {
+      return { path: prev, kept: `${name} could not be moved to the backups (${e instanceof Error ? e.message : String(e)}), so it stays where it is: ${prev}` };
+    }
   }
 
   // ---- Verlauf ----------------------------------------------------------------------------------------------------
@@ -1018,7 +1154,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     if (s.folder) return { cancelled: false, error: 'SOMA does not restore versions in a folder you opened. Use Git or your agent for that.' };
     const commit = (await s.git.log()).find((c) => c.hash === hash);
     if (!commit) return { cancelled: false, error: 'This version no longer exists in the history.' };
-    const c = await choose(this.getWin(), {
+    const c = await choose({
       title: 'Restore version',
       message: `Restore “${commit.subject}” (${commit.short})?`,
       detail: 'The files of this version are copied into the working folder and added to the history as a new version. ' +
@@ -1109,7 +1245,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
         name = `${safeFileName(one!.name)}.${ext}`;
       }
       if (!fs.existsSync(src)) return { ok: false, files: [], error: `${path.basename(src)} is missing. Rebuild the drawings.` };
-      const target = await chooseExportTarget(this.getWin(), { kind: 'file', title: kind === 'set' ? 'Export all sheets as one PDF' : `Export “${one!.name}”`,
+      const target = await chooseExportTarget({ kind: 'file', title: kind === 'set' ? 'Export all sheets as one PDF' : `Export “${one!.name}”`,
         defaultPath: path.join(startDir, name), ext, label: ext.toUpperCase() });
       if (!target) return { ok: false, files: [], cancelled: true };
       const dest = path.extname(target) ? target : `${target}.${ext}`;
@@ -1118,7 +1254,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       return { ok: true, files: [dest], target: dest, warnings };
     }
     // Ordner: je Blatt PDF, DXF oder beides
-    const target = await chooseExportTarget(this.getWin(), { kind: 'dir', title: 'Choose a folder for the drawings', defaultPath: startDir });
+    const target = await chooseExportTarget({ kind: 'dir', title: 'Choose a folder for the drawings', defaultPath: startDir });
     if (!target) return { ok: false, files: [], cancelled: true };
     const plan: [string, string][] = [];
     const missing: string[] = [];
@@ -1134,7 +1270,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     if (!plan.length) return { ok: false, files: [], error: 'There is no file to export. Rebuild the drawings.', warnings };
     const exists = plan.filter(([, d]) => fs.existsSync(d)).map(([, d]) => path.basename(d));
     if (exists.length) {
-      const c = await choose(this.getWin(), {
+      const c = await choose({
         title: 'Export', message: exists.length === 1 ? 'This file already exists in the folder:' : `These ${exists.length} files already exist in the folder:`,
         detail: `${exists.slice(0, 10).join('\n')}${exists.length > 10 ? `\n… and ${exists.length - 10} more` : ''}`, buttons: ['Replace', 'Cancel'],
       });
@@ -1371,7 +1507,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     const st = await this.saveState();
     if (!st.unsaved && !editor.dirty.length) return true;
     const inEditor = editor.dirty.length ? `Not yet saved in the editor: ${editor.dirty.join(', ')}. ` : '';
-    const c = await choose(this.getWin(), {
+    const c = await choose({
       title: 'Quit SOMA',
       message: 'The model has unsaved changes.',
       detail: `${inEditor}Your current work stays on this computer, the start page shows it among the recent models. The model file is only updated when you save.`,
@@ -1399,7 +1535,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
     const dir = projectDir(id);
     // Ein geöffneter Ordner gehört dem Nutzer: nur aus der Liste nehmen, der Ordner bleibt
     if (isFolderProject(id)) {
-      const c = await choose(this.getWin(), {
+      const c = await choose({
         title: 'Remove model', message: `Remove “${readProjectJson(id)?.name ?? path.basename(dir)}” from the list?`,
         detail: `The folder stays as it is: ${dir}\n“Open folder” brings it back.`, buttons: ['Remove', 'Cancel'],
       });
@@ -1415,7 +1551,7 @@ ${t}`, buttons: ['Replace', 'Cancel'],
       const zip = app.zipPath && fs.existsSync(app.zipPath) ? app.zipPath : null;
       const inZip = !!zip && !!st && !st.dirty && st.head === (app.savedHead ?? null);
       const where = 'The working folder on this computer goes to the Recycle Bin, where it can be restored.';
-      const c = await choose(this.getWin(), {
+      const c = await choose({
         title: 'Remove model',
         message: inZip ? `Remove “${name}” from this computer?` : zip ? `“${name}” has changes that are not in the saved file.` : `“${name}” was never saved.`,
         detail: inZip ? `${where} The model file stays (${zip}), opening it brings the model back.`
