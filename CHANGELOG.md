@@ -8,6 +8,10 @@ the version is bumped.
 
 ### Added
 
+- Rust app: the Section, Explode, Selection and Measure panels, the build error card and the banners of an older version or a project file are drawn by the app and float anywhere in the window, over the 3D view, the side panels, the code and the chat (Windows; a hole is cut in the 3D view's window under each panel). Drag a panel by its header, double-click the header to put it back. The tools themselves still run in the 3D view.
+- Rust app: the model menu of LazyCAD AI opens before the first message (it starts LazyCAD AI for the list), and LazyCAD AI starts from a normal launch: it finds pi and its permission extension in the installation instead of needing `SOMA_PI` and `SOMA_PI_GUARD`.
+- Rust app: agents installed after the desktop started (Claude Code, OpenCode, Codex) are found: the app adds the current PATH from the registry to its own at start (Windows).
+- Rust app: the Settings window has a sidebar, cards per section, switches for on/off settings, segmented choices and a list for the tabs of the agent area; it scrolls, and long texts wrap.
 - The Rust app is renamed LazyCAD (interface, window title, installers, README) and has a new icon: an orange cube with a sleepy "z" (`rust/scripts/make-icon.py`). The `.soma` format, the `soma` command and library, the `SOMA_*` environment variables, the crate names and the `SOMA-rs` data folder keep their names so that existing models and tools keep working. The Electron app in `app/` is unchanged
 - Rust app: light mode next to dark mode, switched instantly from the sun/moon button in the top bar or under Settings, General, Appearance (two modes only, no "follow the system"). It covers the shell, the terminal, the menus and the 3D viewer
 - Rust app: Vietnamese interface (about 820 texts), switched instantly with the EN/VI button in the top bar or in Settings. The chosen theme and language are remembered
@@ -17,11 +21,14 @@ the version is bumped.
 
 ### Changed
 
+- pi (the agent of LazyCAD AI) is upgraded from 1.6.0 to 1.10.0, which brings GPT-6.3 Astra. It is the new default model after signing in with ChatGPT (GPT-6.3 Astra has no "off" effort).
 - "Save as …" is now "Rename or move …", which says what it always did: the model stays the same (its history, its SOMA AI conversations, its place under Recent) and lives in the new file from then on. Its previous file now goes into SOMA's backups (Settings > Storage > Backups), so no second file of the same model stays behind; if it was saved on another computer in the meantime, it stays where it is. For a separate version, use "Make a copy …". Ctrl Shift S, the usual shortcut for "Save as", makes a copy. External agents that save under another path (`soma mcp`, `soma app save --path`) rename or move the file the same way.
 - When the model file was saved on another computer, Save offers "Make a copy …" instead of "Save as …": your version becomes a new model with a file of its own, and the other version stays in the file.
 
 ### Fixed
 
+- Rust app, Windows: "Sign in with ChatGPT" and "with GitHub Copilot" opened the sign-in page cut off at the first `&` (OpenAI answered "Invalid authorize request"). The browser is now started without `cmd`.
+- Rust app: Settings, LazyCAD AI showed the About page (the tab list said "SOMA AI", the page code "LazyCAD AI"), so the sign-in buttons never appeared. Messages that still said "SOMA AI" say "LazyCAD AI".
 - External agents: a render that takes longer than 15 minutes (a long video) in a SOMA without a window (headless) is no longer cut off. The window counted the render as no work and ended itself as unused.
 - Linux: after saving a file in the editor, later changes to it by the agent or another program went unnoticed: no automatic build, the editor kept the old text. The app now watches each folder of the model itself (Node watches file by file on Linux and lost a file replaced on saving).
 
