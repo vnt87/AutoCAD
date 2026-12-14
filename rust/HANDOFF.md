@@ -1,10 +1,11 @@
 # Handoff: SOMA on Rust and GPUI
 
 > **2026-12-14:** this handoff is from the macOS session and its section 4 is superseded. The current state: `audit.md`
-> (re-checked against the code, 96.0 percent weighted), `MAP.md`, the `ROADMAP.md` status table (2026-12-14) and
-> `ISSUES.md` I-040 (the first Windows pass: build, workspace tests and the self test are green there; four fixes;
-> the doc reconciliation and the Windows run are done). What is open: the visual pass (I-013), Linux, the CI run,
-> the video encode, FEM/CalculiX, the sign-in flow with a real Node, and the packaging.
+> (re-checked against the code, 96.5 percent weighted), `MAP.md`, the `ROADMAP.md` status table (2026-12-14) and
+> `ISSUES.md` I-040/I-041 (the first Windows pass: build, workspace tests and the self test are green there; the doc
+> reconciliation, the Windows run and the visual pass are done — the viewer needed `GPUI_DISABLE_DIRECT_COMPOSITION`
+> on Windows, and Esc on the start page is fixed). What is open: Linux, the CI run, the video encode, FEM/CalculiX,
+> the sign-in flow with a real Node, and the packaging.
 
 For the next agent. Written 2026-12-03 at the end of a long session. Read this first, then `DECISIONS.md` (ADR-001 to ADR-008),
 `ISSUES.md` (every open problem, I-001 to I-022), `ROADMAP.md` (phases and status table), `MAP.md` (units) and `parity.md`
@@ -88,11 +89,12 @@ point picking, markup (PNG filed in `.soma/feedback/`).
 - `cargo check -p soma-core --tests --target x86_64-pc-windows-gnu` passes (needs `rustup target add x86_64-pc-windows-gnu`).
 
 ### NOT verified
-- Nobody has looked at the app on screen. `screencapture -x` of the whole screen captured the user's private chat once (deleted, told
-  the user). `screencapture -l <windowid>` fails with "could not create image from window" (no screen recording permission). Never
-  take full-screen captures again. Ask the user to look, or have them grant permission to their terminal.
-- Windows and Linux: nothing has run. The CI workflow has never run.
-- Layout, colors, the compact layout, every panel's looks, keyboard focus behavior.
+- ~~Nobody has looked at the app on screen.~~ **Done 2026-12-14** (I-041): the visual pass captures the window with
+  `CopyFromScreen` (no screen-recording permission needed on Windows) — `rust/target/visualpass.ps1`, shots under
+  `shots/`. The shell, the start page, the compact layout and the agent area look right; the viewer needed the
+  DirectComposition fix. On macOS the old `screencapture` problem remains (never take full-screen captures again).
+- Windows: run and seen (I-040/I-041). Linux: nothing has run. The CI workflow has never run.
+- The parameters panel's looks were seen only in the compact More tab; keyboard focus behavior is untested.
 
 ## 3. How to work here
 
@@ -249,7 +251,7 @@ The parameters panel is built (`app/src/app/params_panel.rs`, I-026) but nobody 
 ZIP times are UTC (I-012). Git uses the system `git` (I-011). The warm Python process is not ported (I-015).
 
 ## 5. Suggested order for the next session
-1. Ask the user to run `cargo run -p soma-app` and tell what looks wrong; fix visible problems first (nobody has seen it).
+1. (done: the visual pass on Windows, I-041 — the app has been seen; fix what the maintainer spots next.)
 2. (done: Parameters panel and `evalNumber`, look at it in a window.)
 3. A: exact measuring. 4. B: STEP/mesh preview and version preview. 5. C: animation playback. 6. E: sign-in.
 7. H: bundle Python and Node, sign, then Windows and Linux.

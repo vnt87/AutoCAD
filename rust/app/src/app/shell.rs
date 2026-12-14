@@ -772,7 +772,14 @@ impl SomaApp {
 
     /// The start page, when no model is open or the logo was clicked (start_ui.rs).
     pub(super) fn start_page(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        self.start_page_ui(cx)
+        // The start page carries its own focus and key context: the Esc binding ("StartPage",
+        // shortcuts.rs) goes back to the model from here, and the focus makes the context reach
+        // the key dispatch (seen broken 2026-12-14: Esc did nothing on the start page).
+        div()
+            .key_context("StartPage")
+            .track_focus(&self.keys.start_focus)
+            .child(self.start_page_ui(cx))
+            .into_any_element()
     }
 
     /// The agent column: the SOMA AI chat of the open model.

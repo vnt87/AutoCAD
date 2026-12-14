@@ -15,6 +15,14 @@ use gpui::{
 use gpui_component::Root;
 
 fn main() {
+    // gpui renders through a DirectComposition visual on Windows, which covers the native webview
+    // child window (the 3D viewer) instead of letting DWM composite it on top; the ordinary window
+    // swap chain composites correctly (seen 2026-12-14, the viewer stayed invisible without it).
+    #[cfg(windows)]
+    // SAFETY: before any thread starts, so no other thread reads the environment yet.
+    unsafe {
+        std::env::set_var("GPUI_DISABLE_DIRECT_COMPOSITION", "1")
+    };
     Application::new()
         .with_assets(icons::Assets)
         .run(|cx: &mut App| {

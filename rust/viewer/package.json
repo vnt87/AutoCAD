@@ -9,6 +9,7 @@
     "cards-css": "node scripts/extract-cards-css.mjs"
   },
   "dependencies": {
+    "mediabunny": "^1.66.7",
     "three": "^0.180.0",
     "three-mesh-bvh": "^0.9.18"
   },
