@@ -183,9 +183,9 @@ impl SomaApp {
         self.ext_selftest_after_load(cx);
     }
 
-    /// Development self test (`SOMA_SELFTEST`): after the model loaded, measure through the real service; then look at a
-    /// STEP file of the project in the viewer and measure there; then read the cards and go back. Every step is logged
-    /// by `poll_viewer` (it logs each event of the viewer).
+    /// Development self test (`SOMA_SELFTEST`): after the model loaded, drag the section card by its header; then
+    /// measure through the real service; then look at a STEP file of the project in the viewer and measure there;
+    /// then read the cards and go back. Every step is logged by `poll_viewer` (it logs each event of the viewer).
     fn ext_selftest_after_load(&self, cx: &mut Context<Self>) {
         // the UI self tests (compact, history) drive the viewer themselves
         if self.selftest_log.is_none() || std::env::var_os("SOMA_SELFTEST_UI").is_some() {
@@ -196,10 +196,11 @@ impl SomaApp {
             (st.selftest, st.showing.clone())
         };
         let demo = viewer::ViewerMessage::Raw(json!({"type": "measure_demo"}));
+        let cards = viewer::ViewerMessage::Raw(json!({"type": "cards_demo"}));
         match (stage, showing) {
             (0, Showing::Model) => {
                 state().selftest = 1;
-                self.ext_send(cx, demo);
+                self.ext_send(cx, cards);
             }
             (2, Showing::File { .. }) => {
                 state().selftest = 3;
@@ -212,19 +213,23 @@ impl SomaApp {
     fn ext_selftest_op(&mut self, op: &str, cx: &mut Context<Self>) {
         let stage = state().selftest;
         match (op, stage) {
-            ("selftest_result", 1) => {
+            ("cards_demo", 1) => {
                 state().selftest = 2;
+                self.ext_send(cx, viewer::ViewerMessage::Raw(json!({"type": "measure_demo"})));
+            }
+            ("selftest_result", 2) => {
+                state().selftest = 3;
                 self.view_project_file("output/model.step", cx);
             }
-            ("selftest_result", 3) => {
-                state().selftest = 4;
+            ("selftest_result", 4) => {
+                state().selftest = 5;
                 self.ext_send(
                     cx,
                     viewer::ViewerMessage::Raw(json!({"type": "extras_state"})),
                 );
             }
-            ("selftest_state", 4) => {
-                state().selftest = 5;
+            ("selftest_state", 5) => {
+                state().selftest = 6;
                 self.viewer_back_to_model(cx);
             }
             _ => {}
@@ -354,8 +359,8 @@ impl SomaApp {
                     this.restore_version(hash.clone(), window, cx)
                 });
             }
-            // the measure tool found the model rebuilt outside the app: load the newest build again
-            "selftest_result" | "selftest_state" => {
+            // the self test's steps: the measure result, the cards report, the cards state
+            "selftest_result" | "selftest_state" | "cards_demo" => {
                 self.ext_selftest_op(msg["op"].as_str().unwrap_or(""), cx)
             }
             "reload_model" => {

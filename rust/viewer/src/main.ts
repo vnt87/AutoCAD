@@ -269,6 +269,46 @@ async function markupDemo(): Promise<void> {
   await sendMarkup();
 }
 
+/**
+ * Drag without a mouse, for the self test: the section card goes by its header, stays where it is dropped and goes
+ * back into the stack with a double-click (makeCardsDraggable in ui.ts). A former drag does not matter: the card is
+ * put back first, then the drag is measured against that place. In a narrow viewer the card fills the stack width,
+ * so the drag goes as far as the room the clamp allows and the report says how much room there was.
+ */
+async function cardsDemo(): Promise<void> {
+  const card = $('section-card');
+  sectionTool.setActive(true);
+  await new Promise((r) => setTimeout(r, 150)); // the card shows and lays out
+  const hd = card.querySelector('.mc-hd') as HTMLElement;
+  hd.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  const b = card.getBoundingClientRect();
+  const v = $('viewer').getBoundingClientRect();
+  const M = 8; // the margin the clamp keeps (ui.ts)
+  const roomX = Math.max(0, v.right - M - b.width - b.left);
+  const roomY = Math.max(0, b.top - (v.top + M));
+  const dx = Math.min(90, roomX), dy = -Math.min(60, roomY);
+  const x = b.left + 60, y = b.top + b.height / 2;
+  const fire = (type: string, cx: number, cy: number) =>
+    hd.dispatchEvent(new PointerEvent(type, { clientX: cx, clientY: cy, bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 7, isPrimary: true }));
+  fire('pointerdown', x, y);
+  fire('pointermove', x + dx, y + dy);
+  fire('pointerup', x + dx, y + dy);
+  const a = card.getBoundingClientRect();
+  hd.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  const back = card.getBoundingClientRect();
+  const r1 = (n: number) => Math.round(n);
+  post({
+    type: 'ext', op: 'cards_demo',
+    ok: r1(a.left - b.left) === r1(dx) && r1(a.top - b.top) === r1(dy)
+      && r1(back.left - b.left) === 0 && r1(back.top - b.top) === 0 && card.style.transform === '',
+    moved: { left: r1(a.left - b.left), top: r1(a.top - b.top) },
+    want: { left: r1(dx), top: r1(dy) },
+    viewer: { width: r1(v.width), height: r1(v.height) },
+    back: { left: r1(back.left - b.left), top: r1(back.top - b.top) },
+  });
+  sectionTool.setActive(false);
+}
+
 function stats() {
   const rows = viewer.partList();
   const ex = viewer.explodeState();
@@ -322,6 +362,7 @@ const soma = {
       case 'navigation': viewer.setNavigation(m.preset && NAV_PRESETS.some((p) => p.id === m.preset) ? m.preset : presetOf(m.bindings), !!m.invertZoom); break;
       case 'markup': if (m.on) startMarkup(); else markup.close(); break;
       case 'markup_demo': void markupDemo(); break;
+      case 'cards_demo': void cardsDemo(); break;
       case 'stats': post({ type: 'stats', stats: stats() }); break;
       // `screenshot` of an external agent: the 3D view as the person sees it (the shell adds the window's state)
       case 'capture': {
