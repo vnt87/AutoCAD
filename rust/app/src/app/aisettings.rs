@@ -125,7 +125,7 @@ impl SomaApp {
         let accounts = aiauth::accounts(&ai_dir);
         let default = aiauth::default_model(&ai_dir);
         let mut col = div().flex().flex_col().gap_3();
-        col = col.child(div().text_xs().text_color(c(TX3)).child(crate::tf!("For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.2 Astra (with ChatGPT), with {} effort or more.", ext::effort_label(ext::RECOMMENDED_EFFORT))));
+        col = col.child(div().text_xs().text_color(c(TX3)).child(crate::tf!("For the best results we recommend Opus 5.5 (Claude, with an API key) or GPT-6.3 Astra (with ChatGPT), with {} effort or more.", ext::effort_label(ext::RECOMMENDED_EFFORT))));
 
         // Sign-ins that exist
         for (i, a) in accounts.iter().enumerate() {

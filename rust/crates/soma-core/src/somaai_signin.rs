@@ -139,7 +139,24 @@ pub fn find_pi_index() -> Option<PathBuf> {
     index_in(&repo)
 }
 
-/// The helper script next to SOMA AI's other files.
+/// pi's RPC entry (`rpc-entry.js`, it adds `--mode rpc` itself), next to the SDK bundle `find_pi_index` finds.
+pub fn find_pi_rpc_entry() -> Option<PathBuf> {
+    let f = find_pi_index()?.with_file_name("rpc-entry.js");
+    f.exists().then_some(f)
+}
+
+/// The permission extension LazyCAD AI never starts without: `SOMA_PI_GUARD`, else `app/node_modules` of the repository the
+/// binary was built in (development), like the Electron app's `guardDir`.
+pub fn find_guard() -> Option<PathBuf> {
+    let dir = match std::env::var_os("SOMA_PI_GUARD") {
+        Some(p) => PathBuf::from(p),
+        None => Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../app/node_modules/@gotgenes/pi-permission-system"),
+    };
+    dir.exists().then_some(dir)
+}
+
+/// The helper script next to LazyCAD AI's other files.
 pub fn helper_in(ai_resources: &Path) -> Option<PathBuf> {
     let f = ai_resources.join("signin.mjs");
     f.exists().then_some(f)
@@ -201,7 +218,7 @@ fn model_for(provider: &str, auth: &Value) -> Option<String> {
     }
     Some(
         match provider {
-            "openai" => "gpt-6.2-astra",
+            "openai" => "gpt-6.3-astra",
             "anthropic" | "opencode" => "claude-opus-5-5",
             "openrouter" => "anthropic/claude-opus-5.5",
             _ => return None,
@@ -242,7 +259,8 @@ pub fn start_sign_in(
     pi_index: &Path,
 ) -> Result<SignInHandle, String> {
     let p = account_provider(provider).ok_or("Unknown provider.")?;
-    let id = device_id(ai_dir).map_err(|e| format!("SOMA AI could not write its settings: {e}"))?;
+    let id =
+        device_id(ai_dir).map_err(|e| format!("LazyCAD AI could not write its settings: {e}"))?;
     let mut cmd = Command::new(node);
     cmd.arg(helper)
         .arg(pi_index)
@@ -252,7 +270,6 @@ pub fn start_sign_in(
         .current_dir(ai_dir)
         .env("PI_CODING_AGENT_DIR", ai_dir)
         .env("NODE_USE_ENV_PROXY", "1")
-        .env("PI_TELEMETRY", "0")
         .env("PI_SKIP_VERSION_CHECK", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -366,10 +383,26 @@ pub fn start_sign_in(
 
 /// Why a sign-in cannot start here, or the pieces it needs. The shell says this text instead of failing later.
 pub fn sign_in_parts(ai_resources: &Path) -> Result<(PathBuf, PathBuf), String> {
-    let missing = "SOMA AI is missing from this installation (pi's package or signin.mjs). Set SOMA_PI_PACKAGE and SOMA_AI_RESOURCES, or reinstall SOMA.";
+    let missing = "LazyCAD AI is missing from this installation (pi's package or signin.mjs). Set SOMA_PI_PACKAGE and SOMA_AI_RESOURCES, or reinstall SOMA.";
     let index = find_pi_index().ok_or(missing)?;
     let helper = helper_in(ai_resources).ok_or(missing)?;
     Ok((index, helper))
+}
+
+/// The program and arguments that open `url` in the browser. Windows must not go through `cmd /C start`: cmd takes every `&` of
+/// the address (OpenAI's sign-in page has several) as the end of the command, so the browser got only `...authorize?client_id=...`
+/// and OpenAI answered "Invalid authorize request". `rundll32` hands the address over untouched.
+fn browser_command(url: &str) -> (&'static str, Vec<String>) {
+    if cfg!(target_os = "macos") {
+        ("open", vec![url.to_string()])
+    } else if cfg!(windows) {
+        (
+            "rundll32",
+            vec!["url.dll,FileProtocolHandler".to_string(), url.to_string()],
+        )
+    } else {
+        ("xdg-open", vec![url.to_string()])
+    }
 }
 
 /// Opens a page in the system browser. Only `https://` addresses.
@@ -377,13 +410,7 @@ pub fn open_in_browser(url: &str) -> Result<(), String> {
     if !url.starts_with("https://") {
         return Err("Only web addresses are opened.".into());
     }
-    let (prog, args): (&str, Vec<&str>) = if cfg!(target_os = "macos") {
-        ("open", vec![url])
-    } else if cfg!(windows) {
-        ("cmd", vec!["/C", "start", "", url])
-    } else {
-        ("xdg-open", vec![url])
-    };
+    let (prog, args) = browser_command(url);
     Command::new(prog)
         .args(args)
         .stdout(Stdio::null())
@@ -396,6 +423,26 @@ pub fn open_in_browser(url: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pi_rpc_entry_and_guard_are_found_in_the_development_tree() {
+        // `npm install` in app/ puts both there; without it (a fresh clone) there is nothing to find, which is fine
+        if find_pi_index().is_some() {
+            let e = find_pi_rpc_entry().expect("rpc-entry.js lies next to index.js");
+            assert_eq!(e.file_name().unwrap(), "rpc-entry.js");
+        }
+        if let Some(g) = find_guard() {
+            assert!(g.join("package.json").exists());
+        }
+    }
+
+    #[test]
+    fn the_browser_gets_the_whole_address_with_all_its_parameters() {
+        let url = "https://auth.openai.com/api/accounts/authorize?client_id=x&response_type=code&state=a b";
+        let (prog, args) = browser_command(url);
+        assert_ne!(prog, "cmd", "cmd cuts the address at the first &");
+        assert_eq!(args.last().map(String::as_str), Some(url));
+    }
 
     #[test]
     fn lines_are_checked() {
@@ -444,7 +491,7 @@ mod tests {
         use_provider(d.path(), "openai").unwrap();
         assert_eq!(
             aiauth::default_model(d.path()),
-            Some(("openai".into(), "gpt-6.2-astra".into()))
+            Some(("openai".into(), "gpt-6.3-astra".into()))
         );
         // Copilot: only what the account's catalog confirms
         std::fs::write(

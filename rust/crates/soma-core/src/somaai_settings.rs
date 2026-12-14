@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 pub const TABS: [&str; 7] = [
     "General",
     "Viewer",
-    "SOMA AI",
+    "LazyCAD AI",
     "Skills",
     "Shortcuts",
     "Storage",
@@ -169,7 +169,7 @@ pub fn shortcut_groups(nav: &str, modifier: &str) -> Vec<ShortcutGroup> {
 /// The agent-area tabs of `settings.open` as short labels, for the General page.
 pub fn open_tab_label(tab: &Value) -> String {
     match tab["kind"].as_str() {
-        Some("ai") => "SOMA AI".into(),
+        Some("ai") => "LazyCAD AI".into(),
         Some("terminal") => "Terminal".into(),
         Some("agent") => {
             let id = tab["agent"].as_str().unwrap_or("");
@@ -190,7 +190,7 @@ pub fn open_tab_label(tab: &Value) -> String {
     }
 }
 
-/// The tab list after adding a tab (`ai`, `terminal`, `agent:<id>`). SOMA AI is only offered once. The result is what the
+/// The tab list after adding a tab (`ai`, `terminal`, `agent:<id>`). LazyCAD AI is only offered once. The result is what the
 /// settings patch carries; `front` goes back to 0 (the first tab is the one in front).
 pub fn add_open_tab(tabs: &[Value], what: &str) -> Result<Value, String> {
     if tabs.len() >= MAX_OPEN_TABS {
@@ -199,7 +199,7 @@ pub fn add_open_tab(tabs: &[Value], what: &str) -> Result<Value, String> {
     let new = match what {
         "ai" => {
             if tabs.iter().any(|t| t["kind"] == "ai") {
-                return Err("SOMA AI is already in another tab.".into());
+                return Err("LazyCAD AI is already in another tab.".into());
             }
             json!({"kind": "ai"})
         }

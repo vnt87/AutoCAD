@@ -33,6 +33,81 @@ pub const KNOWN_AGENTS: [KnownAgent; 4] = [
     },
 ];
 
+/// One PATH value from the registry (`reg query`), %VARS% expanded. None when it cannot be read.
+#[cfg(windows)]
+fn registry_path(key: &str) -> Option<String> {
+    let out = Command::new("reg")
+        .args(["query", key, "/v", "Path"])
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    let text = String::from_utf8_lossy(&out.stdout).to_string();
+    let line = text.lines().find(|l| l.trim_start().starts_with("Path"))?;
+    // "    Path    REG_EXPAND_SZ    C:\a;%USERPROFILE%\b"
+    let value = line
+        .trim_start()
+        .splitn(3, "    ")
+        .nth(2)?
+        .trim()
+        .to_string();
+    let mut expanded = String::new();
+    let mut rest = value.as_str();
+    while let Some(i) = rest.find('%') {
+        expanded.push_str(&rest[..i]);
+        let after = &rest[i + 1..];
+        match after.find('%') {
+            Some(j) => {
+                let name = &after[..j];
+                expanded.push_str(&std::env::var(name).unwrap_or_else(|_| format!("%{name}%")));
+                rest = &after[j + 1..];
+            }
+            None => {
+                expanded.push('%');
+                rest = after;
+            }
+        }
+    }
+    expanded.push_str(rest);
+    Some(expanded)
+}
+
+/// A program started from the desktop gets the PATH Explorer had when it started, so an agent installed since then (Claude Code,
+/// npm's folder) is not found although a fresh terminal finds it. Appends what the registry has now that this process lacks:
+/// detection and the terminals then agree with a new terminal window. Call before any thread starts. No-op off Windows.
+pub fn refresh_path() {
+    #[cfg(windows)]
+    {
+        let current = std::env::var("PATH").unwrap_or_default();
+        let mut dirs: Vec<String> = current
+            .split(';')
+            .filter(|d| !d.is_empty())
+            .map(String::from)
+            .collect();
+        let known = |dirs: &[String], d: &str| {
+            dirs.iter().any(|x| {
+                x.trim_end_matches('\\')
+                    .eq_ignore_ascii_case(d.trim_end_matches('\\'))
+            })
+        };
+        let mut changed = false;
+        for key in [
+            "HKCU\\Environment",
+            "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+        ] {
+            for d in registry_path(key).unwrap_or_default().split(';') {
+                if !d.is_empty() && !known(&dirs, d) {
+                    dirs.push(d.to_string());
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            // SAFETY: documented to run before any thread starts.
+            unsafe { std::env::set_var("PATH", dirs.join(";")) };
+        }
+    }
+}
+
 /// Is `command` on the PATH (`where` on Windows, `which` elsewhere)?
 pub fn is_on_path(command: &str) -> bool {
     let finder = if cfg!(windows) { "where" } else { "which" };
@@ -67,6 +142,22 @@ pub fn agent_for(line: &str) -> Option<KnownAgent> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn refresh_path_adds_the_registry_folders_a_stale_process_lacks() {
+        // a process that started with a bare PATH, like a program launched before the agents were installed
+        // SAFETY: the only test that touches PATH.
+        unsafe { std::env::set_var("PATH", r"C:\Windows\System32") };
+        refresh_path();
+        let path = std::env::var("PATH").unwrap();
+        assert!(path.contains(r"C:\Windows\System32"));
+        assert!(
+            path.split(';').count() > 3,
+            "registry folders were not added: {path}"
+        );
+        assert!(!path.contains('%'), "a variable was not expanded: {path}");
+    }
 
     #[test]
     fn finds_the_agent_of_a_command_line() {

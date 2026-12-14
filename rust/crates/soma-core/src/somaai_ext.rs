@@ -1,4 +1,4 @@
-//! The chat composer's logic (`app/src/renderer/chat.ts`, `aiparts.ts`) and the extension wiring of SOMA AI
+//! The chat composer's logic (`app/src/renderer/chat.ts`, `aiparts.ts`) and the extension wiring of LazyCAD AI
 //! (`app/src/main/somaai.ts`): pictures in a prompt, the effort chip, and which extension files pi is started with.
 //!
 //! `web_fetch` and `part_library` are not separate extensions: SOMA's `soma.ts` registers both (it imports `webfetch.ts` and
@@ -168,14 +168,14 @@ pub fn check_extension_files(ai_resources: &Path) -> Result<PathBuf, String> {
         Ok(own)
     } else {
         Err(format!(
-            "SOMA AI is missing {} (web_fetch and part_library need them). Please reinstall SOMA.",
+            "LazyCAD AI is missing {} (web_fetch and part_library need them). Please reinstall SOMA.",
             missing.join(", ")
         ))
     }
 }
 
 /// pi-web-search: `SOMA_PI_SEARCH` (the package folder), else `app/node_modules/pi-web-search` of the repository. None when
-/// the installation lacks it: SOMA AI then works without web search, as in the Electron app.
+/// the installation lacks it: LazyCAD AI then works without web search, as in the Electron app.
 pub fn search_extension() -> Option<PathBuf> {
     let dir = std::env::var_os("SOMA_PI_SEARCH")
         .map(PathBuf::from)

@@ -528,8 +528,10 @@ pub fn is_recommended_model(id: String) -> Result<Value, String> {
         id.as_str(),
         "claude-opus-5-5"
             | "claude-opus-5.5"
+            | "gpt-6.3-astra"
             | "gpt-6.2-astra"
             | "anthropic/claude-opus-5.5"
+            | "openai/gpt-6.3-astra"
             | "openai/gpt-6.2-astra"
     )))
 }

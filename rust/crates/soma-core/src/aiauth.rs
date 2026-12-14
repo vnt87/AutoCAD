@@ -23,7 +23,7 @@ const EFFORT_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xh
 /// The model SOMA chooses after signing in, per provider. Providers without an entry keep pi's choice.
 fn recommended(provider: &str) -> Option<&'static str> {
     Some(match provider {
-        "openai" => "gpt-6.2-astra",
+        "openai" => "gpt-6.3-astra",
         "anthropic" | "opencode" => "claude-opus-5-5",
         "openrouter" => "anthropic/claude-opus-5.5",
         "github-copilot" => "claude-opus-5.5",
@@ -303,7 +303,7 @@ mod tests {
         sign_out(d.path(), "anthropic").unwrap();
         assert_eq!(
             default_model(d.path()),
-            Some(("openai".into(), "gpt-6.2-astra".into()))
+            Some(("openai".into(), "gpt-6.3-astra".into()))
         );
         sign_out(d.path(), "openai").unwrap();
         assert_eq!(default_model(d.path()), None);

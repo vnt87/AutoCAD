@@ -1,4 +1,4 @@
-//! SOMA AI: the agent built into SOMA is pi (`app/src/main/somaai.ts`, ADR-005). One pi process per open model, in RPC
+//! LazyCAD AI: the agent built into SOMA is pi (`app/src/main/somaai.ts`, ADR-005). One pi process per open model, in RPC
 //! mode: JSON lines over stdin and stdout. This module is the client: it starts the process, sends the commands the chat
 //! may send, matches responses to requests, and hands every other record (the conversation) to the app.
 //!
@@ -77,7 +77,6 @@ pub fn pi_process_env(ai_dir: &Path) -> Vec<(String, String)> {
             "PI_CODING_AGENT_DIR".into(),
             ai_dir.to_string_lossy().into_owned(),
         ),
-        ("PI_TELEMETRY".into(), "0".into()),
         ("PI_SKIP_VERSION_CHECK".into(), "1".into()),
     ]
 }
@@ -120,19 +119,19 @@ impl PiClient {
         }
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("SOMA AI could not start: {e}"))?;
+            .map_err(|e| format!("LazyCAD AI could not start: {e}"))?;
         let stdin = child
             .stdin
             .take()
-            .ok_or("SOMA AI could not start: no stdin.")?;
+            .ok_or("LazyCAD AI could not start: no stdin.")?;
         let stdout = child
             .stdout
             .take()
-            .ok_or("SOMA AI could not start: no stdout.")?;
+            .ok_or("LazyCAD AI could not start: no stdout.")?;
         let stderr = child
             .stderr
             .take()
-            .ok_or("SOMA AI could not start: no stderr.")?;
+            .ok_or("LazyCAD AI could not start: no stderr.")?;
         let pending: Pending = Arc::new(Mutex::new(HashMap::new()));
         let (tx, events) = channel();
         let stderr_tail = Arc::new(Mutex::new(String::new()));
@@ -166,7 +165,7 @@ impl PiClient {
                             AiResult::err(
                                 rec["error"]
                                     .as_str()
-                                    .unwrap_or("SOMA AI refused the request."),
+                                    .unwrap_or("LazyCAD AI refused the request."),
                             )
                         });
                         continue;
@@ -182,7 +181,7 @@ impl PiClient {
             }
             if let Ok(mut map) = p.lock() {
                 for (_, s) in map.drain() {
-                    let _ = s.send(AiResult::err("SOMA AI has stopped."));
+                    let _ = s.send(AiResult::err("LazyCAD AI has stopped."));
                 }
             }
         });
@@ -218,7 +217,7 @@ impl PiClient {
         if !ready.ok {
             let why = ready
                 .error
-                .unwrap_or_else(|| "SOMA AI did not answer.".into());
+                .unwrap_or_else(|| "LazyCAD AI did not answer.".into());
             return Err(client.explain(&why));
         }
         Ok(client)
@@ -263,13 +262,13 @@ impl PiClient {
         });
         if written.is_err() {
             self.pending.lock().ok().map(|mut p| p.remove(&id));
-            return AiResult::err("SOMA AI is not running.");
+            return AiResult::err("LazyCAD AI is not running.");
         }
         match rx.recv_timeout(timeout) {
             Ok(r) => r,
             Err(_) => {
                 self.pending.lock().ok().map(|mut p| p.remove(&id));
-                AiResult::err("SOMA AI did not answer in time.")
+                AiResult::err("LazyCAD AI did not answer in time.")
             }
         }
     }
@@ -428,12 +427,12 @@ impl PiClient {
         let _ = self.child.wait();
     }
 
-    /// pi's output ended without SOMA stopping it: the chat offers "Start SOMA AI again". Works on a shared handle
+    /// pi's output ended without SOMA stopping it: the chat offers "Start LazyCAD AI again". Works on a shared handle
     /// (the app holds the client in an `Arc`), unlike `exited_unexpectedly`.
     pub fn crashed(&self) -> Option<String> {
         let stopping = self.stopping.lock().map(|s| *s).unwrap_or(false);
         let ended = self.ended.lock().map(|e| *e).unwrap_or(false);
-        (ended && !stopping).then(|| self.explain("SOMA AI stopped unexpectedly."))
+        (ended && !stopping).then(|| self.explain("LazyCAD AI stopped unexpectedly."))
     }
 
     /// The process ended by itself (not stopped by SOMA)?
@@ -441,7 +440,7 @@ impl PiClient {
         let stopping = self.stopping.lock().map(|s| *s).unwrap_or(false);
         match self.child.try_wait() {
             Ok(Some(status)) if !stopping && !status.success() => Some(self.explain(&format!(
-                "SOMA AI stopped unexpectedly (code {}).",
+                "LazyCAD AI stopped unexpectedly (code {}).",
                 status.code().unwrap_or(-1)
             ))),
             _ => None,
@@ -566,9 +565,9 @@ pub fn prepare_ai_dir(ai_dir: &Path) -> std::io::Result<()> {
     )
 }
 
-/// The files SOMA AI starts with: pi's RPC entry or binary and the extensions.
+/// The files LazyCAD AI starts with: pi's RPC entry or binary and the extensions.
 pub struct PiParts<'a> {
-    /// The permission extension. SOMA AI never starts without it.
+    /// The permission extension. LazyCAD AI never starts without it.
     pub guard: Option<&'a Path>,
     pub own_extension: Option<&'a Path>,
     pub search_extension: Option<&'a Path>,
@@ -581,7 +580,7 @@ pub struct PiParts<'a> {
 /// The arguments of pi for one open model. Fails without the permission extension.
 pub fn pi_args(parts: &PiParts<'_>) -> Result<Vec<String>, String> {
     let Some(guard) = parts.guard else {
-        return Err("SOMA AI is missing from this installation. Please reinstall SOMA.".into());
+        return Err("LazyCAD AI is missing from this installation. Please reinstall SOMA.".into());
     };
     let s = |p: &Path| p.to_string_lossy().into_owned();
     let mut args: Vec<String> = vec!["--mode".into(), "rpc".into()];
@@ -629,7 +628,7 @@ pub struct SessionInfo {
     pub messages: usize,
 }
 
-/// The conversations of a model folder with SOMA AI, newest first (`SessionManager.list` of pi's SDK in the Electron app).
+/// The conversations of a model folder with LazyCAD AI, newest first (`SessionManager.list` of pi's SDK in the Electron app).
 /// pi keeps one JSON-lines file per conversation under `<ai_dir>/sessions/<folder>/`; the first line names the folder it
 /// belongs to, so this reads the headers instead of trusting how the folder names are made. Conversations without a
 /// message are not listed.
@@ -1073,7 +1072,7 @@ for line in sys.stdin:
             missing
                 .err()
                 .unwrap()
-                .starts_with("SOMA AI could not start")
+                .starts_with("LazyCAD AI could not start")
         );
         let gone = PiClient::start(
             &fake_pi(d.path(), "sys.stderr.write('boom\\n'); sys.exit(2)"),
@@ -1083,7 +1082,7 @@ for line in sys.stdin:
         );
         let e = gone.err().unwrap();
         assert!(
-            e.contains("SOMA AI has stopped") || e.contains("not running"),
+            e.contains("LazyCAD AI has stopped") || e.contains("not running"),
             "{e}"
         );
         assert!(
