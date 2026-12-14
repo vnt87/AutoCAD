@@ -250,7 +250,7 @@ impl SomaApp {
             );
         }
         let content: AnyElement = match cur {
-            More::Settings => self.settings_panel(cx),
+            More::Settings => self.settings_panel(true, cx),
             More::Help => self.help_panel(window, cx),
             More::Drawings => self.drawings_view(window, cx),
             More::Code => self.center_panel(window, cx),

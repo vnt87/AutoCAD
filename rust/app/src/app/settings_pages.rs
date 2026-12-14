@@ -5,7 +5,7 @@
 use super::SomaApp;
 use super::aisettings::SignInUi;
 use crate::i18n::tr;
-use crate::theme::{ACC, ERR, LINE, LINE2, OK, S2, S3, TX, TX2, TX3, c};
+use crate::theme::{ACC, ERR, LINE, LINE2, OK, S1, S2, S3, TX, TX2, TX3, acc_line, acc_tint, c};
 use gpui::{
     AnyElement, ClickEvent, ClipboardItem, Context, InteractiveElement as _, IntoElement,
     ParentElement, StatefulInteractiveElement as _, Styled, div, prelude::FluentBuilder as _, px,
@@ -13,6 +13,7 @@ use gpui::{
 use gpui_component::{
     Sizable as _,
     button::{Button, ButtonVariants as _},
+    switch::Switch,
 };
 use soma_core::somaai_settings as pages;
 use soma_core::storage::{self, StorageArea};
@@ -257,16 +258,19 @@ impl SomaApp {
         }
     }
 
-    /// A row's label on the left, controls after it.
+    /// A setting: the label takes the left, the controls follow and sit on the right. Wraps under the label when narrow.
     fn st_row(label: &str) -> gpui::Div {
         div()
             .flex()
             .flex_wrap()
-            .gap_1()
+            .gap_x_3()
+            .gap_y_1()
             .items_center()
-            .child(div().w(px(170.)).child(label.to_string()))
+            .min_h(px(32.))
+            .child(div().flex_1().min_w(px(150.)).child(label.to_string()))
     }
 
+    /// One option of a segmented choice: the chosen one is tinted orange (selection), the others stay quiet.
     fn st_choice(
         id: &'static str,
         i: usize,
@@ -274,17 +278,32 @@ impl SomaApp {
         on: bool,
         patch: serde_json::Value,
         cx: &mut Context<Self>,
-    ) -> Button {
-        Button::new((id, i))
-            .small()
-            .label(label)
-            .when(on, |b| b.primary())
-            .when(!on, |b| b.ghost())
+    ) -> gpui::Stateful<gpui::Div> {
+        div()
+            .id((id, i))
+            .h(px(28.))
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .rounded(px(6.))
+            .border_1()
+            .cursor_pointer()
+            .text_size(px(12.5))
+            .when(on, |d| {
+                d.bg(acc_tint()).border_color(acc_line()).text_color(c(ACC))
+            })
+            .when(!on, |d| {
+                d.border_color(c(LINE2))
+                    .text_color(c(TX2))
+                    .hover(|d| d.bg(c(S3)).text_color(c(TX)))
+            })
+            .child(label)
             .on_click(
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.set_setting(patch.clone(), cx)),
             )
     }
 
+    /// An on/off setting as a switch on the right of its label (the whole row is one target).
     fn st_flag(
         label: &str,
         id: &'static str,
@@ -294,53 +313,60 @@ impl SomaApp {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let on = s[sec][key].as_bool().unwrap_or(false);
-        Self::st_row(label)
-            .child(Self::st_choice(
-                id,
-                0,
-                crate::i18n::tr("On").into(),
-                on,
-                serde_json::json!({ sec: { key: true } }),
-                cx,
-            ))
-            .child(Self::st_choice(
-                id,
-                1,
-                crate::i18n::tr("Off").into(),
-                !on,
-                serde_json::json!({ sec: { key: false } }),
-                cx,
-            ))
+        Self::st_row(label).child(Switch::new(id).checked(on).on_click(cx.listener(
+            move |this, _: &bool, _, cx| {
+                this.set_setting(serde_json::json!({ sec: { key: !on } }), cx)
+            },
+        )))
     }
 
+    /// A section: a title above a bordered card that holds its settings.
     fn st_group(title: &str) -> gpui::Div {
-        div().flex().flex_col().gap_2().pb_3().child(
-            div()
-                .pt_2()
-                .text_color(c(TX3))
-                .text_size(px(11.))
-                .child(title.to_uppercase()),
-        )
+        div()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_4()
+            .mb_4()
+            .rounded(px(8.))
+            .bg(c(S2))
+            .border_1()
+            .border_color(c(LINE))
+            .child(
+                div()
+                    .text_color(c(TX))
+                    .text_size(px(14.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(title.to_string()),
+            )
     }
 
-    pub(super) fn settings_panel(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// Help text under a setting.
+    fn st_hint(text: impl Into<gpui::SharedString>) -> gpui::Div {
+        div().text_xs().text_color(c(TX3)).child(text.into())
+    }
+
+    /// `narrow`: phone layout (compact.rs), the sections go in a strip on top instead of a column on the left.
+    pub(super) fn settings_panel(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let state = soma_core::settings::read_settings(&self.ws.dirs);
         let s = state.settings.clone();
         let tab = self.settings_ui.tab.min(pages::TABS.len() - 1);
-        let mut bar = div()
-            .flex()
-            .flex_wrap()
-            .gap_1()
-            .px_3()
-            .pt_3()
-            .pb_2()
-            .border_b_1()
-            .border_color(c(LINE));
+        let mut nav = div().flex().gap_1().p_3();
+        nav = if narrow {
+            nav.flex_wrap().border_b_1().border_color(c(LINE))
+        } else {
+            nav.flex_col()
+                .w(px(190.))
+                .flex_none()
+                .border_r_1()
+                .border_color(c(LINE))
+                .bg(c(S1))
+        };
         for (i, name) in pages::TABS.iter().enumerate() {
-            bar = bar.child(
+            nav = nav.child(
                 div()
                     .id(("st-tab", i))
-                    .h(px(30.))
+                    .h(px(32.))
                     .px(px(12.))
                     .flex()
                     .items_center()
@@ -356,35 +382,52 @@ impl SomaApp {
                     })),
             );
         }
-        let mut body = div()
+        // The page: a title, then the sections in a column that stops at a readable width
+        let mut page = div()
+            .w_full()
+            .max_w(px(760.))
+            .flex()
+            .flex_col()
+            .text_sm()
+            .child(
+                div()
+                    .pb_4()
+                    .text_size(px(20.))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(crate::i18n::tr(pages::TABS[tab])),
+            );
+        if let Some(p) = state.problem {
+            page = page.child(div().pb_3().text_xs().text_color(c(ERR)).child(p));
+        }
+        page = match pages::TABS[tab] {
+            "General" => page.child(self.general_tab(&s, cx)),
+            "Viewer" => page.child(self.viewer_tab(&s, cx)),
+            "LazyCAD AI" => page.child(self.ai_settings_tab(cx)),
+            "Skills" => page.child(self.skills_tab(cx)),
+            "Shortcuts" => page.child(self.shortcuts_tab(&s)),
+            "Storage" => page.child(self.storage_tab(cx)),
+            _ => page.child(self.about_tab(cx)),
+        };
+        let body = div()
             .id("settings-body")
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
-            .p_3()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .text_sm();
-        if let Some(p) = state.problem {
-            body = body.child(div().text_xs().text_color(c(ERR)).child(p));
-        }
-        body = match pages::TABS[tab] {
-            "General" => body.child(self.general_tab(&s, cx)),
-            "Viewer" => body.child(self.viewer_tab(&s, cx)),
-            "LazyCAD AI" => body.child(self.ai_settings_tab(cx)),
-            "Skills" => body.child(self.skills_tab(cx)),
-            "Shortcuts" => body.child(self.shortcuts_tab(&s)),
-            "Storage" => body.child(self.storage_tab(cx)),
-            _ => body.child(self.about_tab(cx)),
+            .child(
+                // not a flex row: its items would stretch to the viewport and nothing would ever overflow to scroll
+                div()
+                    .w_full()
+                    .p(px(if narrow { 12. } else { 28. }))
+                    .child(page.mx_auto()),
+            );
+        let mut root = div().size_full().flex();
+        root = if narrow {
+            root.flex_col()
+        } else {
+            root.flex_row()
         };
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .child(bar)
-            .child(body)
-            .into_any_element()
+        root.child(nav).child(body).into_any_element()
     }
 
     fn general_tab(&mut self, s: &serde_json::Value, cx: &mut Context<Self>) -> AnyElement {
@@ -426,29 +469,59 @@ impl SomaApp {
         // The agent area's tabs
         let tabs: Vec<serde_json::Value> =
             s["open"]["tabs"].as_array().cloned().unwrap_or_default();
-        let mut g = Self::st_group(crate::i18n::tr("Tabs in the agent area")).child(div().text_xs().text_color(muted).child(crate::tf!("Up to {} tabs open with every model, the first one in front. The + above the agent area opens more at any time.", soma_core::settings::MAX_OPEN_TABS)));
+        let mut g = Self::st_group(crate::i18n::tr("Tabs in the agent area")).child(Self::st_hint(crate::tf!("Up to {} tabs open with every model, the first one in front. The + above the agent area opens more at any time.", soma_core::settings::MAX_OPEN_TABS)));
+        // The open tabs as one list: number, name, a badge for the one in front, Remove on the right
+        let count = tabs.len();
+        let mut list = div()
+            .flex()
+            .flex_col()
+            .rounded(px(6.))
+            .border_1()
+            .border_color(c(LINE2))
+            .bg(c(S1));
         for (i, t) in tabs.iter().enumerate() {
-            g = g.child(
+            let label = {
+                let l = pages::open_tab_label(t);
+                match l.strip_prefix("Command: ") {
+                    Some(c) => crate::tf!("Command: {}", c),
+                    None => l,
+                }
+            };
+            list = list.child(
                 div()
                     .flex()
-                    .gap_2()
+                    .gap_3()
                     .items_center()
-                    .child(div().w(px(170.)).child(format!(
-                        "{}{}",
-                        i + 1,
-                        if i == 0 {
-                            crate::i18n::tr(" (in front)")
-                        } else {
-                            ""
-                        }
-                    )))
-                    .child(div().w(px(180.)).child({
-                        let l = pages::open_tab_label(t);
-                        match l.strip_prefix("Command: ") {
-                            Some(c) => crate::tf!("Command: {}", c),
-                            None => l,
-                        }
-                    }))
+                    .px_3()
+                    .py_1()
+                    .when(i + 1 < count, |d| d.border_b_1().border_color(c(LINE)))
+                    .child(
+                        div()
+                            .w(px(22.))
+                            .h(px(22.))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(c(S3))
+                            .text_size(px(11.))
+                            .text_color(c(TX2))
+                            .child((i + 1).to_string()),
+                    )
+                    .child(div().flex_1().min_w_0().child(label))
+                    .when(i == 0, |d| {
+                        d.child(
+                            div()
+                                .px(px(8.))
+                                .py(px(2.))
+                                .rounded_full()
+                                .bg(acc_tint())
+                                .text_size(px(11.))
+                                .text_color(c(ACC))
+                                .child(crate::i18n::tr("In front")),
+                        )
+                    })
                     .child(
                         Button::new(("tab-rm", i))
                             .small()
@@ -467,6 +540,7 @@ impl SomaApp {
                     ),
             );
         }
+        g = g.child(list);
         let found = |id: &str| {
             self.settings_ui.about.as_ref().is_none_or(|a| {
                 soma_core::agents::KNOWN_AGENTS
@@ -475,7 +549,12 @@ impl SomaApp {
                     .is_none_or(|k| a.agents.iter().any(|x| x.1 == k.command && x.2))
             })
         };
-        let mut add = Self::st_row(crate::i18n::tr("Add a tab"));
+        let add_label = div()
+            .pt_1()
+            .text_color(c(TX2))
+            .text_size(px(12.))
+            .child(crate::i18n::tr("Add a tab"));
+        let mut add = div().flex().flex_wrap().gap_2();
         let mut options: Vec<(String, String)> = vec![
             ("ai".into(), crate::i18n::tr("LazyCAD AI").into()),
             ("terminal".into(), "Terminal".into()),
@@ -494,8 +573,8 @@ impl SomaApp {
             add = add.child(
                 Button::new(("tab-add", i))
                     .small()
-                    .ghost()
-                    .label(label)
+                    .outline()
+                    .label(format!("+ {label}"))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         let cur = soma_core::settings::read_settings(&this.ws.dirs).settings;
                         let tabs: Vec<serde_json::Value> =
@@ -508,8 +587,9 @@ impl SomaApp {
             );
         }
         g = g
+            .child(add_label)
             .child(add)
-            .child(div().text_xs().text_color(muted).child(crate::i18n::tr(
+            .child(Self::st_hint(crate::i18n::tr(
                 "Tabs with your own command can be set in settings.json (open.tabs).",
             )));
         col = col.child(g);
@@ -738,7 +818,7 @@ impl SomaApp {
                         .flex()
                         .gap_3()
                         .child(
-                            div().w(px(220.)).text_color(c(ACC)).child(
+                            div().w(px(220.)).flex_none().text_color(c(ACC)).child(
                                 it.keys
                                     .iter()
                                     .map(|k| crate::i18n::tr_keys(k))
@@ -749,6 +829,7 @@ impl SomaApp {
                         .child(
                             div()
                                 .flex_1()
+                                .min_w_0()
                                 .text_color(c(TX2))
                                 .child(crate::i18n::tr(&it.what).to_string()),
                         ),
@@ -824,7 +905,7 @@ impl SomaApp {
                         div()
                             .flex()
                             .gap_2()
-                            .child(div().flex_1().child(r.title))
+                            .child(div().flex_1().min_w_0().child(r.title))
                             .child(div().text_color(c(TX2)).child(crate::tf!(
                                 "{} ({} files)",
                                 pages::fmt_bytes(r.bytes),
@@ -889,7 +970,13 @@ impl SomaApp {
                 div()
                     .flex()
                     .gap_3()
-                    .child(div().w(px(170.)).text_color(c(TX2)).child(k.clone()))
+                    .child(
+                        div()
+                            .w(px(170.))
+                            .flex_none()
+                            .text_color(c(TX2))
+                            .child(k.clone()),
+                    )
                     .child(div().child(v.clone().unwrap_or_else(|| "-".into()))),
             );
         }
@@ -912,6 +999,7 @@ impl SomaApp {
                         .child(
                             div()
                                 .w(px(170.))
+                                .flex_none()
                                 .text_color(c(if *found { OK } else { TX3 }))
                                 .child(*label),
                         )
@@ -938,8 +1026,20 @@ impl SomaApp {
                     .flex()
                     .gap_2()
                     .items_center()
-                    .child(div().w(px(170.)).text_color(c(TX2)).child(label))
-                    .child(div().flex_1().text_xs().child(dir.display().to_string()))
+                    .child(
+                        div()
+                            .w(px(170.))
+                            .flex_none()
+                            .text_color(c(TX2))
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_xs()
+                            .child(dir.display().to_string()),
+                    )
                     .child(
                         Button::new(label)
                             .small()
