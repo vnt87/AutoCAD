@@ -166,6 +166,21 @@ wheels bundle where relevant.
 | Microsoft Visual C++ runtime, UCRT (Windows, from conda-forge) | 14.51 | Microsoft Visual C++ Redistributable license | https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist | see note 3 |
 | gmsh | see Python runtime | | | |
 
+## Rust app: crates of the native 3D viewer (LazyCAD fork, ADR-010)
+
+The Rust app (`rust/`, shown to users as LazyCAD) links these crates into its binary; the list grows with the parity phases of the native viewer (`rust/NATIVE-VIEWER.md`).
+
+| Component | Version | License (SPDX) | Upstream | GPL-3.0+ compatible |
+|---|---|---|---|---|
+| wgpu (and wgpu-core, wgpu-hal, wgpu-types) | 27.0.1 | MPL-2.0 | https://github.com/gfx-rs/wgpu | yes |
+| naga (WGSL compiler) | 27.0.3 | MPL-2.0 | https://github.com/gfx-rs/wgpu/tree/trunk/naga | yes |
+| gpu-allocator | 0.27 | MPL-2.0 | https://github.com/zakarumych/gpu-allocator | yes |
+| glam (math) | 0.30 | MIT OR Apache-2.0 | https://github.com/rust-lang-glam/glam | yes |
+| bytemuck | 1.25 | MIT OR Zlib | https://github.com/LGPL-de/bytemuck | yes |
+| gltf (GLB import) | 1.4 | Apache-2.0 | https://github.com/gltf-rs/gltf | yes |
+| serde, serde_json | 1.x | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | yes |
+| image (PNG export, test only) | 0.25 | MIT OR Apache-2.0 | https://github.com/image-rs/image | yes |
+
 ## Assets
 
 | Component | Version | License (SPDX) | Upstream | GPL-3.0+ compatible |

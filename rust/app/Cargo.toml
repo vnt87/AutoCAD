@@ -9,6 +9,9 @@ publish = false
 gpui = "0.2.2"
 gpui-component = { version = "0.5.1", features = ["webview", "tree-sitter-languages"] }
 soma-core = { path = "../crates/soma-core" }
+# The native viewport (NATIVE-VIEWER.md, ADR-010): the spike example and the SOMA_VIEWER=native path.
+viewer-rs = { path = "../crates/viewer-rs" }
+image = { version = "0.25", default-features = false }
 alacritty_terminal = "0.26"
 portable-pty = "0.9"
 serde_json = "1"

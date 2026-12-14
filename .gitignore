@@ -46,3 +46,4 @@ website/
 !rust/DECISIONS.md
 rust/target/
 rust/audit.jsonl
+rust/target-nv/

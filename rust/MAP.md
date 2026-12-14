@@ -41,6 +41,8 @@ Appearance (2026-12-14): `theme.rs` (light table, `set_light`), `i18n.rs` + `i18
 
 Viewer, view cube, section, explode, measure, markup stay three.js in a `wry` webview (ADR-008, supersedes ADR-003, pending the Phase 0 spike). GPUI side: `tree.ts`, `fileview.ts`, message interface. State: the webview viewer, the typed message interface and the tools are done (measure, markup, section, explode, view cube, part tree with component marks, F3, file previews); see `audit.md` and `ISSUES.md` I-024 to I-038.
 
+Native viewport (ADR-010, 2026-12-14): `rust/crates/viewer-rs` (GLB load, orbit camera with the nav presets, fit, standard views, display flags, per-part colours and visibility, section clip plane, first explode offsets, wgpu offscreen render with MSAA and pipelined readback, `stats()` with the webview's keys) plus the spike window `rust/app/examples/native_spike.rs`. The Phase 0 gate passed (I-044); the webview stays the default and the fallback. Plan: `rust/NATIVE-VIEWER.md`, work log: `rust/NATIVE-VIEWER-LOG.md`. Open: the `SOMA_VIEWER=native` facade in the app (Phase 1), picking and the view cube (Phase 2), the tools (Phase 3), the box-fit for `Camera::fit`.
+
 ## Wave 5: analysis, animation, drawings
 
 `animtool.ts`, `animpanel.ts`, `animdata.ts`, `overlay.ts`, `resulttool.ts`, `resultview.ts`, `analysispanel.ts`, `videoview.ts`, `drawings.ts`, `drawlink.ts`, render window. State: the panels, the playback, the result and animation overlays, the videos list and the `soma render` stills are done (`analysis_panel.rs`, `anim_panel.rs`, `videos.rs`, `drawings_view.rs`, `drawings_ext.rs`, `render_job.rs`); open: the video encode (AM03/X11), the FEM run (CalculiX never fetched, I-031) and the sheet PDF (D02, `soma_core::pdfpages` could do it).

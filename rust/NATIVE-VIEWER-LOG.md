@@ -1,0 +1,83 @@
+# Native viewer work log (append only)
+
+One entry per milestone: what was done, numbers, decisions, open problems, exact next step.
+
+## 2026-12-14 — start (session 1)
+
+- Branch `native-viewer` created from `main` (31c931b). Windows only is tested here.
+- Read CLAUDE.md, NATIVE-VIEWER.md, ADR-008/009/010, `app/src/viewer.rs`, mesher.py `write_glb`, gpui `paint_image`/`RenderImage`.
+- Sample GLBs in `rust/target/selftest-data/workspaces/*/.soma/model.glb` are only 39 KB; the bench example generates
+  mid-size (100k tris) and large (1M tris) models procedurally.
+- Decisions made without the user:
+  - Phase 0 gate artefacts: `viewer-rs` headless `bench` example for the numbers plus a GPUI spike window example in
+    `soma-app` for the visual check (the plan allows "a throwaway GPUI window/example").
+  - Hand-rolled GLB expectations kept loose: use the `gltf` crate as the plan says; fall back to a small own parser if
+    versions clash.
+- Next step: write `rust/crates/viewer-rs` (model, camera, gpu, pipelines) + bench example, run the gate measurements.
+
+## 2026-12-14 — Phase 0: `viewer-rs` crate and the gate numbers
+
+- `rust/crates/viewer-rs` written: `model.rs` (GLB via the `gltf` crate, extras, map.json),
+  `camera.rs` (orbit, fit, standard views, nav presets), `section.rs`, `explode.rs` (first pass),
+  `gpu.rs` (wgpu 27 offscreen device, MSAA 4x, shaded/ghost/wire/line pipelines, per-part
+  buffers with change-only uniform uploads, pipelined two-slot readback), `lib.rs` (Scene facade,
+  `stats()` with the webview's keys), shaders `mesh.wgsl`/`lines.wgsl`, example `bench`.
+- Crate versions pinned: wgpu 27 (26 failed: wgpu-hal 26 + windows 0.58 D3D12 mismatch),
+  gltf 1.4 (+`extras`), glam 0.30, bytemuck 1, serde, serde_json; dev: image 0.25 (png),
+  windows 0.61 (RSS). `naga 27` with the `termcolor` feature is a direct dependency: gpui's
+  blade-graphics pulls naga 25 which turns on codespan-reporting/termcolor for the whole graph,
+  and naga 27 then needs the matching feature or `String: WriteColor` fails next to gpui.
+- 15 unit tests (model, camera, section, explode) green; `cargo test -p viewer-rs` passes.
+- Bench (`cargo run --release -p viewer-rs --example bench`), RTX 4070 Ti SUPER, D3D12,
+  1600x1000 physical (= 1280x800 window at 1.25x), warm 20:
+  - sample model (2 parts, 568 tris, 240 segs): 426 fps, render 0.02 ms, readback 2.1 ms.
+  - mid city (8000 parts, 96k tris, 96k segs): 37.4 fps over 600 frames, render 5.4 ms,
+    readback 21 ms (GPU-bound: 16k small draws per frame).
+  - large heightfield (1 part, 2M tris): 386 fps, render 0.02 ms, readback 2.4 ms.
+  - debug build of the mid city: 2.7 fps (validation overhead); the shipped app is release.
+  - RSS plateaus: +116..272 MB over the runs and flat afterwards (no per-frame growth).
+- Fixes found on the way: depth attachment must be MSAA too; `get_mapped_range` needs a prior
+  `map_async` + `device.poll`; single-buffer readback cost a frame of stall (ping-pong slots).
+- Known cosmetic gap: `Camera::fit` uses the bounding sphere, looser than the webview's box fit
+  (the sample model sits small in frame). Fix in Phase 1 against the webview screenshots.
+- Spike window example `rust/app/examples/native_spike.rs` (paint_image path, mouse orbit/pan,
+  wheel zoom, drop_image of replaced frames) compiles; capture script `shots/spike.ps1`.
+- Next step: run the spike capture, LOOK at the three screenshots (sharpness at the display
+  scale, colour parity with the bench PNGs), then write the numbers into `rust/ISSUES.md`,
+  ADR-010 status, CHANGELOG, MAP, THIRD_PARTY_NOTICES and commit Phase 0.
+
+## 2026-12-15 — Spike window on screen; Phase 0 verified; committed
+
+- The spike window runs: `cargo run -p soma-app --example native_spike` (debug) opens a 1280x800
+  window at 1.25x, renders the frame at 1600x1000 and paints it through `paint_image`.
+  Mouse drag orbits, middle/right pans, the wheel zooms. `shots/spike.ps1` captures the window
+  rect plus a simulated drag and wheel (screenshots in `shots/spike/`).
+- On screen: the model is centred and sharp at 1.25x, the colours match the bench PNG
+  (white lid, blue body, dark background), orbit and zoom visibly work, edges render.
+  This is verified on screen, not only by tests.
+- Two capture bugs found and fixed on the way (both in the throwaway tooling, not the viewer):
+  - the capture script picked the console window of the console-subsystem exe instead of the
+    gpui window (fixed by enumerating the process's biggest visible window, `WinFind`);
+  - the capture process was not DPI aware, so `GetWindowRect` returned the virtualised 1294x838
+    rect while `CopyFromScreen` grabbed physical pixels — the model looked shifted to the
+    bottom-right. `SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2)` fixed it; the rect is
+    now 1618x1047 physical for the 1280x800 logical window and the frame is centred.
+- The `frame-dump.png` debug path (`SPIKE_DUMP`) proved the renderer itself was always centred:
+  the offset was presentation/capture only.
+- naga fix: `naga = { version = "27", features = ["termcolor"] }` as a direct dependency of
+  viewer-rs — gpui's blade-graphics pulls naga 25 with codespan-reporting/termcolor for the
+  whole graph, so naga 27 needs the matching feature or `String: WriteColor` fails to compile.
+- `cargo fmt --all` + `cargo test --workspace` (CARGO_TARGET_DIR=target-nv): 86 soma-app,
+  206 soma-core, 11 shared, 12 viewer-rs tests, all green.
+- Docs written: I-044 in `rust/ISSUES.md`, ADR-010 accepted in `rust/DECISIONS.md`, CHANGELOG
+  (Unreleased), `rust/MAP.md` Wave 4, THIRD_PARTY_NOTICES (new crate table).
+- `.gitignore`: `rust/target-nv/` added; `rust/app/examples/native_spike.rs` force-added
+  (the repo ignores `examples/`).
+- Decisions made without the user: (1) the spike example is force-added to git although
+  `examples/` is ignored, so the gate is reproducible; (2) `Camera::fit` stays sphere-based for
+  Phase 0 and gets the webview's box fit in Phase 1; (3) the capture script's DPI fix lives in
+  `shots/spike.ps1` rather than the exe, since the app itself is DPI aware through gpui.
+- Windows only is tested (D3D12, RTX 4070 Ti SUPER); no Linux/macOS check.
+- Next step: Phase 1 — the `SOMA_VIEWER=native` facade in the app (`rust/app/src/viewport.rs`
+  wrapping viewer-rs in a gpui element), wire the model open path to `Scene`, and compare the
+  native frame against the webview on the same model.

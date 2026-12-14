@@ -1,0 +1,26 @@
+[package]
+name = "viewer-rs"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The native 3D viewport (NATIVE-VIEWER.md, ADR-010): GLB in, wgpu offscreen render, BGRA frame out.
+# No GPUI dependency: the app wraps it in a GPUI element.
+[dependencies]
+wgpu = "27"
+# gpui's blade-graphics pulls naga 25, which turns on codespan-reporting/termcolor for the whole
+# graph; naga 27 then needs its own "termcolor" feature so its error writer matches (otherwise
+# `String: WriteColor` fails to compile next to gpui).
+naga = { version = "27", features = ["termcolor"] }
+glam = { version = "0.30", features = ["bytemuck"] }
+bytemuck = "1"
+gltf = { version = "1.4", features = ["extras"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(windows)'.dev-dependencies]
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_ProcessStatus", "Win32_System_Threading"] }

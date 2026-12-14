@@ -1,0 +1,188 @@
+//! The native 3D viewport's core (NATIVE-VIEWER.md, ADR-010): GLB in, an offscreen wgpu render
+//! and a BGRA frame out. No GPUI here; `rust/app/src/viewport.rs` wraps this in an element.
+//!
+//! `Scene` owns the model, the camera and the display state; `Gpu` owns the device, the targets
+//! and the per-part buffers. `render` is on demand only: the app calls it when something changed.
+
+pub mod camera;
+pub mod explode;
+pub mod gpu;
+pub mod model;
+pub mod section;
+
+pub use camera::{Camera, Nav, NavAction};
+pub use gpu::Gpu;
+pub use model::{EdgeMeta, FaceMeta, MapPart, Model, Part, PartMesh};
+
+use serde_json::{Value, json};
+use std::time::Instant;
+
+/// Display flags, the same keys as the settings and the webview's `Display` message.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Display {
+    pub edges: bool,
+    pub wireframe: bool,
+    pub transparent: bool,
+    pub axes: bool,
+}
+
+impl Default for Display {
+    fn default() -> Self {
+        Self {
+            edges: true,
+            wireframe: false,
+            transparent: false,
+            axes: false,
+        }
+    }
+}
+
+/// A frame of the viewport in BGRA bytes (what gpui's `RenderImage` wants), with its size.
+#[derive(Debug, Clone)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub data: Vec<u8>,
+}
+
+/// Where the time of one render went (Phase 0 numbers, `rust/ISSUES.md`).
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+pub struct Timings {
+    pub render_ms: f64,
+    pub readback_ms: f64,
+    pub convert_ms: f64,
+    pub total_ms: f64,
+}
+
+/// Everything one frame of the renderer needs; built by `Scene`, consumed by `Gpu`.
+pub struct RenderRequest<'a> {
+    pub model: &'a Model,
+    pub camera: &'a Camera,
+    pub display: &'a Display,
+    pub section: &'a section::SectionState,
+    /// One translation per part, in the order of `model.parts`.
+    pub offsets: &'a [glam::Vec3],
+    pub dark: bool,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The scene: model, camera, display state. One per viewport.
+pub struct Scene {
+    pub model: Model,
+    pub camera: Camera,
+    pub display: Display,
+    pub section: section::SectionState,
+    pub explode_amount: f64,
+    pub dark: bool,
+    pub gpu: Gpu,
+}
+
+impl Scene {
+    /// Load a GLB (and its `model.map.json`, optional) and open the wgpu device.
+    pub fn new(glb: &[u8], map: Option<&Value>) -> Result<Self, String> {
+        let mut model = model::load_glb(glb)?;
+        if let Some(m) = map {
+            model.apply_map(m);
+        }
+        Self::from_model(model)
+    }
+
+    /// A scene around an already built model (also what the bench example uses for generated models).
+    pub fn from_model(model: Model) -> Result<Self, String> {
+        let gpu = Gpu::headless()?;
+        let mut camera = Camera::default();
+        camera.fit(model.bbox, 1280.0, 720.0);
+        Ok(Self {
+            model,
+            camera,
+            display: Display::default(),
+            section: section::SectionState::default(),
+            explode_amount: 0.0,
+            dark: true,
+            gpu,
+        })
+    }
+
+    /// The part ids in file order (the `Loaded` event's `parts`).
+    pub fn part_ids(&self) -> Vec<String> {
+        self.model.parts.iter().map(|p| p.id.clone()).collect()
+    }
+
+    /// The part display names (the tree and the selection card use them).
+    pub fn part_names(&self) -> Vec<String> {
+        self.model.parts.iter().map(|p| p.name.clone()).collect()
+    }
+
+    /// The model size in mm (the `Loaded` event's `size`).
+    pub fn model_size(&self) -> [f64; 3] {
+        let (min, max) = self.model.bbox;
+        let d = max - min;
+        [d.x as f64, d.y as f64, d.z as f64]
+    }
+
+    /// Frame the model (`Fit`, and the first load).
+    pub fn fit(&mut self, width: f32, height: f32) {
+        self.camera.fit(self.model.bbox, width, height);
+    }
+
+    /// The per-part translation of the current explode amount.
+    pub fn explode_offsets(&self) -> Vec<glam::Vec3> {
+        explode::offsets(&self.model, self.explode_amount)
+    }
+
+    /// Render one frame at the given pixel size.
+    pub fn render(&mut self, width: u32, height: u32) -> Result<(Frame, Timings), String> {
+        let t0 = Instant::now();
+        let offsets = self.explode_offsets();
+        let req = RenderRequest {
+            model: &self.model,
+            camera: &self.camera,
+            display: &self.display,
+            section: &self.section,
+            offsets: &offsets,
+            dark: self.dark,
+            width,
+            height,
+        };
+        let frame = self.gpu.render(&req)?;
+        let mut timings = self.gpu.last_timings;
+        timings.total_ms = t0.elapsed().as_secs_f64() * 1e3;
+        Ok((frame, timings))
+    }
+
+    /// The viewer's `stats()` with the same keys as the webview, so the self tests pass unchanged.
+    pub fn stats(&self) -> Value {
+        let (tris, segs) = self.model.counts();
+        let names: Vec<&str> = self
+            .model
+            .parts
+            .iter()
+            .filter(|p| p.visible)
+            .map(|p| p.id.as_str())
+            .collect();
+        let (min, max) = self.model.bbox;
+        let size = max - min;
+        json!({
+            "parts": self.model.parts.len(),
+            "visible": names,
+            "tris": tris,
+            "segs": segs,
+            "size": [size.x, size.y, size.z],
+            "explode": self.explode_amount,
+            "section": {
+                "enabled": self.section.enabled,
+                "axis": self.section.axis,
+                "offset": self.section.offset,
+                "flip": self.section.flip,
+            },
+            "projection": if self.camera.orthographic { "ortho" } else { "persp" },
+            "display": {
+                "edges": self.display.edges,
+                "wireframe": self.display.wireframe,
+                "transparent": self.display.transparent,
+                "axes": self.display.axes,
+            },
+        })
+    }
+}
