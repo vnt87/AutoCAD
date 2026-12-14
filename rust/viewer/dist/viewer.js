@@ -4545,8 +4545,10 @@ code { font-family:var(--mono); font-size:.95em; }
 .ibtn.s { width:26px; height:26px; }
 .ibtn:hover:not(:disabled) { background:var(--s3); color:var(--tx); }
 
-/* The cards can be dragged over the columns (makeCardsDraggable in ui.ts): the viewer clips with a margin instead
-   of at its own edge, and paints above the columns (z-index). The margin covers the columns and the topbar. */
+/* A card can be dragged by its header (makeCardsDraggable in ui.ts). Here the clamp is this element: #viewer is the
+   whole webview surface, and the side columns are native GPUI panels around it (ADR-008), so a card cannot rest over
+   them as in the Electron app, where the clamp is the work area #body. The clip margin stays for parity; the webview
+   surface clips the page anyway. */
 #viewer { flex:1; position:relative; z-index:5; overflow:clip; overflow-clip-margin:460px; min-height:120px;
   container-type:inline-size; container-name:viewer;
   background:radial-gradient(ellipse at 52% 44%, #272c34 0%, #1b1e23 60%, #16181c 100%); }

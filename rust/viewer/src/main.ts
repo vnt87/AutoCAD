@@ -144,7 +144,9 @@ const extras = installExtras({
   markupActive: () => markup.active,
 });
 
-// The cards can be dragged by their header out of the stack, as in the Electron app; a double-click puts one back
+// The cards can be dragged by their header out of the stack, as in the Electron app; a double-click puts one back.
+// The clamp here is the webview itself: the side columns are native GPUI panels outside the webview (ADR-008), so a
+// card stays within the viewer area and cannot rest over them.
 makeCardsDraggable($('cards'), $('viewer'));
 
 /** The tools in the middle make room for the tree and shrink to icons when it gets tight (as renderer/main.ts fitDock). */
