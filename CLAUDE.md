@@ -38,6 +38,8 @@ Details in `app/README.md`.
 
 **`rust/`** the port to Rust and GPUI, the main product of this fork, shown to users as "LazyCAD" (only the name in the interface and packages: `.soma`, `soma`, `SOMA_*`, crate names and `SOMA-rs` stay; icon from `rust/scripts/make-icon.py`) (light and dark theme in `app/src/theme.rs`; English and Vietnamese UI in `i18n.rs` + `i18n_vi.rs`: the English text is the key, wrap it in `tr("...")` or `tf!(...)`, a test fails when a wrapped text has no entry; `vendor/gpui` is gpui 0.2.2 with one line patched so Vietnamese does not wrap mid-word) (in progress, ADR-001 to ADR-008 in `rust/DECISIONS.md`, plan in `rust/ROADMAP.md`, state in `rust/MAP.md`, open problems in `rust/ISSUES.md`): `app/` the GPUI shell, `crates/shared-rs` (`app/src/shared/`, ported with rust-anything), `crates/soma-core` (logic of `app/src/main/`), `viewer/` (three.js in a webview). `cargo test --workspace` in `rust/`; CI in `.github/workflows/rust.yml`. The Electron app stays as reference until the maintainer decides otherwise.
 
+**`web/`** SOMA in the browser (`web/README.md`): a Node server hosts the main process of `app/` (platform port `web/server/platform.ts`, WebSocket instead of IPC), the page runs the renderer of `app/`. `server/` (`main.ts`, `tabs.ts` one tab with the session, `http.ts` token and cookie, `files.ts` uploads and downloads, `render.ts` render frames in the tab), `client/` (`transport.ts`, `webui.ts` connection and session, `files.ts` file dialogs, `renderframe.ts` + `render.ts` render frames and the render page), `shared/` (`codec.ts` binary messages, `protocol.ts`, `files.ts`), `test/` (unit, server and browser tests, also in CI on Linux, `harness-web.mjs`: the suites of `app/test/` against the web with `SOMA_TEST_TARGET=web`).
+
 **`design/`** UI drafts, local only (in `.gitignore`, in the Git history up to `v0.8.0`), open in a browser, arrow keys to page
 - `startseite-entwurf.html` (implemented): start page with Recent first, New model and Open next to the title, compact agents, update label next to the version.
 - `ui-entwurf-2.html` "Aufgeräumt" (E62): reference for layout, colors and texts. Image 6 is the parameter panel (E74).
@@ -64,6 +66,12 @@ node test/run-all.mjs smoke editor   # single suites in parallel, after npm run 
 npm run test:unit                    # without build, checks the version number among other things
 npm run help:shots                   # regenerate the images of the user guide
 npm run dist                         # installation package for this system, run build_runtime.py first (app/README.md)
+
+# web version (in web/, needs npm install in app/ too)
+npm install
+npm start                            # builds and starts the server, prints the address with the token
+npm test                             # builds, unit and server tests
+SOMA_TEST_TARGET=web node ../app/test/run-all.mjs   # the suites of the desktop app against the web (after npm run build)
 
 # soma directly
 "$LOCALAPPDATA/soma-dev/venv/Scripts/soma.exe" build --project <folder>
@@ -98,6 +106,7 @@ npm run dist                         # installation package for this system, run
 - After changes run `npm run typecheck` and `npm test`. Also run `node test/run-all.mjs animation fem` (after `npm run build`) when animations, analysis, FEM, the render window or their Python side change, and `npm run test:all` before a version bump. The npm scripts build first, `node test/*.mjs` without a build tests stale `dist/` files.
 - The suites start the real app. Windows stay invisible (`SOMA_HIDDEN=1`), otherwise they flash up for the user. Invisible windows do not repaint: for screenshots use `SMOKE_VISIBLE=offscreen`, for UI changes also `SMOKE_SHOTS=1`, and look at the images in `app/test/shots/`.
 - **User guide (E83):** when the interface changes, run `npm run help:shots`, look at the images in `app/resources/help/` and update `app/resources/skills/soma-app.md`. Crops and numbers are in `app/test/helpshots-spec.mjs`, the labels there and under the images must match.
+- Changes to the main process, `platform.ts` or the renderer can break the web version: `npm test` in `web/` (CI runs it on Linux).
 - Answer native dialogs via `app.answers([...])` (`src/main/dialogs.ts`).
 - Control via our own CDP client (`test/cdp.mjs`). puppeteer-core does not work with Electron 44 (`Input.dispatchMouseEvent` and `Page.captureScreenshot` hang in invisible windows).
 - Redirect long runs to a file instead of piping through `grep` (buffering hides hangs).
