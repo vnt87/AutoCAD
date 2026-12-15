@@ -14,8 +14,8 @@ LazyCAD là bản fork của [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*
     <td width="50%"><img src="docs/images/rust-light.png" alt="LazyCAD ở chế độ sáng, giao diện tiếng Việt"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Chế độ tối</sub></td>
-    <td align="center"><sub>Chế độ sáng</sub></td>
+    <td align="center"><sub>Chế độ tối (khung nhìn 3D bằng Rust)</sub></td>
+    <td align="center"><sub>Chế độ sáng (khung nhìn 3D bằng Rust)</sub></td>
   </tr>
 </table>
 
@@ -24,7 +24,7 @@ LazyCAD là bản fork của [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*
 - **Một chương trình native.** Không Chromium, không Node trong tiến trình giao diện. Cửa sổ, cây tệp, trình soạn mã, terminal và các bảng đều do GPUI vẽ trực tiếp.
 - **Logic tách riêng và có kiểm thử.** Toàn bộ phần xử lý dự án, Git, dựng mô hình, cài đặt nằm trong thư viện `soma-core`, không phụ thuộc giao diện, hiện có hơn 200 bài kiểm thử.
 - **Mô hình cũ vẫn dùng được.** Thư viện `soma` và CadQuery vẫn là Python, chạy như một tiến trình con, nên tệp `.soma` và `model.py` hiện có không cần sửa gì.
-- **Khung nhìn 3D giữ nguyên chất lượng.** Phần xem 3D vẫn là three.js (khối điều hướng, mặt cắt, bung rời, đo, đánh dấu), đặt trong một webview nằm trong cửa sổ.
+- **Hai khung nhìn 3D.** Mặc định vẫn là three.js (khối điều hướng, mặt cắt, bung rời, đo, đánh dấu) đặt trong một webview. Ngoài ra có **khung nhìn 3D viết bằng Rust** (wgpu, vẽ ngoài màn hình rồi đưa vào cửa sổ như một phần tử bình thường), bật bằng biến môi trường `SOMA_VIEWER=native`. Bản này chạy được mặt cắt, bung rời, đo, đánh dấu, hoạt cảnh, kết quả phân tích, liên kết với bản vẽ và phát video, nên menu và các bảng nổi nằm đè lên được khung nhìn mà không cần webview. Mới chỉ thử trên Windows; chưa phải mặc định. Chi tiết ở [rust/NATIVE-VIEWER.md](rust/NATIVE-VIEWER.md) và [rust/NATIVE-VIEWER-LOG.md](rust/NATIVE-VIEWER-LOG.md).
 
 ## Giao diện sáng, tối và tiếng Việt
 
@@ -135,7 +135,8 @@ rust/
   crates/
     soma-core/     logic: dự án, Git, dựng, cài đặt, trợ lý, phân tích, bản vẽ
     shared-rs/     mã dùng chung với bản Electron, đối chiếu với 4180 trường hợp đã ghi
-  viewer/          khung nhìn 3D (three.js), dựng bằng esbuild thành dist/viewer.js
+  crates/viewer-rs/ khung nhìn 3D bằng Rust (wgpu), tùy chọn qua SOMA_VIEWER=native
+  viewer/          khung nhìn 3D mặc định (three.js), dựng bằng esbuild thành dist/viewer.js
   vendor/gpui/     GPUI 0.2.2 kèm một chỉnh sửa nhỏ để chữ Việt không bị ngắt dòng giữa từ
 python/soma/       thư viện và CLI: dựng, xuất, phân tích, bản vẽ, MCP
 app/               ứng dụng Electron gốc (đối chiếu)
@@ -179,6 +180,8 @@ uv pip install --python ~/.venvs/soma/bin/python -e python
 cd rust
 SOMA_PYTHON=~/.venvs/soma/bin/python cargo run -p soma-app
 ```
+
+Để thử khung nhìn 3D bằng Rust, đặt thêm `SOMA_VIEWER=native` (trên Windows PowerShell: `$env:SOMA_VIEWER='native'`).
 
 Ứng dụng lưu dữ liệu trong thư mục riêng (`SOMA-rs`), tách khỏi ứng dụng Electron.
 

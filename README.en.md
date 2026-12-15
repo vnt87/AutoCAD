@@ -16,8 +16,8 @@ LazyCAD is a renamed fork of [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*
     <td width="50%"><img src="docs/images/rust-light.png" alt="LazyCAD in light mode, Vietnamese interface"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Dark mode</sub></td>
-    <td align="center"><sub>Light mode</sub></td>
+    <td align="center"><sub>Dark mode (native Rust 3D viewport)</sub></td>
+    <td align="center"><sub>Light mode (native Rust 3D viewport)</sub></td>
   </tr>
 </table>
 
@@ -26,7 +26,7 @@ LazyCAD is a renamed fork of [SOMA](https://github.com/Kai-Jungsthoefel/SOMA) (*
 - **One native program.** No Chromium, no Node in the interface process. The window, file tree, code editor, terminal and panels are drawn directly by GPUI.
 - **Separate, tested logic.** Project handling, Git, builds and settings live in the `soma-core` library, independent of the interface, with more than 200 tests.
 - **Existing models keep working.** The `soma` library and CadQuery are still Python, run as a child process, so current `.soma` files and `model.py` need no changes.
-- **The 3D view keeps its quality.** The viewer is still three.js (view cube, section, explode, measure, markup), placed in a webview inside the window.
+- **Two 3D views.** The default is still three.js (view cube, section, explode, measure, markup) in a webview. There is also a **3D viewport written in Rust** (wgpu, rendered offscreen and shown in the window as an ordinary element), switched on with the environment variable `SOMA_VIEWER=native`. It runs section, explode, measure, markup, animation, analysis results, the drawing link and video playback, and because it is not a separate window, menus and floating panels can lie over it. Only tested on Windows so far, and not the default yet. Details in [rust/NATIVE-VIEWER.md](rust/NATIVE-VIEWER.md) and [rust/NATIVE-VIEWER-LOG.md](rust/NATIVE-VIEWER-LOG.md).
 
 ## Light and dark mode, and Vietnamese
 
@@ -137,7 +137,8 @@ rust/
   crates/
     soma-core/     logic: projects, Git, builds, settings, agents, analysis, drawings
     shared-rs/     code shared with the Electron app, checked against 4180 recorded cases
-  viewer/          3D viewer (three.js), bundled by esbuild into dist/viewer.js
+  crates/viewer-rs/ the 3D viewport in Rust (wgpu), optional with SOMA_VIEWER=native
+  viewer/          default 3D viewer (three.js), bundled by esbuild into dist/viewer.js
   vendor/gpui/     GPUI 0.2.2 with one small patch so Vietnamese does not wrap mid-word
 python/soma/       library and CLI: build, export, analysis, drawings, MCP
 app/               the original Electron app (reference)
@@ -181,6 +182,8 @@ uv pip install --python ~/.venvs/soma/bin/python -e python
 cd rust
 SOMA_PYTHON=~/.venvs/soma/bin/python cargo run -p soma-app
 ```
+
+To try the Rust 3D viewport, also set `SOMA_VIEWER=native` (Windows PowerShell: `$env:SOMA_VIEWER='native'`).
 
 The app keeps its data in its own folder (`SOMA-rs`), separate from the Electron app.
 
