@@ -71,5 +71,19 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
         return p.color;
     }
     let c = p.color.rgb * (hemi + sun) + vec3<f32>(0.102, 0.027, 0.0) * p.offset.w;
-    return vec4<f32>(c, p.color.a);
+    return vec4<f32>(dither(c, in.pos.xy), p.color.a);
+}
+
+// A slowly changing dark surface (the curved wall of a blue part) falls into visible 8-bit steps. The target is sRGB, so one
+// step is about 2.2 * v^(1 - 1/2.2) / 255 in linear light: noise of a triangular +-1 step breaks the bands up.
+fn hash(p: vec2<f32>) -> f32 {
+    let q = fract(p * vec2<f32>(0.1031, 0.1030));
+    let r = q + dot(q, q.yx + 33.33);
+    return fract((r.x + r.y) * r.x);
+}
+
+fn dither(c: vec3<f32>, xy: vec2<f32>) -> vec3<f32> {
+    let n = hash(xy) + hash(xy + vec2<f32>(17.0, 31.0)) - 1.0;
+    let v = max(c, vec3<f32>(0.002));
+    return c + n * 2.2 * pow(v, vec3<f32>(1.0 - 1.0 / 2.2)) / 255.0;
 }

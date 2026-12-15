@@ -203,6 +203,15 @@ Found by putting the WebView and the native viewer next to each other on the sam
   page's camera icon. Structure tree starts collapsed and reads "<model name> - N hidden" like the page (`title` message handled).
   View cube: axes triad (X red, Y green, Z blue) at the left-front-bottom corner.
 - Checked on screen (Windows, debug build): lid corner before/after, top view, narrow and maximised window. Tests: 92 + 206 + 11 + 34 + 2 + 2.
-- Not done: face labels tilted with the cube faces (page does; gpui text rotation not tried), faint vertical banding on curved walls,
-  edge width (1 px here, about 1.5 px in the page), the page's cube face colours.
+- Not done: face labels tilted with the cube faces (page does; gpui text rotation not tried), the page's cube face colours.
+
+### Edge width and curved-wall shading
+
+- **Edge width:** wgpu draws lines one pixel wide, so `shaders/lines.wgsl` now expands every segment to a screen-space quad
+  (`EDGE_WIDTH_PX` = 1.6 physical px in `gpu.rs`, one instance per segment, the LINES buffer read with a stride of two vertices, ends extended
+  by half the width so polyline corners close). The viewport size reaches the shader in `bg.zw`. The page's own edges are plain 1 px
+  `LineBasicMaterial` lines, so 1.6 px is my estimate of the look from the side-by-side screenshot, not a measured match.
+- **Curved wall:** the GLB normals are within 1 to 4 degrees of the true surface, so the bands were 8-bit steps of a very low-contrast dark
+  gradient (the blue fillet), not geometry. `shaders/mesh.wgsl` adds a triangular dither of one sRGB step to the lit colour.
+  The page's material also has a specular term (roughness 0.6) that this shader does not have.
 

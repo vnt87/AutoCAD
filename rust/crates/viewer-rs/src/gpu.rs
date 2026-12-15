@@ -146,6 +146,29 @@ const ROW_ALIGN: u64 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64;
 const EDGE_COLOR: [f32; 4] = [0.05, 0.05, 0.05, 1.0];
 
 /// The position attribute layout (location 0).
+/// The edge segments: one instance per segment, its two end points read from the LINES buffer (stride of two vertices).
+fn segment_layout() -> wgpu::VertexBufferLayout<'static> {
+    wgpu::VertexBufferLayout {
+        array_stride: 24,
+        step_mode: wgpu::VertexStepMode::Instance,
+        attributes: &[
+            wgpu::VertexAttribute {
+                shader_location: 0,
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 0,
+            },
+            wgpu::VertexAttribute {
+                shader_location: 1,
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 12,
+            },
+        ],
+    }
+}
+
+/// How wide the feature edges are drawn, in physical pixels (the page's are about this wide).
+const EDGE_WIDTH_PX: f32 = 1.6;
+
 fn pos_layout() -> wgpu::VertexBufferLayout<'static> {
     wgpu::VertexBufferLayout {
         array_stride: 12,
@@ -506,8 +529,8 @@ impl Gpu {
         let lines = make(
             &shader_lines,
             &global_layout,
-            &[pos_layout()],
-            wgpu::PrimitiveTopology::LineList,
+            &[segment_layout()],
+            wgpu::PrimitiveTopology::TriangleList,
             false,
             true,
             false,
@@ -906,12 +929,18 @@ impl Gpu {
             camera_pos: [eye.x, eye.y, eye.z, 0.0],
             light_dir: [0.42, -0.35, 0.84, 0.0],
             clip_plane: [clip_n.x, clip_n.y, clip_n.z, clip_d],
-            params: [if section.enabled { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0],
+            // z: the edge width in pixels (lines.wgsl)
+            params: [
+                if section.enabled { 1.0 } else { 0.0 },
+                1.0,
+                EDGE_WIDTH_PX,
+                0.0,
+            ],
             bg: [
                 width as f32 / height as f32,
                 if *dark { 1.0 } else { 0.0 },
-                0.0,
-                0.0,
+                width as f32,
+                height as f32,
             ],
         };
         self.queue
@@ -1036,7 +1065,7 @@ impl Gpu {
                     );
                     let pg = &self.parts[*i];
                     if pg.line.is_some() {
-                        pass.draw(0..pg.line_count * 2, 0..1);
+                        pass.draw(0..6, 0..pg.line_count);
                     }
                 }
             }
