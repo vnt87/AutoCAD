@@ -7,6 +7,7 @@
 pub mod camera;
 pub mod explode;
 pub mod gpu;
+pub mod markup;
 pub mod model;
 pub mod pick;
 pub mod probe;

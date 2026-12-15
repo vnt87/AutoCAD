@@ -1071,6 +1071,12 @@ pub const TABLE: &[(&str, &str)] = &[
         "The measuring service could not be prepared.",
         "Không thể chuẩn bị dịch vụ đo.",
     ),
+    ("Arrow", "Mũi tên"),
+    ("Ellipse", "Elip"),
+    ("Line", "Đường thẳng"),
+    ("Pen", "Bút"),
+    ("Rectangle", "Hình chữ nhật"),
+    ("Undo", "Hoàn tác"),
     ("Depth", "Độ sâu"),
     (
         "The parts are pulled apart along {} for display only (a simple explode: no step-by-step order yet).",

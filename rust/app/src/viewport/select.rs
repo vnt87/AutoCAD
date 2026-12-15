@@ -219,6 +219,12 @@ impl Viewport {
         inside: bool,
         cx: &mut Context<Self>,
     ) {
+        if self.mk.active {
+            if button == MouseButton::Left {
+                self.markup_release(cx);
+            }
+            return;
+        }
         self.drag = None;
         let click = self.click.take();
         let boxed = self.boxsel.take();
@@ -582,6 +588,7 @@ impl Viewport {
     pub(super) fn key(&mut self, key: &str, shift: bool, cx: &mut Context<Self>) {
         let ids = self.picked();
         match (key, shift) {
+            ("escape", _) if self.mk.active => self.markup_escape(cx),
             ("escape", _) if self.section_cancel_pick() => {}
             ("escape", _) if self.ms.active => self.measure_escape(cx),
             ("escape", _) => {

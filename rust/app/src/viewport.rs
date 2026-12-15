@@ -20,6 +20,7 @@ use viewer_rs::{Nav, NavAction, Scene};
 
 mod chrome;
 mod explode;
+mod markup;
 mod measure;
 mod select;
 mod tools;
@@ -77,6 +78,8 @@ pub struct Viewport {
     ex: explode::ExplodeUi,
     /// The measure tool (picks, the service's answers, the card).
     ms: measure::MeasureUi,
+    /// Markup (shapes drawn over the view).
+    mk: markup::MarkupUi,
     /// Which model the measuring service is asked about (`source` message) and its build id (`model.map.json`).
     source: Value,
     build: Option<String>,
@@ -122,6 +125,7 @@ impl Viewport {
             sec_was_active: false,
             ex: Default::default(),
             ms: Default::default(),
+            mk: Default::default(),
             source: json!("live"),
             build: None,
             decimals: 2,
@@ -355,6 +359,8 @@ impl Viewport {
                     stats["selection"] = json!(names.last());
                     stats["selectionIds"] = json!(names);
                 }
+                stats["markup"] = json!(self.mk.active);
+                stats["markupStrokes"] = json!(self.mk.stroke_count());
                 self.post(json!({"type": "stats", "stats": stats}));
             }
             // The page's own tools, cards and menus have no native counterpart yet (NATIVE-VIEWER.md Phases 2 and 3):
@@ -423,6 +429,13 @@ impl Viewport {
         self.menu_open = false;
         self.ctx = None;
         window.focus(&self.focus);
+        // while marking up, the left button draws and the view stays as it is
+        if self.mk.active {
+            if button == MouseButton::Left {
+                self.markup_press(ev.position, cx);
+            }
+            return;
+        }
         // a double click sets the orbit pivot; the click that began it already selected
         if button == MouseButton::Left && ev.click_count >= 2 {
             self.pivot_at(ev.position, cx);
@@ -450,6 +463,12 @@ impl Viewport {
     }
 
     fn moved(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if self.mk.active {
+            if ev.dragging() {
+                self.markup_drag(ev.position, cx);
+            }
+            return;
+        }
         if ev.dragging() {
             self.track_click(ev.position);
         } else if self.ms.active && self.drag.is_none() {
@@ -491,6 +510,9 @@ impl Viewport {
     }
 
     fn wheel(&mut self, ev: &ScrollWheelEvent, cx: &mut Context<Self>) {
+        if self.mk.active {
+            return;
+        }
         let notches = match &ev.delta {
             ScrollDelta::Pixels(d) => f32::from(d.y) / 100.0,
             ScrollDelta::Lines(d) => d.y,
@@ -534,6 +556,8 @@ impl Render for Viewport {
         let frame = self.box_frame();
         let dock = self.dock(cx);
         let marks = self.measure_overlay();
+        let strokes = self.markup_strokes();
+        let mark_bar = self.markup_bar(cx);
         let this = cx.entity();
         let paint_this = this.clone();
         let down = |button: MouseButton| {
@@ -603,7 +627,9 @@ impl Render for Viewport {
             .children(tree)
             .children(frame)
             .children(marks)
+            .children(strokes)
             .children(dock)
+            .children(mark_bar)
             .children(menu)
     }
 }

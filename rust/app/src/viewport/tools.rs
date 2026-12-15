@@ -418,6 +418,7 @@ impl Viewport {
         );
         let explode = self.dock_explode(cx);
         let measure = self.dock_measure(cx);
+        let markup = self.dock_markup(cx);
         let bar = div()
             .flex()
             .items_center()
@@ -432,7 +433,8 @@ impl Viewport {
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .child(measure)
             .child(section)
-            .child(explode);
+            .child(explode)
+            .child(markup);
         Some(
             div()
                 .absolute()
