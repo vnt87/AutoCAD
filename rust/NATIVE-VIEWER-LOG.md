@@ -108,3 +108,28 @@ One entry per milestone: what was done, numbers, decisions, open problems, exact
 - Not done in Phase 1 yet: the structure tree (it is in the webview page, NOT native as NATIVE-VIEWER.md assumed: the native
   tree is the file tree), the tool dock (Measure, Section, Explode, Mark up), `stats.selection`. They come with Phase 2/3.
 - Next step: commit, then Phase 2: BVH picking, hover/selection tint, `pick` events and the native structure tree.
+
+## 2026-12-15 — Phase 2: picking, selection, tree, context menu (session 2)
+
+- `viewer-rs/src/pick.rs`: a BVH per part (median split, leaf of 4), ray/triangle tests, `Scene::pick_at/pick_ray` with the
+  webview's rules (hidden parts and what the section cuts away do not count, ghosted parts only when nothing solid is behind,
+  explode offsets applied to the ray), `face_of_triangle`, `parts_in_rect` for the Alt-drag frame. 4 new tests, one compares
+  the BVH with a brute force search on 1,600 triangles. A box test found `box_part` had its top and bottom faces swapped in
+  the face table: fixed.
+- Rendering: selected parts glow (three.js emissive 0x5a2e00 equivalent, `offset.w` of the part uniform), the picked face is
+  painted over the model in the accent orange (second pipeline `highlight`, depth bias, one uniform slot per overlay), ghosted
+  parts use the ghost pass. `Gpu::pipelined` is off for the app, so a still picture after the last input is the newest state
+  (the bench turns it on: its numbers stay comparable).
+- `app/src/viewport/select.rs`: click = select (Shift/Ctrl add or remove, nothing clears), Alt+drag frame, double click = orbit
+  pivot, right click = context menu (part, selection, or empty space; same items as `extras.ts`), keys H, Shift H, I, T, Esc,
+  the structure tree panel (eye, ghost, colour swatch, groups, click/Shift/Ctrl select), `units`, `stats.selection`.
+- The app is told like the page told it: a `pick` event, the selection card's `panel_state` (name, face and area, a peek at the
+  code lines from `map.json` file/line/end_line, Code and Send buttons), and the agent's text (`selectionText` port) as an
+  `insert` event. The native selection card (`floating.rs`) therefore works with the native viewer; `panel_cmd` close/code/agent
+  is answered here.
+- Verified on screen (debug build, Windows only, `shots/nv2a`, `shots/nv2b`): tree with both parts, click selects the Lid and
+  paints its top face, the card shows "Face · plane · 2386.3 mm²" with the code peek, the context menu opens with the
+  part's items. Not seen on screen: Shift/Ctrl multi select, Alt-drag frame, double-click pivot, keys.
+- NATIVE-VIEWER.md's "the tree is native already" was wrong (that is the file tree): a native structure tree was needed and
+  is done here.
+- Next step: Phase 3, section cap + panel_state, explode port, measure overlay, markup, animation/results, capture.

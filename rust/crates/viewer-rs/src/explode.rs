@@ -55,6 +55,10 @@ mod tests {
             vertices: vec![],
             bbox: (centre - Vec3::splat(5.0), centre + Vec3::splat(5.0)),
             visible: true,
+            ghosted: false,
+            file: None,
+            line: None,
+            end_line: None,
         }
     }
 

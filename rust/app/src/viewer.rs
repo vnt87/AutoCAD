@@ -331,7 +331,7 @@ impl Viewer {
         let previews: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
         if native_requested() {
             let (p, pv, i) = (project.clone(), previews.clone(), inbox.clone());
-            let vp = cx.new(move |_| crate::viewport::Viewport::new(p, pv, i));
+            let vp = cx.new(move |cx| crate::viewport::Viewport::new(p, pv, i, cx.focus_handle()));
             return Some(Self {
                 backend: Backend::Native(vp),
                 project,

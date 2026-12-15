@@ -1015,6 +1015,38 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Send answers", "Gửi các câu trả lời"),
     ("Send sheet to agent", "Gửi bản vẽ cho agent"),
     ("Send to agent", "Gửi cho agent"),
+    ("parts selected", "chi tiết đã chọn"),
+    ("Isolate", "Chỉ hiện chi tiết này"),
+    ("Hide", "Ẩn"),
+    ("Show all", "Hiện tất cả"),
+    ("Not transparent", "Không trong suốt"),
+    ("Zoom to selection", "Phóng đến vùng chọn"),
+    ("Zoom to part", "Phóng đến chi tiết"),
+    ("Show code", "Xem mã"),
+    ("Clear selection", "Bỏ chọn"),
+    ("Structure", "Cấu trúc"),
+    ("Depth", "Độ sâu"),
+    (
+        "Click a planar face in the model. Escape cancels.",
+        "Bấm vào một mặt phẳng trên mô hình. Nhấn Esc để hủy.",
+    ),
+    (
+        "That is not a planar face. Please click a planar face.",
+        "Đó không phải mặt phẳng. Hãy bấm vào một mặt phẳng.",
+    ),
+    (
+        "There is no face there. Please click a planar face.",
+        "Ở đó không có mặt nào. Hãy bấm vào một mặt phẳng.",
+    ),
+    (
+        "As {}, depth from its cutting plane.",
+        "Như {}, độ sâu tính từ mặt phẳng cắt của nó.",
+    ),
+    (
+        "Parallel to a face of \u{201c}{}\u{201d}, depth from the face.",
+        "Song song với một mặt của \u{201c}{}\u{201d}, độ sâu tính từ mặt đó.",
+    ),
+    ("Cut away: {} {} {} {}", "Cắt bỏ: {} {} {} {}"),
     (
         "Set to \u{201c}{}\u{201d}, but {} is missing or unreadable. The agent does not find the rules.",
         "Được đặt là “{}”, nhưng {} bị thiếu hoặc không đọc được. Agent không tìm thấy các quy tắc.",

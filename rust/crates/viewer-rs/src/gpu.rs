@@ -43,6 +43,9 @@ struct PartGpu {
     /// A second uniform for the edge pass: lines draw in the edge colour, not the part's.
     line_uniform: wgpu::Buffer,
     line_bind: wgpu::BindGroup,
+    /// The uniform of the part's section cap plate (its colour, drawn unlit).
+    cap_uniform: wgpu::Buffer,
+    cap_bind: wgpu::BindGroup,
     /// The last values written into the uniforms; a frame that changes nothing uploads nothing.
     last_offset: [f32; 4],
     last_color: [f32; 4],
@@ -81,6 +84,14 @@ pub struct Gpu {
     pub adapter_name: String,
     shaded: wgpu::RenderPipeline,
     ghost: wgpu::RenderPipeline,
+    highlight: wgpu::RenderPipeline,
+    cap_inc: wgpu::RenderPipeline,
+    cap_dec: wgpu::RenderPipeline,
+    cap_plate: wgpu::RenderPipeline,
+    /// The quad on the section plane (position and normal buffers), made on first use.
+    plate: Option<(wgpu::Buffer, wgpu::Buffer)>,
+    /// One uniform + bind group per overlay of a frame (a write_buffer after the first draw would win over all of them).
+    overlay_slots: Vec<(wgpu::Buffer, wgpu::BindGroup)>,
     wire: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
     bg: wgpu::RenderPipeline,
@@ -111,8 +122,12 @@ pub struct Gpu {
     )>,
     /// Where the time of the last `render` went; the app logs and benches it.
     pub last_timings: crate::Timings,
+    /// Show the frame of the previous render (back to back rendering, the bench) instead of the one just drawn.
+    pub pipelined: bool,
 }
 
+/// Depth and stencil in one: the section cap counts in the stencil.
+const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth24PlusStencil8;
 const MSAA_SAMPLES: u32 = 4;
 const ROW_ALIGN: u64 = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as u64;
 
@@ -178,6 +193,23 @@ fn background(dark: bool) -> [f32; 4] {
         [0.086, 0.102, 0.125, 1.0]
     } else {
         [0.886, 0.898, 0.914, 1.0]
+    }
+}
+
+/// What differs between pipelines that share a shader: culling, the colour mask and the stencil.
+struct Var {
+    cull: Option<wgpu::Face>,
+    mask: wgpu::ColorWrites,
+    stencil: wgpu::StencilState,
+}
+
+impl Default for Var {
+    fn default() -> Self {
+        Self {
+            cull: None,
+            mask: wgpu::ColorWrites::ALL,
+            stencil: wgpu::StencilState::default(),
+        }
     }
 }
 
@@ -250,14 +282,15 @@ impl Gpu {
         });
 
         // One render pipeline per (shader, topology, blend, depth write) the draws need.
-        let make = |module: &wgpu::ShaderModule,
-                    layout: &wgpu::BindGroupLayout,
-                    buffers: &[wgpu::VertexBufferLayout<'static>],
-                    topology: wgpu::PrimitiveTopology,
-                    blend: bool,
-                    depth_write: bool,
-                    always_on_top: bool,
-                    name: &str| {
+        let make_v = |module: &wgpu::ShaderModule,
+                      layout: &wgpu::BindGroupLayout,
+                      buffers: &[wgpu::VertexBufferLayout<'static>],
+                      topology: wgpu::PrimitiveTopology,
+                      blend: bool,
+                      depth_write: bool,
+                      always_on_top: bool,
+                      name: &str,
+                      var: &Var| {
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(name),
                 bind_group_layouts: &[layout, &part_layout],
@@ -283,25 +316,34 @@ impl Gpu {
                         } else {
                             None
                         },
-                        write_mask: wgpu::ColorWrites::ALL,
+                        write_mask: var.mask,
                     })],
                 }),
                 // CAD parts are doubleSided in the GLB (mesher.py), so nothing is culled.
                 primitive: wgpu::PrimitiveState {
                     topology,
-                    cull_mode: None,
+                    cull_mode: var.cull,
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
+                    format: DEPTH_FORMAT,
                     depth_write_enabled: depth_write,
                     depth_compare: if always_on_top {
                         wgpu::CompareFunction::Always
                     } else {
                         wgpu::CompareFunction::Less
                     },
-                    stencil: wgpu::StencilState::default(),
-                    bias: wgpu::DepthBiasState::default(),
+                    stencil: var.stencil.clone(),
+                    // the picked face's overlay lies on the face itself: pull it a little towards the eye
+                    bias: if name == "highlight" {
+                        wgpu::DepthBiasState {
+                            constant: -2,
+                            slope_scale: -2.0,
+                            clamp: 0.0,
+                        }
+                    } else {
+                        wgpu::DepthBiasState::default()
+                    },
                 }),
                 multisample: wgpu::MultisampleState {
                     count: MSAA_SAMPLES,
@@ -311,6 +353,26 @@ impl Gpu {
                 multiview: None,
                 cache: None,
             })
+        };
+        let make = |module: &wgpu::ShaderModule,
+                    layout: &wgpu::BindGroupLayout,
+                    buffers: &[wgpu::VertexBufferLayout<'static>],
+                    topology: wgpu::PrimitiveTopology,
+                    blend: bool,
+                    depth_write: bool,
+                    always_on_top: bool,
+                    name: &str| {
+            make_v(
+                module,
+                layout,
+                buffers,
+                topology,
+                blend,
+                depth_write,
+                always_on_top,
+                name,
+                &Var::default(),
+            )
         };
 
         let shaded = make(
@@ -332,6 +394,85 @@ impl Gpu {
             false,
             false,
             "ghost",
+        );
+        let highlight = make(
+            &shader_mesh,
+            &global_layout,
+            &[pos_layout(), nrm_layout()],
+            wgpu::PrimitiveTopology::TriangleList,
+            true,
+            false,
+            false,
+            "highlight",
+        );
+        // The section cap (stencil): back faces count up, front faces count down, the plate is drawn where the
+        // count is not zero and clears it again for the next part.
+        let counting = |op: wgpu::StencilOperation, cull: wgpu::Face| Var {
+            cull: Some(cull),
+            mask: wgpu::ColorWrites::empty(),
+            stencil: wgpu::StencilState {
+                front: wgpu::StencilFaceState {
+                    compare: wgpu::CompareFunction::Always,
+                    fail_op: wgpu::StencilOperation::Keep,
+                    depth_fail_op: wgpu::StencilOperation::Keep,
+                    pass_op: op,
+                },
+                back: wgpu::StencilFaceState {
+                    compare: wgpu::CompareFunction::Always,
+                    fail_op: wgpu::StencilOperation::Keep,
+                    depth_fail_op: wgpu::StencilOperation::Keep,
+                    pass_op: op,
+                },
+                read_mask: 0xff,
+                write_mask: 0xff,
+            },
+        };
+        let cap_inc = make_v(
+            &shader_mesh,
+            &global_layout,
+            &[pos_layout(), nrm_layout()],
+            wgpu::PrimitiveTopology::TriangleList,
+            false,
+            false,
+            true,
+            "cap inc",
+            &counting(wgpu::StencilOperation::IncrementWrap, wgpu::Face::Front),
+        );
+        let cap_dec = make_v(
+            &shader_mesh,
+            &global_layout,
+            &[pos_layout(), nrm_layout()],
+            wgpu::PrimitiveTopology::TriangleList,
+            false,
+            false,
+            true,
+            "cap dec",
+            &counting(wgpu::StencilOperation::DecrementWrap, wgpu::Face::Back),
+        );
+        let plate_face = wgpu::StencilFaceState {
+            compare: wgpu::CompareFunction::NotEqual,
+            fail_op: wgpu::StencilOperation::Keep,
+            depth_fail_op: wgpu::StencilOperation::Zero,
+            pass_op: wgpu::StencilOperation::Zero,
+        };
+        let cap_plate = make_v(
+            &shader_mesh,
+            &global_layout,
+            &[pos_layout(), nrm_layout()],
+            wgpu::PrimitiveTopology::TriangleList,
+            false,
+            true,
+            false,
+            "cap plate",
+            &Var {
+                stencil: wgpu::StencilState {
+                    front: plate_face,
+                    back: plate_face,
+                    read_mask: 0xff,
+                    write_mask: 0xff,
+                },
+                ..Var::default()
+            },
         );
         let wire = make(
             &shader_mesh,
@@ -385,7 +526,7 @@ impl Gpu {
                 ..Default::default()
             },
             depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
+                format: DEPTH_FORMAT,
                 depth_write_enabled: false,
                 depth_compare: wgpu::CompareFunction::Always,
                 stencil: wgpu::StencilState::default(),
@@ -419,6 +560,12 @@ impl Gpu {
             adapter_name,
             shaded,
             ghost,
+            highlight,
+            cap_inc,
+            cap_dec,
+            cap_plate,
+            plate: None,
+            overlay_slots: Vec::new(),
             wire,
             lines,
             bg,
@@ -434,6 +581,7 @@ impl Gpu {
             pending: None,
             ready: None,
             last_timings: Default::default(),
+            pipelined: false,
         })
     }
 }
@@ -589,6 +737,7 @@ impl Gpu {
             };
             let uniform = mk_uniform(format!("{} uniforms", part.id));
             let line_uniform = mk_uniform(format!("{} line uniforms", part.id));
+            let cap_uniform = mk_uniform(format!("{} cap uniforms", part.id));
             let bind_for = |buf: &wgpu::Buffer| {
                 self.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some("part bind"),
@@ -601,6 +750,15 @@ impl Gpu {
             };
             let bind = bind_for(&uniform);
             let line_bind = bind_for(&line_uniform);
+            let cap_bind = bind_for(&cap_uniform);
+            self.queue.write_buffer(
+                &cap_uniform,
+                0,
+                bytemuck::bytes_of(&PartUniforms {
+                    offset: [0.0, 0.0, 0.0, 3.0],
+                    color: part.color,
+                }),
+            );
             // Edge colour: the GLB "edge" material, linear 0.05 (mesher.py).
             let edge = PartUniforms {
                 offset: [0.0; 4],
@@ -619,6 +777,8 @@ impl Gpu {
                 bind,
                 line_uniform,
                 line_bind,
+                cap_uniform,
+                cap_bind,
                 last_offset: [f32::NAN; 4],
                 last_color: [f32::NAN; 4],
                 last_line: [f32::NAN; 4],
@@ -664,7 +824,7 @@ impl Gpu {
         );
         let depth = tex(
             "depth",
-            wgpu::TextureFormat::Depth32Float,
+            DEPTH_FORMAT,
             wgpu::TextureUsages::RENDER_ATTACHMENT,
             MSAA_SAMPLES,
         );
@@ -693,6 +853,8 @@ impl Gpu {
             display,
             section,
             offsets,
+            selected,
+            overlays,
             dark,
             width,
             height,
@@ -759,7 +921,10 @@ impl Gpu {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Store,
                     }),
-                    stencil_ops: None,
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Store,
+                    }),
                 }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
@@ -768,7 +933,7 @@ impl Gpu {
             // Which parts are ghosted (transparent display or a BLEND material), and in what order.
             let alpha_of = |i: usize| -> f32 {
                 let c = model.parts[i].color[3];
-                if display.transparent && c >= 0.999 {
+                if (display.transparent || model.parts[i].ghosted) && c >= 0.999 {
                     0.25
                 } else {
                     c
@@ -811,7 +976,15 @@ impl Gpu {
             };
             pass.set_pipeline(surface_pipeline);
             for i in &opaque {
-                self.bind_part(&mut pass, *i, &offsets[*i], model.parts[*i].color, false);
+                let sel = selected.get(*i).copied().unwrap_or(false);
+                self.bind_part(
+                    &mut pass,
+                    *i,
+                    &offsets[*i],
+                    sel,
+                    model.parts[*i].color,
+                    false,
+                );
                 let pg = &self.parts[*i];
                 if let Some(idx) = &pg.idx {
                     pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
@@ -822,21 +995,153 @@ impl Gpu {
             if display.edges {
                 pass.set_pipeline(&self.lines);
                 for i in &opaque {
-                    self.bind_part(&mut pass, *i, &offsets[*i], model.parts[*i].color, true);
+                    self.bind_part(
+                        &mut pass,
+                        *i,
+                        &offsets[*i],
+                        false,
+                        model.parts[*i].color,
+                        true,
+                    );
                     let pg = &self.parts[*i];
                     if pg.line.is_some() {
                         pass.draw(0..pg.line_count * 2, 0..1);
                     }
                 }
             }
+            // The section cap: for every solid part the plane cuts, fill the cut with its colour.
+            if section.enabled && !display.wireframe {
+                let (n, d) = section.plane(model.bbox);
+                let centre = (model.bbox.0 + model.bbox.1) * 0.5;
+                let on_plane = centre - n * (n.dot(centre) - d);
+                let half = ((model.bbox.1 - model.bbox.0).length() * 0.75).max(1.0);
+                let helper = if n.z.abs() < 0.9 {
+                    glam::Vec3::Z
+                } else {
+                    glam::Vec3::X
+                };
+                let u = n.cross(helper).normalize() * half;
+                let v = n.cross(u).normalize() * half;
+                let corners = [
+                    on_plane - u - v,
+                    on_plane + u - v,
+                    on_plane + u + v,
+                    on_plane - u - v,
+                    on_plane + u + v,
+                    on_plane - u + v,
+                ];
+                let pos: Vec<[f32; 3]> = corners.iter().map(|c| c.to_array()).collect();
+                let nrm = vec![n.to_array(); 6];
+                if self.plate.is_none() {
+                    let mk = |label: &str| {
+                        self.device.create_buffer(&wgpu::BufferDescriptor {
+                            label: Some(label),
+                            size: 6 * 12,
+                            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                            mapped_at_creation: false,
+                        })
+                    };
+                    self.plate = Some((mk("plate pos"), mk("plate nrm")));
+                }
+                if let Some((pb, nb)) = &self.plate {
+                    self.queue.write_buffer(pb, 0, bytemuck::cast_slice(&pos));
+                    self.queue.write_buffer(nb, 0, bytemuck::cast_slice(&nrm));
+                }
+                for i in &opaque {
+                    let off = offsets[*i];
+                    if self.parts[*i].idx.is_none() {
+                        continue;
+                    }
+                    let cap_color = model.parts[*i].color;
+                    for count_up in [true, false] {
+                        pass.set_pipeline(if count_up {
+                            &self.cap_inc
+                        } else {
+                            &self.cap_dec
+                        });
+                        self.bind_part(&mut pass, *i, &off, false, cap_color, false);
+                        let pg = &self.parts[*i];
+                        if let Some(idx) = &pg.idx {
+                            pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..pg.idx_count * 3, 0, 0..1);
+                        }
+                    }
+                    let pg = &self.parts[*i];
+                    if let Some((pb, nb)) = &self.plate {
+                        pass.set_pipeline(&self.cap_plate);
+                        pass.set_stencil_reference(0);
+                        pass.set_bind_group(0, &self.global_bind, &[]);
+                        pass.set_bind_group(1, &pg.cap_bind, &[]);
+                        pass.set_vertex_buffer(0, pb.slice(..));
+                        pass.set_vertex_buffer(1, nb.slice(..));
+                        pass.draw(0..6, 0..1);
+                    }
+                }
+            }
             // Ghosted and alpha parts last, no depth write, sorted by distance.
             pass.set_pipeline(&self.ghost);
             for i in &translucent {
-                self.bind_part(&mut pass, *i, &offsets[*i], model.parts[*i].color, false);
+                let sel = selected.get(*i).copied().unwrap_or(false);
+                self.bind_part(
+                    &mut pass,
+                    *i,
+                    &offsets[*i],
+                    sel,
+                    model.parts[*i].color,
+                    false,
+                );
                 let pg = &self.parts[*i];
                 if let Some(idx) = &pg.idx {
                     pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..pg.idx_count * 3, 0, 0..1);
+                }
+            }
+            // Face overlays (the picked face): over the model, pulled a little towards the eye.
+            if !overlays.is_empty() {
+                while self.overlay_slots.len() < overlays.len() {
+                    let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("overlay uniforms"),
+                        size: std::mem::size_of::<PartUniforms>() as u64,
+                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("overlay bind"),
+                        layout: &self.part_layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: buf.as_entire_binding(),
+                        }],
+                    });
+                    self.overlay_slots.push((buf, bind));
+                }
+                pass.set_pipeline(&self.highlight);
+                for (k, ov) in overlays.iter().enumerate() {
+                    let (Some(pg), Some(part)) =
+                        (self.parts.get(ov.part), model.parts.get(ov.part))
+                    else {
+                        continue;
+                    };
+                    if !part.visible || ov.tri_count == 0 {
+                        continue;
+                    }
+                    let Some(idx) = &pg.idx else { continue };
+                    let o = offsets.get(ov.part).copied().unwrap_or_default();
+                    let (buf, bind) = &self.overlay_slots[k];
+                    self.queue.write_buffer(
+                        buf,
+                        0,
+                        bytemuck::bytes_of(&PartUniforms {
+                            offset: [o.x, o.y, o.z, 2.0],
+                            color: ov.color,
+                        }),
+                    );
+                    pass.set_bind_group(0, &self.global_bind, &[]);
+                    pass.set_bind_group(1, bind, &[]);
+                    pass.set_vertex_buffer(0, pg.pos.slice(..));
+                    pass.set_vertex_buffer(1, pg.nrm.slice(..));
+                    pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(ov.tri_start * 3..(ov.tri_start + ov.tri_count) * 3, 0, 0..1);
                 }
             }
             // The axes over everything (display flag; viewer.ts drawAxes, renderOrder 11).
@@ -859,16 +1164,27 @@ impl Gpu {
         // Pipelined readback: this frame's copy runs on the GPU; the frame kicked by the
         // previous render is taken now (the GPU worked while this frame encoded).
         self.kick_readback(width, height, &resolve);
-        let taken = self.ready.take();
+        // On demand (the app) the frame just drawn is the one to show: a still picture after the last input must be
+        // the latest state, not the one before it. Only the bench renders back to back and takes the pipelined path.
+        let taken = if self.pipelined {
+            self.ready.take()
+        } else {
+            self.ready = None;
+            None
+        };
         let frame = match taken {
             Some(r) => self.take_frame(r)?,
-            // The very first frame (or after a size change): wait for the one just kicked.
+            // Not pipelined, the very first frame, or after a size change: wait for the one just kicked.
             None => {
                 let p = self.pending.take().expect("a frame was just kicked");
                 self.take_frame(p)?
             }
         };
-        self.ready = self.pending.take();
+        self.ready = if self.pipelined {
+            self.pending.take()
+        } else {
+            None
+        };
         let total = t_start.elapsed();
         self.last_timings = crate::Timings {
             render_ms: t_render.as_secs_f64() * 1e3,
@@ -885,11 +1201,17 @@ impl Gpu {
         pass: &mut wgpu::RenderPass<'_>,
         i: usize,
         offset: &glam::Vec3,
+        selected: bool,
         color: [f32; 4],
         line: bool,
     ) {
         let pg = &mut self.parts[i];
-        let want = [offset.x, offset.y, offset.z, 0.0];
+        let want = [
+            offset.x,
+            offset.y,
+            offset.z,
+            if selected { 1.0 } else { 0.0 },
+        ];
         // Upload only what changed: orbiting frames change no part uniforms at all.
         if line {
             if pg.last_line != want {

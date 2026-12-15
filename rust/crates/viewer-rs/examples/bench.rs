@@ -78,6 +78,10 @@ fn box_part(id: usize, centre: Vec3, size: Vec3) -> Part {
         vertices: vec![],
         bbox: (centre - h, centre + h),
         visible: true,
+        ghosted: false,
+        file: None,
+        line: None,
+        end_line: None,
     }
 }
 
@@ -152,6 +156,10 @@ fn heightfield(n: usize) -> Model {
         vertices: vec![],
         bbox: (Vec3::ZERO, Vec3::new(size, 6.0, size)),
         visible: true,
+        ghosted: false,
+        file: None,
+        line: None,
+        end_line: None,
     };
     let mut model = Model {
         parts: vec![part],
@@ -229,6 +237,8 @@ fn main() {
     println!("viewport: {width}x{height}, warm {warm}, frames {frames}");
     println!("adapter: {}", scene.gpu.adapter_name);
 
+    // The gate measures back to back rendering, so the readback is pipelined here (the app shows the frame just drawn).
+    scene.gpu.pipelined = true;
     scene.fit(width as f32, height as f32);
 
     let rss0 = rss_mb();

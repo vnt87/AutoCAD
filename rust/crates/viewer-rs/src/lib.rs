@@ -8,6 +8,7 @@ pub mod camera;
 pub mod explode;
 pub mod gpu;
 pub mod model;
+pub mod pick;
 pub mod section;
 pub mod viewcube;
 
@@ -64,9 +65,23 @@ pub struct RenderRequest<'a> {
     pub section: &'a section::SectionState,
     /// One translation per part, in the order of `model.parts`.
     pub offsets: &'a [glam::Vec3],
+    /// Which parts are selected (they glow), in the order of `model.parts`; shorter means "not selected".
+    pub selected: &'a [bool],
+    /// Faces to light up in a colour (the picked face): drawn over the model with a depth bias.
+    pub overlays: &'a [FaceOverlay],
     pub dark: bool,
     pub width: u32,
     pub height: u32,
+}
+
+/// A set of triangles of one part painted over the model: the picked face, a hovered face while measuring.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FaceOverlay {
+    pub part: usize,
+    pub tri_start: u32,
+    pub tri_count: u32,
+    /// Linear RGBA, drawn unlit.
+    pub color: [f32; 4],
 }
 
 /// The scene: model, camera, display state. One per viewport.
@@ -78,6 +93,14 @@ pub struct Scene {
     pub explode_amount: f64,
     pub dark: bool,
     pub gpu: Gpu,
+    /// The selected parts (indices into `model.parts`), the primary one last.
+    pub selection: Vec<usize>,
+    /// The face the last click picked: part and face index into `Part::faces`.
+    pub picked_face: Option<(usize, usize)>,
+    /// Extra face overlays (hover while measuring, ...), besides the picked face.
+    pub extra_overlays: Vec<FaceOverlay>,
+    /// The BVH of every part, built on the first pick.
+    pub(crate) bvh: Vec<pick::Bvh>,
 }
 
 impl Scene {
@@ -103,6 +126,10 @@ impl Scene {
             explode_amount: 0.0,
             dark: true,
             gpu,
+            selection: Vec::new(),
+            picked_face: None,
+            extra_overlays: Vec::new(),
+            bvh: Vec::new(),
         })
     }
 
@@ -113,6 +140,10 @@ impl Scene {
         self.gpu.mark_dirty();
         self.section = section::SectionState::default();
         self.explode_amount = 0.0;
+        self.selection.clear();
+        self.picked_face = None;
+        self.extra_overlays.clear();
+        self.bvh.clear();
         self.camera.view("iso", self.model.bbox, width, height);
     }
 
@@ -127,6 +158,28 @@ impl Scene {
     }
 
     /// The part display names (the tree and the selection card use them).
+    /// The outward normal of a triangle: the mean of its vertex normals, or its winding when those are missing.
+    pub fn triangle_normal(&self, part: usize, tri: u32) -> glam::Vec3 {
+        let Some(p) = self.model.parts.get(part) else {
+            return glam::Vec3::Z;
+        };
+        let i = tri as usize * 3;
+        let Some(ix) = p.mesh.indices.get(i..i + 3) else {
+            return glam::Vec3::Z;
+        };
+        let pos = |k: u32| glam::Vec3::from(p.mesh.positions[k as usize]);
+        let n = ix
+            .iter()
+            .filter_map(|k| p.mesh.normals.get(*k as usize))
+            .fold(glam::Vec3::ZERO, |a, n| a + glam::Vec3::from(*n));
+        if n.length() > 1e-6 {
+            return n.normalize();
+        }
+        (pos(ix[1]) - pos(ix[0]))
+            .cross(pos(ix[2]) - pos(ix[0]))
+            .normalize_or(glam::Vec3::Z)
+    }
+
     pub fn part_names(&self) -> Vec<String> {
         self.model.parts.iter().map(|p| p.name.clone()).collect()
     }
@@ -152,12 +205,32 @@ impl Scene {
     pub fn render(&mut self, width: u32, height: u32) -> Result<(Frame, Timings), String> {
         let t0 = Instant::now();
         let offsets = self.explode_offsets();
+        let mut selected = vec![false; self.model.parts.len()];
+        for &i in &self.selection {
+            if let Some(s) = selected.get_mut(i) {
+                *s = true;
+            }
+        }
+        let mut overlays = self.extra_overlays.clone();
+        if let Some((part, face)) = self.picked_face {
+            if let Some(f) = self.model.parts.get(part).and_then(|p| p.faces.get(face)) {
+                // the accent orange 0xf29a38 at 85 % (viewer.ts highlightFace), linear
+                overlays.push(FaceOverlay {
+                    part,
+                    tri_start: f.tri_start,
+                    tri_count: f.tri_count,
+                    color: [0.888, 0.323, 0.039, 0.85],
+                });
+            }
+        }
         let req = RenderRequest {
             model: &self.model,
             camera: &self.camera,
             display: &self.display,
             section: &self.section,
             offsets: &offsets,
+            selected: &selected,
+            overlays: &overlays,
             dark: self.dark,
             width,
             height,

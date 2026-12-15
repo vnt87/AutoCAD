@@ -8,9 +8,9 @@
 //! app's `ViewerEvent::parse` and every handler after it stay as they are. Selected with `SOMA_VIEWER=native`.
 
 use gpui::{
-    Bounds, Context, Corners, CursorStyle, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, Point, Render,
-    ScrollDelta, ScrollWheelEvent, Styled, Window, canvas, div, px,
+    Bounds, Context, Corners, CursorStyle, FocusHandle, InteractiveElement, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ParentElement, Pixels,
+    Point, Render, ScrollDelta, ScrollWheelEvent, Styled, Window, canvas, div, px,
 };
 use serde_json::{Value, json};
 use soma_core::paths::resolve_inside;
@@ -19,6 +19,8 @@ use std::sync::{Arc, Mutex};
 use viewer_rs::{Nav, NavAction, Scene};
 
 mod chrome;
+mod select;
+mod tools;
 
 /// How a drag started: the button and the modifiers held at the press decide what it does for its whole length.
 #[derive(Clone, Copy)]
@@ -54,6 +56,21 @@ pub struct Viewport {
     origin: Point<Pixels>,
     cube_hover: Option<viewer_rs::glam::Vec3>,
     cube_drag: Option<(Point<Pixels>, bool)>,
+    /// A press that may become a click (select) once it comes up without having travelled.
+    click: Option<select::Click>,
+    /// The frame of an Alt + drag selection (window positions).
+    boxsel: Option<(Point<Pixels>, Point<Pixels>)>,
+    /// The context menu, and whether the structure tree is open.
+    ctx: Option<select::CtxMenu>,
+    tree_open: bool,
+    /// What the last click hit (the face and the point), for the selection card and the agent's text.
+    last_pick: Option<viewer_rs::pick::Pick>,
+    /// Numbers in inches (the `units` message).
+    inch: bool,
+    focus: FocusHandle,
+    /// The section tool, and whether it has been on (so closing it hands the plane back).
+    sec: viewer_rs::section::SectionTool,
+    sec_was_active: bool,
 }
 
 impl Viewport {
@@ -61,6 +78,7 @@ impl Viewport {
         project: Arc<Mutex<Option<PathBuf>>>,
         previews: Arc<Mutex<Option<PathBuf>>>,
         inbox: Arc<Mutex<Vec<String>>>,
+        focus: FocusHandle,
     ) -> Self {
         let this = Self {
             scene: None,
@@ -82,6 +100,15 @@ impl Viewport {
             origin: Point::new(px(0.), px(0.)),
             cube_hover: None,
             cube_drag: None,
+            click: None,
+            boxsel: None,
+            ctx: None,
+            tree_open: true,
+            last_pick: None,
+            inch: false,
+            focus,
+            sec: Default::default(),
+            sec_was_active: false,
         };
         this.post(json!({"type": "ready"}));
         this
@@ -149,6 +176,12 @@ impl Viewport {
             },
         }
         self.error = None;
+        if let Some(s) = &self.scene {
+            if self.sec.active {
+                self.sec.update_range(&s.model);
+            }
+        }
+        self.sync_section();
         self.need_fit = true;
         self.dirty = true;
         if let Some(scene) = &self.scene {
@@ -251,11 +284,34 @@ impl Viewport {
                     self.dirty = true;
                 }
             }
+            "units" => {
+                self.inch = str_of("units") == "in";
+                self.post_selection_card();
+                self.post_section_card();
+            }
+            "panel_cmd" => match str_of("id") {
+                "selection" => self.selection_cmd(str_of("cmd"), cx),
+                "section" => {
+                    let v = m.get("value").cloned().unwrap_or(Value::Null);
+                    self.section_cmd(str_of("cmd"), &v, cx);
+                }
+                _ => {}
+            },
             "stats" => {
-                let stats = self.scene.as_ref().map_or(
+                let mut stats = self.scene.as_ref().map_or(
                     json!({"parts": [], "meshes": 0, "projection": "perspective", "native": true}),
                     |s| s.stats(),
                 );
+                if let Some(s) = &self.scene {
+                    let names: Vec<&str> = s
+                        .selection
+                        .iter()
+                        .filter_map(|i| s.model.parts.get(*i))
+                        .map(|p| p.id.as_str())
+                        .collect();
+                    stats["selection"] = json!(names.last());
+                    stats["selectionIds"] = json!(names);
+                }
                 self.post(json!({"type": "stats", "stats": stats}));
             }
             // The page's own tools, cards and menus have no native counterpart yet (NATIVE-VIEWER.md Phases 2 and 3):
@@ -314,8 +370,27 @@ impl Viewport {
         }
     }
 
-    fn press(&mut self, button: MouseButton, ev: &MouseDownEvent) {
+    fn press(
+        &mut self,
+        button: MouseButton,
+        ev: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.menu_open = false;
+        self.ctx = None;
+        window.focus(&self.focus);
+        // a double click sets the orbit pivot; the click that began it already selected
+        if button == MouseButton::Left && ev.click_count >= 2 {
+            self.pivot_at(ev.position, cx);
+            return;
+        }
+        self.begin_click(ev);
+        // Alt + left drag draws a frame and selects what it touches instead of turning the view
+        if button == MouseButton::Left && ev.modifiers.alt {
+            self.boxsel = Some((ev.position, ev.position));
+            return;
+        }
         let b = match button {
             MouseButton::Left => 0,
             MouseButton::Middle => 1,
@@ -332,6 +407,18 @@ impl Viewport {
     }
 
     fn moved(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
+        if ev.dragging() {
+            self.track_click(ev.position);
+        }
+        if let Some(b) = &mut self.boxsel {
+            if ev.dragging() {
+                b.1 = ev.position;
+                cx.notify();
+            } else {
+                self.boxsel = None;
+            }
+            return;
+        }
         let Some(mut d) = self.drag else { return };
         if !ev.dragging() {
             self.drag = None;
@@ -396,43 +483,39 @@ fn zoom_step(notches: f32, invert: bool) -> f32 {
 impl Render for Viewport {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let chrome = self.chrome(cx);
+        let tree = self.tree_panel(cx);
+        let menu = self.context_menu(cx);
+        let frame = self.box_frame();
+        let dock = self.dock(cx);
         let this = cx.entity();
         let paint_this = this.clone();
         let down = |button: MouseButton| {
-            cx.listener(move |this, ev: &MouseDownEvent, _, _| this.press(button, ev))
+            cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                this.press(button, ev, window, cx)
+            })
+        };
+        let up = |button: MouseButton, inside: bool| {
+            cx.listener(move |this, ev: &MouseUpEvent, _, cx| this.release(button, ev, inside, cx))
         };
         div()
             .id("native-viewport")
             .relative()
             .size_full()
             .cursor(CursorStyle::Arrow)
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
+                let k = ev.keystroke.key.to_lowercase();
+                this.key(&k, ev.keystroke.modifiers.shift, cx);
+            }))
             .on_mouse_down(MouseButton::Left, down(MouseButton::Left))
             .on_mouse_down(MouseButton::Middle, down(MouseButton::Middle))
             .on_mouse_down(MouseButton::Right, down(MouseButton::Right))
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up(
-                MouseButton::Middle,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Middle,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Right,
-                cx.listener(|this, _: &MouseUpEvent, _, _| this.drag = None),
-            )
+            .on_mouse_up(MouseButton::Left, up(MouseButton::Left, true))
+            .on_mouse_up(MouseButton::Middle, up(MouseButton::Middle, true))
+            .on_mouse_up(MouseButton::Right, up(MouseButton::Right, true))
+            .on_mouse_up_out(MouseButton::Left, up(MouseButton::Left, false))
+            .on_mouse_up_out(MouseButton::Middle, up(MouseButton::Middle, false))
+            .on_mouse_up_out(MouseButton::Right, up(MouseButton::Right, false))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| this.moved(ev, cx)))
             .on_scroll_wheel(cx.listener(|this, ev: &ScrollWheelEvent, _, cx| this.wheel(ev, cx)))
             .child(
@@ -465,5 +548,9 @@ impl Render for Viewport {
                 .size_full(),
             )
             .child(chrome)
+            .children(tree)
+            .children(frame)
+            .children(dock)
+            .children(menu)
     }
 }

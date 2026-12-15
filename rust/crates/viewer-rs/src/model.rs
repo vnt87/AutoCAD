@@ -56,6 +56,12 @@ pub struct Part {
     pub vertices: Vec<[f32; 3]>,
     pub bbox: (Vec3, Vec3),
     pub visible: bool,
+    /// Shown see-through by the person (the tree's ghost toggle); picking only counts it when nothing solid is behind.
+    pub ghosted: bool,
+    /// Where the part is made in the code (`model.map.json`), for the selection card and "Show code".
+    pub file: Option<String>,
+    pub line: Option<u32>,
+    pub end_line: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -204,6 +210,10 @@ pub fn load_glb(bytes: &[u8]) -> Result<Model, String> {
             vertices,
             bbox,
             visible: true,
+            ghosted: false,
+            file: None,
+            line: None,
+            end_line: None,
         });
     }
     if parts.is_empty() {
@@ -251,8 +261,8 @@ pub fn box_part(index: usize, name: &str, centre: Vec3, size: Vec3, color: [f32;
         centre + Vec3::new(-h.x, h.y, h.z),
     ];
     let face_dirs = [
-        (Vec3::Z, [0, 1, 2, 3], size.x * size.y),
-        (Vec3::NEG_Z, [4, 7, 6, 5], size.x * size.y),
+        (Vec3::Z, [4, 5, 6, 7], size.x * size.y),
+        (Vec3::NEG_Z, [0, 3, 2, 1], size.x * size.y),
         (Vec3::Y, [3, 2, 6, 7], size.x * size.z),
         (Vec3::NEG_Y, [0, 4, 5, 1], size.x * size.z),
         (Vec3::X, [1, 5, 6, 2], size.y * size.z),
@@ -321,6 +331,10 @@ pub fn box_part(index: usize, name: &str, centre: Vec3, size: Vec3, color: [f32;
         vertices: corners.iter().map(|c| c.to_array()).collect(),
         bbox: (centre - h, centre + h),
         visible: true,
+        ghosted: false,
+        file: None,
+        line: None,
+        end_line: None,
     }
 }
 
@@ -413,6 +427,9 @@ impl Model {
                 if !role.is_empty() {
                     part.role = role;
                 }
+                part.file = p.get("file").and_then(Value::as_str).map(String::from);
+                part.line = p.get("line").and_then(Value::as_u64).map(|n| n as u32);
+                part.end_line = p.get("end_line").and_then(Value::as_u64).map(|n| n as u32);
             }
         }
     }
