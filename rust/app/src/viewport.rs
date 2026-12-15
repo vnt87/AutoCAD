@@ -519,7 +519,7 @@ impl Viewport {
             }
             return;
         }
-        if ev.dragging() {
+        if ev.pressed_button.is_some() {
             self.track_click(ev.position);
         } else if self.ms.active && self.drag.is_none() {
             self.measure_hover(ev.position, cx);
@@ -538,7 +538,9 @@ impl Viewport {
             return;
         }
         let Some(mut d) = self.drag else { return };
-        if !ev.dragging() {
+        // any held button keeps the drag going: gpui's `dragging()` is true for the left button only,
+        // which ended right and middle drags (pan) on their first move
+        if ev.pressed_button.is_none() {
             self.drag = None;
             return;
         }
