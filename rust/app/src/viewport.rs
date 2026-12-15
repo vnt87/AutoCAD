@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use viewer_rs::{Nav, NavAction, Scene};
 
 mod chrome;
+mod explode;
 mod select;
 mod tools;
 
@@ -71,6 +72,8 @@ pub struct Viewport {
     /// The section tool, and whether it has been on (so closing it hands the plane back).
     sec: viewer_rs::section::SectionTool,
     sec_was_active: bool,
+    /// The explode tool (card, animation, trails).
+    ex: explode::ExplodeUi,
 }
 
 impl Viewport {
@@ -109,6 +112,7 @@ impl Viewport {
             focus,
             sec: Default::default(),
             sec_was_active: false,
+            ex: Default::default(),
         };
         this.post(json!({"type": "ready"}));
         this
@@ -182,6 +186,7 @@ impl Viewport {
             }
         }
         self.sync_section();
+        self.sync_explode();
         self.need_fit = true;
         self.dirty = true;
         if let Some(scene) = &self.scene {
@@ -288,12 +293,17 @@ impl Viewport {
                 self.inch = str_of("units") == "in";
                 self.post_selection_card();
                 self.post_section_card();
+                self.post_explode_card();
             }
             "panel_cmd" => match str_of("id") {
                 "selection" => self.selection_cmd(str_of("cmd"), cx),
                 "section" => {
                     let v = m.get("value").cloned().unwrap_or(Value::Null);
                     self.section_cmd(str_of("cmd"), &v, cx);
+                }
+                "explode" => {
+                    let v = m.get("value").cloned().unwrap_or(Value::Null);
+                    self.explode_cmd(str_of("cmd"), &v, cx);
                 }
                 _ => {}
             },
@@ -527,6 +537,11 @@ impl Render for Viewport {
                         this.update(cx, |this, _| {
                             this.scale = scale;
                             this.origin = b.origin;
+                            // an animation (the explode slider moving) asks for the next frame itself
+                            if this.explode_busy() {
+                                this.explode_tick();
+                                window.request_animation_frame();
+                            }
                             this.refresh(w, h);
                         });
                     },

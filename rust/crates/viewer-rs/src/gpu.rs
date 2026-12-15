@@ -88,6 +88,8 @@ pub struct Gpu {
     cap_inc: wgpu::RenderPipeline,
     cap_dec: wgpu::RenderPipeline,
     cap_plate: wgpu::RenderPipeline,
+    /// One buffer, uniform and bind group per line set of a frame (grown when a set gets bigger).
+    line_slots: Vec<LineSlot>,
     /// The quad on the section plane (position and normal buffers), made on first use.
     plate: Option<(wgpu::Buffer, wgpu::Buffer)>,
     /// One uniform + bind group per overlay of a frame (a write_buffer after the first draw would win over all of them).
@@ -194,6 +196,14 @@ fn background(dark: bool) -> [f32; 4] {
     } else {
         [0.886, 0.898, 0.914, 1.0]
     }
+}
+
+/// The GPU side of one `LineSet`.
+struct LineSlot {
+    buf: wgpu::Buffer,
+    cap: u64,
+    uniform: wgpu::Buffer,
+    bind: wgpu::BindGroup,
 }
 
 /// What differs between pipelines that share a shader: culling, the colour mask and the stencil.
@@ -565,6 +575,7 @@ impl Gpu {
             cap_dec,
             cap_plate,
             plate: None,
+            line_slots: Vec::new(),
             overlay_slots: Vec::new(),
             wire,
             lines,
@@ -855,6 +866,7 @@ impl Gpu {
             offsets,
             selected,
             overlays,
+            line_sets,
             dark,
             width,
             height,
@@ -1143,6 +1155,67 @@ impl Gpu {
                     pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(ov.tri_start * 3..(ov.tri_start + ov.tri_count) * 3, 0, 0..1);
                 }
+            }
+            // Line sets (explode trails, measure leaders): over everything, no depth test, no clip.
+            for (k, set) in line_sets.iter().enumerate() {
+                let bytes = (set.points.len() / 2 * 2 * 12) as u64;
+                if bytes == 0 {
+                    continue;
+                }
+                if self.line_slots.get(k).is_none_or(|s| s.cap < bytes) {
+                    let cap = bytes.next_power_of_two().max(256);
+                    let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("line set"),
+                        size: cap,
+                        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    let uniform = self.device.create_buffer(&wgpu::BufferDescriptor {
+                        label: Some("line set uniform"),
+                        size: std::mem::size_of::<PartUniforms>() as u64,
+                        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                        mapped_at_creation: false,
+                    });
+                    let bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                        label: Some("line set bind"),
+                        layout: &self.part_layout,
+                        entries: &[wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: uniform.as_entire_binding(),
+                        }],
+                    });
+                    let slot = LineSlot {
+                        buf,
+                        cap,
+                        uniform,
+                        bind,
+                    };
+                    if k < self.line_slots.len() {
+                        self.line_slots[k] = slot;
+                    } else {
+                        self.line_slots.push(slot);
+                    }
+                }
+                let slot = &self.line_slots[k];
+                let pts: Vec<[f32; 3]> = set.points[..bytes as usize / 12]
+                    .iter()
+                    .map(|p| p.to_array())
+                    .collect();
+                self.queue
+                    .write_buffer(&slot.buf, 0, bytemuck::cast_slice(&pts));
+                self.queue.write_buffer(
+                    &slot.uniform,
+                    0,
+                    bytemuck::bytes_of(&PartUniforms {
+                        offset: [0.0; 4],
+                        color: set.color,
+                    }),
+                );
+                pass.set_pipeline(&self.axes);
+                pass.set_bind_group(0, &self.global_bind, &[]);
+                pass.set_bind_group(1, &slot.bind, &[]);
+                pass.set_vertex_buffer(0, slot.buf.slice(..bytes));
+                pass.draw(0..(bytes / 12) as u32, 0..1);
             }
             // The axes over everything (display flag; viewer.ts drawAxes, renderOrder 11).
             if display.axes {

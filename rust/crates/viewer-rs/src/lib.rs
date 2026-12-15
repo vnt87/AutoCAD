@@ -69,9 +69,19 @@ pub struct RenderRequest<'a> {
     pub selected: &'a [bool],
     /// Faces to light up in a colour (the picked face): drawn over the model with a depth bias.
     pub overlays: &'a [FaceOverlay],
+    /// Extra line sets over everything.
+    pub line_sets: &'a [LineSet],
     pub dark: bool,
     pub width: u32,
     pub height: u32,
+}
+
+/// Line segments drawn over the model without a depth test (explode trails, measure leaders): `points` in pairs.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LineSet {
+    pub points: Vec<glam::Vec3>,
+    /// Linear RGBA.
+    pub color: [f32; 4],
 }
 
 /// A set of triangles of one part painted over the model: the picked face, a hovered face while measuring.
@@ -99,6 +109,8 @@ pub struct Scene {
     pub picked_face: Option<(usize, usize)>,
     /// Extra face overlays (hover while measuring, ...), besides the picked face.
     pub extra_overlays: Vec<FaceOverlay>,
+    /// Line sets drawn over the model (the explode trails, the measure leaders).
+    pub line_sets: Vec<LineSet>,
     /// The BVH of every part, built on the first pick.
     pub(crate) bvh: Vec<pick::Bvh>,
 }
@@ -129,6 +141,7 @@ impl Scene {
             selection: Vec::new(),
             picked_face: None,
             extra_overlays: Vec::new(),
+            line_sets: Vec::new(),
             bvh: Vec::new(),
         })
     }
@@ -231,6 +244,7 @@ impl Scene {
             offsets: &offsets,
             selected: &selected,
             overlays: &overlays,
+            line_sets: &self.line_sets,
             dark: self.dark,
             width,
             height,

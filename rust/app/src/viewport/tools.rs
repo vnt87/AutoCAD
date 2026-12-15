@@ -369,7 +369,7 @@ impl Viewport {
 
     // ---- the dock ------------------------------------------------------------------------------------------------------
 
-    fn dock_button(
+    pub(super) fn dock_button(
         &self,
         id: &'static str,
         icon_name: &'static str,
@@ -412,6 +412,7 @@ impl Viewport {
             cx,
             |t, cx| t.toggle_section(cx),
         );
+        let explode = self.dock_explode(cx);
         let bar = div()
             .flex()
             .items_center()
@@ -424,7 +425,8 @@ impl Viewport {
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
-            .child(section);
+            .child(section)
+            .child(explode);
         Some(
             div()
                 .absolute()

@@ -1027,6 +1027,10 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Structure", "Cấu trúc"),
     ("Depth", "Độ sâu"),
     (
+        "The parts are pulled apart along {} for display only (a simple explode: no step-by-step order yet).",
+        "Các chi tiết chỉ được kéo rời theo trục {} để hiển thị (kiểu tách đơn giản: chưa có thứ tự từng bước).",
+    ),
+    (
         "Click a planar face in the model. Escape cancels.",
         "Bấm vào một mặt phẳng trên mô hình. Nhấn Esc để hủy.",
     ),
