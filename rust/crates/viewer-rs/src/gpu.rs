@@ -28,7 +28,11 @@ struct GlobalUniforms {
 struct PartUniforms {
     offset: [f32; 4],
     color: [f32; 4],
+    /// The part's rotation as a quaternion (x, y, z, w): an animation pose. The identity when it does not move.
+    rot: [f32; 4],
 }
+
+const ROT_ID: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 
 /// GPU-side buffers of one part, created on the first render after a load.
 struct PartGpu {
@@ -50,6 +54,7 @@ struct PartGpu {
     last_offset: [f32; 4],
     last_color: [f32; 4],
     last_line: [f32; 4],
+    last_rot: [f32; 4],
 }
 
 /// The render targets of the current size (recreated only on a size change).
@@ -90,6 +95,8 @@ pub struct Gpu {
     cap_plate: wgpu::RenderPipeline,
     /// One buffer, uniform and bind group per line set of a frame (grown when a set gets bigger).
     line_slots: Vec<LineSlot>,
+    /// The rotation of every part for the frame being drawn (an animation pose), identity when empty.
+    rots: Vec<[f32; 4]>,
     /// The quad on the section plane (position and normal buffers), made on first use.
     plate: Option<(wgpu::Buffer, wgpu::Buffer)>,
     /// One uniform + bind group per overlay of a frame (a write_buffer after the first draw would win over all of them).
@@ -576,6 +583,7 @@ impl Gpu {
             cap_plate,
             plate: None,
             line_slots: Vec::new(),
+            rots: Vec::new(),
             overlay_slots: Vec::new(),
             wire,
             lines,
@@ -682,6 +690,7 @@ impl Gpu {
                     Self::srgb_to_linear(b),
                     1.0,
                 ],
+                rot: ROT_ID,
             };
             self.queue
                 .write_buffer(&uniforms[i], 0, bytemuck::bytes_of(&color));
@@ -768,12 +777,14 @@ impl Gpu {
                 bytemuck::bytes_of(&PartUniforms {
                     offset: [0.0, 0.0, 0.0, 3.0],
                     color: part.color,
+                    rot: ROT_ID,
                 }),
             );
             // Edge colour: the GLB "edge" material, linear 0.05 (mesher.py).
             let edge = PartUniforms {
                 offset: [0.0; 4],
                 color: EDGE_COLOR,
+                rot: ROT_ID,
             };
             self.queue
                 .write_buffer(&line_uniform, 0, bytemuck::bytes_of(&edge));
@@ -793,6 +804,7 @@ impl Gpu {
                 last_offset: [f32::NAN; 4],
                 last_color: [f32::NAN; 4],
                 last_line: [f32::NAN; 4],
+                last_rot: [f32::NAN; 4],
             });
         }
     }
@@ -864,6 +876,7 @@ impl Gpu {
             display,
             section,
             offsets,
+            rots,
             selected,
             overlays,
             line_sets,
@@ -871,6 +884,7 @@ impl Gpu {
             width,
             height,
         } = req;
+        self.rots = rots.to_vec();
         let (width, height) = (*width, *height);
         if width == 0 || height == 0 {
             return Err("empty viewport".into());
@@ -1146,6 +1160,7 @@ impl Gpu {
                         bytemuck::bytes_of(&PartUniforms {
                             offset: [o.x, o.y, o.z, 2.0],
                             color: ov.color,
+                            rot: ROT_ID,
                         }),
                     );
                     pass.set_bind_group(0, &self.global_bind, &[]);
@@ -1209,6 +1224,7 @@ impl Gpu {
                     bytemuck::bytes_of(&PartUniforms {
                         offset: [0.0; 4],
                         color: set.color,
+                        rot: ROT_ID,
                     }),
                 );
                 pass.set_pipeline(&self.axes);
@@ -1278,6 +1294,7 @@ impl Gpu {
         color: [f32; 4],
         line: bool,
     ) {
+        let rot = self.rots.get(i).copied().unwrap_or(ROT_ID);
         let pg = &mut self.parts[i];
         let want = [
             offset.x,
@@ -1287,28 +1304,32 @@ impl Gpu {
         ];
         // Upload only what changed: orbiting frames change no part uniforms at all.
         if line {
-            if pg.last_line != want {
+            if pg.last_line != want || pg.last_rot != rot {
                 self.queue.write_buffer(
                     &pg.line_uniform,
                     0,
                     bytemuck::bytes_of(&PartUniforms {
                         offset: want,
                         color: EDGE_COLOR,
+                        rot,
                     }),
                 );
                 pg.last_line = want;
+                pg.last_rot = rot;
             }
-        } else if pg.last_offset != want || pg.last_color != color {
+        } else if pg.last_offset != want || pg.last_color != color || pg.last_rot != rot {
             self.queue.write_buffer(
                 &pg.uniform,
                 0,
                 bytemuck::bytes_of(&PartUniforms {
                     offset: want,
                     color,
+                    rot,
                 }),
             );
             pg.last_offset = want;
             pg.last_color = color;
+            pg.last_rot = rot;
         }
         let bind = if line { &pg.line_bind } else { &pg.bind };
         pass.set_bind_group(0, &self.global_bind, &[]);

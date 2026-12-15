@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use viewer_rs::{Nav, NavAction, Scene};
 
+mod anim;
 mod chrome;
 mod explode;
 mod markup;
@@ -76,6 +77,7 @@ pub struct Viewport {
     sec_was_active: bool,
     /// The explode tool (card, animation, trails).
     ex: explode::ExplodeUi,
+    an: anim::AnimUi,
     /// The measure tool (picks, the service's answers, the card).
     ms: measure::MeasureUi,
     /// Markup (shapes drawn over the view).
@@ -124,6 +126,7 @@ impl Viewport {
             sec: Default::default(),
             sec_was_active: false,
             ex: Default::default(),
+            an: Default::default(),
             ms: Default::default(),
             mk: Default::default(),
             source: json!("live"),
@@ -250,6 +253,7 @@ impl Viewport {
                     Err(e) => json!({"type": "ext", "op": "capture_done", "rid": rid, "error": e}),
                 });
             }
+            t if t.starts_with("anim_") => self.anim_message(m),
             "ext_reply" => {
                 let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(r) = m.get("response") {
@@ -574,6 +578,7 @@ impl Render for Viewport {
         let dock = self.dock(cx);
         let marks = self.measure_overlay();
         let strokes = self.markup_strokes();
+        let anim_texts = self.anim_texts_overlay();
         let mark_bar = self.markup_bar(cx);
         let this = cx.entity();
         let paint_this = this.clone();
@@ -620,6 +625,10 @@ impl Render for Viewport {
                                 this.explode_tick();
                                 window.request_animation_frame();
                             }
+                            if this.anim_busy() {
+                                this.anim_tick();
+                                window.request_animation_frame();
+                            }
                             this.refresh(w, h);
                         });
                     },
@@ -645,6 +654,7 @@ impl Render for Viewport {
             .children(frame)
             .children(marks)
             .children(strokes)
+            .children(anim_texts)
             .children(dock)
             .children(mark_bar)
             .children(menu)

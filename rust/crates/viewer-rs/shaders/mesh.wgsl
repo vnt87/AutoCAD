@@ -13,6 +13,7 @@ struct Global {
 struct PartU {
     offset: vec4<f32>,
     color: vec4<f32>,
+    rot: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Global;
@@ -29,12 +30,18 @@ struct VsOut {
     @location(1) world: vec3<f32>,
 };
 
+// Rotate `v` by the unit quaternion `q` (x, y, z, w): the animation pose of a part.
+fn qrot(q: vec4<f32>, v: vec3<f32>) -> vec3<f32> {
+    let t = 2.0 * cross(q.xyz, v);
+    return v + q.w * t + cross(q.xyz, t);
+}
+
 @vertex
 fn vs(in: VsIn) -> VsOut {
     var out: VsOut;
-    let world = vec4<f32>(in.position + p.offset.xyz, 1.0);
+    let world = vec4<f32>(qrot(p.rot, in.position) + p.offset.xyz, 1.0);
     out.pos = g.view_proj * world;
-    out.normal = in.normal;
+    out.normal = qrot(p.rot, in.normal);
     out.world = world.xyz;
     return out;
 }

@@ -4,6 +4,7 @@
 //! `Scene` owns the model, the camera and the display state; `Gpu` owns the device, the targets
 //! and the per-part buffers. `render` is on demand only: the app calls it when something changed.
 
+pub mod anim;
 pub mod camera;
 pub mod explode;
 pub mod gpu;
@@ -67,6 +68,8 @@ pub struct RenderRequest<'a> {
     pub section: &'a section::SectionState,
     /// One translation per part, in the order of `model.parts`.
     pub offsets: &'a [glam::Vec3],
+    /// One rotation (quaternion x, y, z, w) per part for an animation pose; empty means none.
+    pub rots: &'a [[f32; 4]],
     /// Which parts are selected (they glow), in the order of `model.parts`; shorter means "not selected".
     pub selected: &'a [bool],
     /// Faces to light up in a colour (the picked face): drawn over the model with a depth bias.
@@ -84,6 +87,13 @@ pub struct LineSet {
     pub points: Vec<glam::Vec3>,
     /// Linear RGBA.
     pub color: [f32; 4],
+}
+
+/// The pose of one part in an animation: where its origin is moved to and how it is turned (quaternion x, y, z, w) about it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pose {
+    pub t: glam::Vec3,
+    pub q: [f32; 4],
 }
 
 /// A set of triangles of one part painted over the model: the picked face, a hovered face while measuring.
@@ -113,6 +123,8 @@ pub struct Scene {
     pub extra_overlays: Vec<FaceOverlay>,
     /// Line sets drawn over the model (the explode trails, the measure leaders).
     pub line_sets: Vec<LineSet>,
+    /// An animation pose per part (moved and turned), empty when none plays.
+    pub poses: Vec<Pose>,
     /// The BVH of every part, built on the first pick.
     pub(crate) bvh: Vec<pick::Bvh>,
 }
@@ -144,6 +156,7 @@ impl Scene {
             picked_face: None,
             extra_overlays: Vec::new(),
             line_sets: Vec::new(),
+            poses: Vec::new(),
             bvh: Vec::new(),
         })
     }
@@ -219,7 +232,15 @@ impl Scene {
     /// Render one frame at the given pixel size.
     pub fn render(&mut self, width: u32, height: u32) -> Result<(Frame, Timings), String> {
         let t0 = Instant::now();
-        let offsets = self.explode_offsets();
+        let mut offsets = self.explode_offsets();
+        let mut rots: Vec<[f32; 4]> = Vec::new();
+        if !self.poses.is_empty() {
+            rots = vec![[0.0, 0.0, 0.0, 1.0]; self.model.parts.len()];
+            for (i, p) in self.poses.iter().enumerate().take(offsets.len()) {
+                offsets[i] += p.t;
+                rots[i] = p.q;
+            }
+        }
         let mut selected = vec![false; self.model.parts.len()];
         for &i in &self.selection {
             if let Some(s) = selected.get_mut(i) {
@@ -244,6 +265,7 @@ impl Scene {
             display: &self.display,
             section: &self.section,
             offsets: &offsets,
+            rots: &rots,
             selected: &selected,
             overlays: &overlays,
             line_sets: &self.line_sets,
