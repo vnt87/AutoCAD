@@ -118,7 +118,7 @@ impl SomaApp {
             TAB_MORE => self.more_view(window, cx),
             _ => {
                 let viewer = match &self.viewer {
-                    Some(v) => div().size_full().child(v.view.clone()).into_any_element(),
+                    Some(v) => div().size_full().child(v.element()).into_any_element(),
                     None => div()
                         .p_3()
                         .child(crate::i18n::tr(
@@ -330,7 +330,7 @@ impl SomaApp {
             TAB_PARAMS => crate::i18n::tr("Parameters").to_string(),
             _ => crate::tf!("More/{}", format!("{:?}", self.more_current())),
         };
-        let viewer_visible = self.viewer.as_ref().map(|v| v.view.read(cx).visible());
+        let viewer_visible = self.viewer.as_ref().map(|v| v.is_shown(cx));
         let text = format!(
             "rendered {} width {} webview_visible {}",
             name,

@@ -474,7 +474,9 @@ impl SomaApp {
     ) -> Vec<AnyElement> {
         let apply = |this: &Self, holes_: &[Hole], window: &Window, cx: &Context<Self>| {
             if let Some(v) = &this.viewer {
-                holes::apply(v.view.read(cx).raw(), holes_, window.scale_factor());
+                if let Some(wv) = v.web(cx) {
+                    holes::apply(wv, holes_, window.scale_factor());
+                }
             }
         };
         if !holes::supported() || !viewer_shown || self.model.is_none() {

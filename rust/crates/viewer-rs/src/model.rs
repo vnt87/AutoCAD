@@ -236,6 +236,137 @@ fn mesh_bbox(mesh: &PartMesh) -> (Vec3, Vec3) {
     }
 }
 
+/// A box as a part with real face and edge facts (six planar faces of two triangles, twelve edges of one
+/// segment), so picking and the selection card work on the demo the way they do on a built model.
+pub fn box_part(index: usize, name: &str, centre: Vec3, size: Vec3, color: [f32; 4]) -> Part {
+    let h = size * 0.5;
+    let corners = [
+        centre + Vec3::new(-h.x, -h.y, -h.z),
+        centre + Vec3::new(h.x, -h.y, -h.z),
+        centre + Vec3::new(h.x, h.y, -h.z),
+        centre + Vec3::new(-h.x, h.y, -h.z),
+        centre + Vec3::new(-h.x, -h.y, h.z),
+        centre + Vec3::new(h.x, -h.y, h.z),
+        centre + Vec3::new(h.x, h.y, h.z),
+        centre + Vec3::new(-h.x, h.y, h.z),
+    ];
+    let face_dirs = [
+        (Vec3::Z, [0, 1, 2, 3], size.x * size.y),
+        (Vec3::NEG_Z, [4, 7, 6, 5], size.x * size.y),
+        (Vec3::Y, [3, 2, 6, 7], size.x * size.z),
+        (Vec3::NEG_Y, [0, 4, 5, 1], size.x * size.z),
+        (Vec3::X, [1, 5, 6, 2], size.y * size.z),
+        (Vec3::NEG_X, [0, 3, 7, 4], size.y * size.z),
+    ];
+    let mut positions = Vec::with_capacity(24);
+    let mut normals = Vec::with_capacity(24);
+    let mut indices = Vec::with_capacity(36);
+    let mut faces = Vec::new();
+    for (i, (normal, quad, area)) in face_dirs.iter().enumerate() {
+        let base = positions.len() as u32;
+        for &c in quad {
+            positions.push(corners[c].to_array());
+            normals.push(normal.to_array());
+        }
+        faces.push(FaceMeta {
+            id: i as i64,
+            surface: "plane".into(),
+            tri_start: (indices.len() / 3) as u32,
+            tri_count: 2,
+            area: f64::from(*area),
+        });
+        indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    }
+    let edge_pairs = [
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
+    ];
+    let mut lines = Vec::with_capacity(24);
+    let mut edges = Vec::new();
+    for (i, (a, b)) in edge_pairs.iter().enumerate() {
+        edges.push(EdgeMeta {
+            id: i as i64,
+            curve: "line".into(),
+            length: f64::from((corners[*a] - corners[*b]).length()),
+            seg_start: i as u32,
+            seg_count: 1,
+        });
+        lines.push(corners[*a].to_array());
+        lines.push(corners[*b].to_array());
+    }
+    Part {
+        id: format!("{index}:{name}"),
+        name: name.to_string(),
+        role: "part".into(),
+        group: None,
+        color,
+        mesh: PartMesh {
+            positions,
+            normals,
+            indices,
+            lines,
+        },
+        faces,
+        edges,
+        vertices: corners.iter().map(|c| c.to_array()).collect(),
+        bbox: (centre - h, centre + h),
+        visible: true,
+    }
+}
+
+/// What an empty project shows (the webview's `demo()`): a base, a column and a cap.
+pub fn demo_model() -> Model {
+    let lin = |c: u32| {
+        let ch = |shift: u32| {
+            let v = ((c >> shift) & 0xff) as f32 / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        [ch(16), ch(8), ch(0), 1.0]
+    };
+    let mut m = Model {
+        parts: vec![
+            box_part(
+                0,
+                "base",
+                Vec3::new(0.0, 0.0, 5.0),
+                Vec3::new(40.0, 30.0, 10.0),
+                lin(0xb8bcc4),
+            ),
+            box_part(
+                1,
+                "column",
+                Vec3::new(0.0, 0.0, 20.0),
+                Vec3::new(10.0, 10.0, 20.0),
+                lin(0x9aa6c8),
+            ),
+            box_part(
+                2,
+                "cap",
+                Vec3::new(0.0, 0.0, 32.0),
+                Vec3::new(40.0, 30.0, 4.0),
+                lin(0xc9a56a),
+            ),
+        ],
+        bbox: (Vec3::ZERO, Vec3::ZERO),
+    };
+    m.update_bbox();
+    m
+}
+
 impl Model {
     /// Recompute the bounding box of the visible parts (the whole model when none is visible).
     pub fn update_bbox(&mut self) {

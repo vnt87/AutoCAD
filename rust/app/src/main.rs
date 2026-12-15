@@ -11,6 +11,7 @@ mod terminal;
 mod theme;
 mod timefmt;
 mod viewer;
+mod viewport;
 
 use gpui::{App, AppContext as _, Application, Bounds, WindowBounds, WindowOptions, px, size};
 use gpui_component::Root;

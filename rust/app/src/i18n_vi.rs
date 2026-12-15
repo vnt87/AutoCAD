@@ -1799,4 +1799,16 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Storage", "Lưu trữ"),
     ("About", "Giới thiệu"),
     ("Switch to dark mode", "Chuyển sang chế độ tối"),
+    ("Fit all", "Vừa khít tất cả"),
+    ("Default view (isometric)", "Góc nhìn mặc định (đẳng cự)"),
+    ("Display", "Hiển thị"),
+    ("Front", "Trước"),
+    ("Left", "Trái"),
+    ("Right", "Phải"),
+    ("Top", "Trên"),
+    ("Bottom", "Dưới"),
+    (
+        "Click a side, edge or corner: view from there. Drag to rotate the view.",
+        "Bấm vào một mặt, cạnh hoặc góc để nhìn từ đó. Kéo để xoay góc nhìn.",
+    ),
 ];

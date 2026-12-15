@@ -18,6 +18,8 @@ struct GlobalUniforms {
     light_dir: [f32; 4],
     clip_plane: [f32; 4],
     params: [f32; 4],
+    /// x: viewport aspect (the background gradient), y: 1 dark / 0 light (Phase 1).
+    bg: [f32; 4],
 }
 
 /// The per-part uniforms (group 1): the explode offset and the part colour.
@@ -61,6 +63,18 @@ struct Targets {
     depth_view: wgpu::TextureView,
 }
 
+/// GPU-side buffers of the axes (Phase 1): three line segments from the origin, one colour
+/// each, always on top (no depth test), like `viewer.ts::buildAxes`.
+struct AxesGpu {
+    pos: wgpu::Buffer,
+    /// Kept only so the colour buffers stay alive; the bind groups read them (never read back).
+    #[allow(dead_code)]
+    uniforms: [wgpu::Buffer; 3],
+    binds: [wgpu::BindGroup; 3],
+    /// The model radius the length was computed from; a change rebuilds the geometry.
+    radius: f32,
+}
+
 pub struct Gpu {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -69,10 +83,13 @@ pub struct Gpu {
     ghost: wgpu::RenderPipeline,
     wire: wgpu::RenderPipeline,
     lines: wgpu::RenderPipeline,
+    bg: wgpu::RenderPipeline,
+    axes: wgpu::RenderPipeline,
     global_buf: wgpu::Buffer,
     global_bind: wgpu::BindGroup,
     part_layout: wgpu::BindGroupLayout,
     parts: Vec<PartGpu>,
+    axes_gpu: Option<AxesGpu>,
     /// True until the part buffers match the loaded model (a load marks them dirty).
     dirty: bool,
     targets: Option<Targets>,
@@ -189,6 +206,15 @@ impl Gpu {
             source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/lines.wgsl").into()),
         });
 
+        let shader_bg = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("bg"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/bg.wgsl").into()),
+        });
+        let shader_axes = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("axes"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("../shaders/axes.wgsl").into()),
+        });
+
         let uniform_entry = |binding: u32| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
@@ -230,6 +256,7 @@ impl Gpu {
                     topology: wgpu::PrimitiveTopology,
                     blend: bool,
                     depth_write: bool,
+                    always_on_top: bool,
                     name: &str| {
             let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(name),
@@ -268,7 +295,11 @@ impl Gpu {
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: wgpu::TextureFormat::Depth32Float,
                     depth_write_enabled: depth_write,
-                    depth_compare: wgpu::CompareFunction::Less,
+                    depth_compare: if always_on_top {
+                        wgpu::CompareFunction::Always
+                    } else {
+                        wgpu::CompareFunction::Less
+                    },
                     stencil: wgpu::StencilState::default(),
                     bias: wgpu::DepthBiasState::default(),
                 }),
@@ -289,6 +320,7 @@ impl Gpu {
             wgpu::PrimitiveTopology::TriangleList,
             false,
             true,
+            false,
             "shaded",
         );
         let ghost = make(
@@ -297,6 +329,7 @@ impl Gpu {
             &[pos_layout(), nrm_layout()],
             wgpu::PrimitiveTopology::TriangleList,
             true,
+            false,
             false,
             "ghost",
         );
@@ -307,6 +340,7 @@ impl Gpu {
             wgpu::PrimitiveTopology::LineList,
             false,
             true,
+            false,
             "wire",
         );
         let lines = make(
@@ -316,7 +350,67 @@ impl Gpu {
             wgpu::PrimitiveTopology::LineList,
             false,
             true,
+            false,
             "lines",
+        );
+
+        // The background gradient: one full-screen triangle, no depth, drawn before the model.
+        let bg_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("bg"),
+            bind_group_layouts: &[&global_layout],
+            push_constant_ranges: &[],
+        });
+        let bg = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("bg"),
+            layout: Some(&bg_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader_bg,
+                entry_point: Some("vs"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader_bg,
+                entry_point: Some("fs"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Bgra8UnormSrgb,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: false,
+                depth_compare: wgpu::CompareFunction::Always,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: MSAA_SAMPLES,
+                mask: !0,
+                ..Default::default()
+            },
+            multiview: None,
+            cache: None,
+        });
+
+        // The axes: lines like the feature edges but without the depth test (always on top) and
+        // without the section clip, one draw per axis colour.
+        let axes = make(
+            &shader_axes,
+            &global_layout,
+            &[pos_layout()],
+            wgpu::PrimitiveTopology::LineList,
+            false,
+            false,
+            true,
+            "axes",
         );
 
         Ok(Self {
@@ -327,10 +421,13 @@ impl Gpu {
             ghost,
             wire,
             lines,
+            bg,
+            axes,
             global_buf,
             global_bind,
             part_layout,
             parts: Vec::new(),
+            axes_gpu: None,
             dirty: true,
             targets: None,
             readback: vec![None, None],
@@ -347,6 +444,103 @@ impl Gpu {
     pub fn mark_dirty(&mut self) {
         self.dirty = true;
         self.parts.clear();
+        self.axes_gpu = None;
+    }
+
+    /// The axis length of the webview (`viewer.ts::buildAxes`): 30 % of the model radius,
+    /// rounded up to 1, 2 or 5 × 10ⁿ mm (at least 75 % of the raw length).
+    fn axis_len(radius: f32) -> f32 {
+        let raw = (radius * 0.3).max(1.0);
+        let pow = 10f32.powf(raw.log10().floor());
+        [1.0f32, 2.0, 5.0, 10.0]
+            .iter()
+            .map(|f| f * pow)
+            .find(|v| *v >= raw * 0.75)
+            .unwrap_or(raw)
+    }
+
+    /// sRGB byte to linear, like the GLB colours (the target format is sRGB, the shader writes linear).
+    fn srgb_to_linear(c: u8) -> f32 {
+        let c = c as f32 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    }
+
+    /// Build (or rebuild) the axes geometry for a model radius: X, Y, Z segments from the
+    /// origin, one bind group per axis colour (0xe5534b, 0x57ab5a, 0x539bf5 — viewer.ts).
+    fn ensure_axes(&mut self, radius: f32) {
+        if let Some(a) = &self.axes_gpu {
+            if (a.radius - radius).abs() < 1e-3 {
+                return;
+            }
+        }
+        let len = Self::axis_len(radius);
+        let verts: Vec<[f32; 3]> = vec![
+            [0.0, 0.0, 0.0],
+            [len, 0.0, 0.0],
+            [0.0, 0.0, 0.0],
+            [0.0, len, 0.0],
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, len],
+        ];
+        let pos = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("axes pos"),
+                contents: bytemuck::cast_slice(&verts),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+        let colours = [(0xe5u8, 0x53, 0x4b), (0x57, 0xab, 0x5a), (0x53, 0x9b, 0xf5)];
+        let uniforms = [(); 3].map(|_| {
+            self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("axes uniform"),
+                size: std::mem::size_of::<PartUniforms>() as u64,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            })
+        });
+        let mut binds: [wgpu::BindGroup; 3] = [(); 3].map(|_| {
+            self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("axes bind"),
+                layout: &self.part_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniforms[0].as_entire_binding(),
+                }],
+            })
+        });
+        // Fill each axis: its colour (sRGB to linear) and its own bind group.
+        for i in 0..3 {
+            let (r, g, b) = colours[i];
+            let color = PartUniforms {
+                offset: [0.0; 4],
+                color: [
+                    Self::srgb_to_linear(r),
+                    Self::srgb_to_linear(g),
+                    Self::srgb_to_linear(b),
+                    1.0,
+                ],
+            };
+            self.queue
+                .write_buffer(&uniforms[i], 0, bytemuck::bytes_of(&color));
+            binds[i] = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("axes bind"),
+                layout: &self.part_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: uniforms[i].as_entire_binding(),
+                }],
+            });
+        }
+        self.axes_gpu = Some(AxesGpu {
+            pos,
+            uniforms,
+            binds,
+            radius,
+        });
     }
 
     fn ensure_parts(&mut self, model: &Model) {
@@ -520,6 +714,12 @@ impl Gpu {
             light_dir: [0.42, -0.35, 0.84, 0.0],
             clip_plane: [clip_n.x, clip_n.y, clip_n.z, clip_d],
             params: [if section.enabled { 1.0 } else { 0.0 }, 1.0, 0.0, 0.0],
+            bg: [
+                width as f32 / height as f32,
+                if *dark { 1.0 } else { 0.0 },
+                0.0,
+                0.0,
+            ],
         };
         self.queue
             .write_buffer(&self.global_buf, 0, bytemuck::bytes_of(&globals));
@@ -598,6 +798,12 @@ impl Gpu {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
 
+            // The background gradient first (no depth): it replaces the flat clear like the
+            // webview's CSS gradient behind the transparent canvas.
+            pass.set_pipeline(&self.bg);
+            pass.set_bind_group(0, &self.global_bind, &[]);
+            pass.draw(0..3, 0..1);
+
             let surface_pipeline = if display.wireframe {
                 &self.wire
             } else {
@@ -631,6 +837,20 @@ impl Gpu {
                 if let Some(idx) = &pg.idx {
                     pass.set_index_buffer(idx.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..pg.idx_count * 3, 0, 0..1);
+                }
+            }
+            // The axes over everything (display flag; viewer.ts drawAxes, renderOrder 11).
+            if display.axes {
+                let radius = ((model.bbox.1 - model.bbox.0) * 0.5).length();
+                self.ensure_axes(radius);
+                if let Some(ax) = &self.axes_gpu {
+                    pass.set_pipeline(&self.axes);
+                    pass.set_bind_group(0, &self.global_bind, &[]);
+                    pass.set_vertex_buffer(0, ax.pos.slice(..));
+                    for axis in 0..3 {
+                        pass.set_bind_group(1, &ax.binds[axis], &[]);
+                        pass.draw(axis as u32 * 2..axis as u32 * 2 + 2, 0..1);
+                    }
                 }
             }
         }

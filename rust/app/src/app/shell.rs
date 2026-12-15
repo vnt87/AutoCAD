@@ -1073,7 +1073,7 @@ impl SomaApp {
                     let app = cx.entity();
                     div()
                         .size_full()
-                        .child(v.view.clone())
+                        .child(v.element())
                         // measures where the 3D view is: the tools' panels stand at its bottom left until they are dragged
                         .child(
                             gpui::canvas(

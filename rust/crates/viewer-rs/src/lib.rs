@@ -9,8 +9,10 @@ pub mod explode;
 pub mod gpu;
 pub mod model;
 pub mod section;
+pub mod viewcube;
 
 pub use camera::{Camera, Nav, NavAction};
+pub use glam;
 pub use gpu::Gpu;
 pub use model::{EdgeMeta, FaceMeta, MapPart, Model, Part, PartMesh};
 
@@ -104,6 +106,21 @@ impl Scene {
         })
     }
 
+    /// Swap the model (a new load) and keep the GPU device: tools and display state reset, the camera frames it.
+    pub fn set_model(&mut self, model: Model, width: f32, height: f32) {
+        self.model = model;
+        self.model.update_bbox();
+        self.gpu.mark_dirty();
+        self.section = section::SectionState::default();
+        self.explode_amount = 0.0;
+        self.camera.view("iso", self.model.bbox, width, height);
+    }
+
+    /// A standard view of the model, framed (`iso`, `front`, ..., or `fit`).
+    pub fn view(&mut self, name: &str, width: f32, height: f32) {
+        self.camera.view(name, self.model.bbox, width, height);
+    }
+
     /// The part ids in file order (the `Loaded` event's `parts`).
     pub fn part_ids(&self) -> Vec<String> {
         self.model.parts.iter().map(|p| p.id.clone()).collect()
@@ -151,9 +168,12 @@ impl Scene {
         Ok((frame, timings))
     }
 
-    /// The viewer's `stats()` with the same keys as the webview, so the self tests pass unchanged.
+    /// The viewer's `stats()` with the webview's keys (`rust/viewer/src/main.ts::stats`), so the
+    /// tour (`camera`, `markup`) and the panels read the same fields; `tris`, `segs` and `size`
+    /// are native extras the webview does not have.
     pub fn stats(&self) -> Value {
         let (tris, segs) = self.model.counts();
+        let offsets = self.explode_offsets();
         let names: Vec<&str> = self
             .model
             .parts
@@ -163,20 +183,40 @@ impl Scene {
             .collect();
         let (min, max) = self.model.bbox;
         let size = max - min;
+        let rows: Vec<Value> = self
+            .model
+            .parts
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                let o = offsets.get(i).copied().unwrap_or_default();
+                json!([p.name, p.visible, [o.x, o.y, o.z]])
+            })
+            .collect();
+        let eye = self.camera.eye();
         json!({
-            "parts": self.model.parts.len(),
+            "markup": false,
+            "markupStrokes": 0,
+            "section": {
+                "enabled": self.section.enabled,
+                "axis": self.section.axis_name(),
+                "offset": if self.section.enabled { json!(self.section.offset) } else { Value::Null },
+                "flip": self.section.flip,
+            },
+            "explode": self.explode_amount,
+            "explodeShown": self.explode_amount,
+            "explodeActive": self.explode_amount > 0.0,
+            "parts": rows,
+            "meshes": self.model.parts.len(),
+            "camera": [eye.x, eye.y, eye.z],
+            "edges": self.display.edges,
+            "projection": if self.camera.orthographic { "orthographic" } else { "perspective" },
+            "selection": [],
+            "tree": self.model.parts.iter().map(|p| p.name.clone()).collect::<Vec<_>>(),
             "visible": names,
             "tris": tris,
             "segs": segs,
             "size": [size.x, size.y, size.z],
-            "explode": self.explode_amount,
-            "section": {
-                "enabled": self.section.enabled,
-                "axis": self.section.axis,
-                "offset": self.section.offset,
-                "flip": self.section.flip,
-            },
-            "projection": if self.camera.orthographic { "ortho" } else { "persp" },
             "display": {
                 "edges": self.display.edges,
                 "wireframe": self.display.wireframe,

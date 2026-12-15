@@ -2281,11 +2281,7 @@ impl Render for SomaApp {
         if let Some(v) = &self.viewer {
             // a native webview is not part of the element tree: hide it when its area is not shown or something is drawn over it
             let visible = self.viewer_shown(window);
-            v.view.update(cx, |wv, _| {
-                if wv.visible() != visible {
-                    if visible { wv.show() } else { wv.hide() }
-                }
-            });
+            v.set_shown(cx, visible);
         }
         let body = if compact {
             self.compact_body(window, cx)

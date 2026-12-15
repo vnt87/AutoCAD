@@ -5,7 +5,7 @@
 //! reads. The page, the script and the model files are served by the custom protocol `soma`, so everything is one
 //! origin and the project folder is only reachable through `resolve_inside`.
 
-use gpui::{App, AppContext as _, Entity, Window};
+use gpui::{App, AppContext as _, Entity, IntoElement as _, Window};
 use gpui_component::webview::WebView;
 use gpui_component::wry::WebViewBuilder;
 use gpui_component::wry::http::{Response, StatusCode};
@@ -304,8 +304,20 @@ pub fn serve_in(
     }
 }
 
+/// What draws the 3D view: the three.js page in a webview (the default, ADR-008) or the native viewport
+/// (`SOMA_VIEWER=native`, ADR-010).
+enum Backend {
+    Web(Entity<WebView>),
+    Native(Entity<crate::viewport::Viewport>),
+}
+
+/// True when the person asked for the native viewport (`SOMA_VIEWER=native`).
+pub fn native_requested() -> bool {
+    std::env::var("SOMA_VIEWER").is_ok_and(|v| v.eq_ignore_ascii_case("native"))
+}
+
 pub struct Viewer {
-    pub view: Entity<WebView>,
+    backend: Backend,
     project: Arc<Mutex<Option<PathBuf>>>,
     /// The folder `/preview/` serves from: the previews of the open model.
     previews: Arc<Mutex<Option<PathBuf>>>,
@@ -317,6 +329,16 @@ impl Viewer {
         let project: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
         let inbox: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
         let previews: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+        if native_requested() {
+            let (p, pv, i) = (project.clone(), previews.clone(), inbox.clone());
+            let vp = cx.new(move |_| crate::viewport::Viewport::new(p, pv, i));
+            return Some(Self {
+                backend: Backend::Native(vp),
+                project,
+                previews,
+                inbox,
+            });
+        }
         let (p, i, pv) = (project.clone(), inbox.clone(), previews.clone());
         let wv = WebViewBuilder::new()
             .with_custom_protocol("soma".into(), move |_, req| {
@@ -333,11 +355,52 @@ impl Viewer {
             .build_as_child(window)
             .ok()?;
         Some(Self {
-            view: cx.new(|cx| WebView::new(wv, window, cx)),
+            backend: Backend::Web(cx.new(|cx| WebView::new(wv, window, cx))),
             project,
             previews,
             inbox,
         })
+    }
+
+    /// The element that shows the view.
+    pub fn element(&self) -> gpui::AnyElement {
+        match &self.backend {
+            Backend::Web(v) => v.clone().into_any_element(),
+            Backend::Native(v) => v.clone().into_any_element(),
+        }
+    }
+
+    /// A webview is a native window above the element tree: it is hidden when its area is not shown or something is
+    /// drawn over it. The native viewport is an element and needs none of this.
+    pub fn set_shown(&self, cx: &mut App, shown: bool) {
+        if let Backend::Web(v) = &self.backend {
+            v.update(cx, |wv, _| {
+                if wv.visible() != shown {
+                    if shown { wv.show() } else { wv.hide() }
+                }
+            });
+        }
+    }
+
+    /// Whether the view is on screen (always for the native viewport).
+    pub fn is_shown(&self, cx: &App) -> bool {
+        match &self.backend {
+            Backend::Web(v) => v.read(cx).visible(),
+            Backend::Native(_) => true,
+        }
+    }
+
+    /// The webview's window, for the Windows hole-punch (ADR-009); `None` for the native viewport, whose panels
+    /// simply draw over it.
+    pub fn web<'a>(&self, cx: &'a App) -> Option<&'a gpui_component::wry::WebView> {
+        match &self.backend {
+            Backend::Web(v) => Some(v.read(cx).raw()),
+            Backend::Native(_) => None,
+        }
+    }
+
+    pub fn is_native(&self) -> bool {
+        matches!(self.backend, Backend::Native(_))
     }
 
     /// Where `/preview/<rel>` reads from (`None`: nothing is served there).
@@ -347,12 +410,20 @@ impl Viewer {
         }
     }
 
-    pub fn send(&self, cx: &App, msg: &ViewerMessage) {
-        let _ = self.view.read(cx).raw().evaluate_script(&msg.script());
+    pub fn send(&self, cx: &mut App, msg: &ViewerMessage) {
+        match &self.backend {
+            Backend::Web(v) => {
+                let _ = v.read(cx).raw().evaluate_script(&msg.script());
+            }
+            Backend::Native(vp) => {
+                let json = msg.to_json();
+                vp.update(cx, |v, cx| v.receive(&json, cx));
+            }
+        }
     }
 
     /// Points the viewer at a model folder and loads its `.soma/model.glb`, or the demo when there is none yet.
-    pub fn open_model(&self, cx: &App, dir: &Path) {
+    pub fn open_model(&self, cx: &mut App, dir: &Path) {
         if let Ok(mut p) = self.project.lock() {
             *p = Some(dir.to_path_buf());
         }

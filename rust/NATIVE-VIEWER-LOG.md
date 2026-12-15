@@ -81,3 +81,30 @@ One entry per milestone: what was done, numbers, decisions, open problems, exact
 - Next step: Phase 1 — the `SOMA_VIEWER=native` facade in the app (`rust/app/src/viewport.rs`
   wrapping viewer-rs in a gpui element), wire the model open path to `Scene`, and compare the
   native frame against the webview on the same model.
+
+## 2026-12-15 — Phase 1: `SOMA_VIEWER=native` in the app (session 2)
+
+- Found the previous session's uncommitted `bg.wgsl` never compiled (`@builtin_vertex_index`): fixed to `@builtin(vertex_index)`.
+- `rust/app/src/viewport.rs` (+ `viewport/chrome.rs`): the GPUI element around `viewer-rs`. `Viewer` (viewer.rs) is now a
+  facade over `Backend::{Web, Native}`: `element()`, `set_shown()`, `is_shown()`, `web()` (for the Windows hole-punch),
+  `send()` (takes `&mut App`), so app.rs, shell.rs, compact.rs and floating.rs hold no webview type any more.
+  `SOMA_VIEWER=native` selects it; the webview stays the default.
+- The native viewport takes the JSON of every `ViewerMessage` (`receive`) and answers with the same JSON the page posts
+  (`ready`, `loaded`, `stats`, `error`) through the existing inbox, so `ViewerEvent::parse` and all handlers are unchanged.
+  Handled: load/demo/source/fit/view/appearance/display/navigation/section/explode/visibility/stats. Everything else (tool
+  cards, overlays, build error, banners...) is ignored for now, not an error.
+- Native chrome over the view: the view cube (cells = side/edge/corner, hover, click to look from there, drag to rotate;
+  geometry in `viewer-rs/src/viewcube.rs` with tests), the button column (Fit all, Default view, Origin and axes, Display)
+  and the Display menu (Edges, Wireframe, Transparent, Origin and axes, the six views). Vietnamese strings added.
+- Camera parity fixed against the webview (`viewer.ts`): iso is (0.8,-1.2,0.9); standard views frame the whole model
+  (`Camera::view`); fit pad 1.05; OrbitControls speeds (full height = 360 degrees); wheel = 0.95 per notch towards the cursor
+  (`zoom_at`, tested). **Bug found by a new test:** pan moved the picture against the cursor since Phase 0; fixed with the
+  camera basis (`Camera::basis`, tested).
+- Verified on screen with `shots/nvpass.ps1` (window capture + scripted mouse; shots in `shots/nv1*`): model, cube, buttons,
+  Display menu, drag orbit, cube click to TOP, menu click to Front. The debug build renders slowly (about 0.7 s per frame), the
+  release build is what the gate numbers measure.
+- Note: the webview showed "1 hidden" part on the same model; native honours the same `visibility` messages, so both show the
+  lid only. Not a renderer bug.
+- Not done in Phase 1 yet: the structure tree (it is in the webview page, NOT native as NATIVE-VIEWER.md assumed: the native
+  tree is the file tree), the tool dock (Measure, Section, Explode, Mark up), `stats.selection`. They come with Phase 2/3.
+- Next step: commit, then Phase 2: BVH picking, hover/selection tint, `pick` events and the native structure tree.

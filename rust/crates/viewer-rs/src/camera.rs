@@ -12,10 +12,10 @@ use serde_json::Value;
 /// Field of view of the perspective camera, the webview's 35 degrees (`viewer.ts` line 141).
 pub const FOV_DEG: f32 = 35.0;
 /// The padding of "Fit" (the model fills 1 - 2*PAD of the view, like the webview's fit margin).
-pub const FIT_PAD: f32 = 0.08;
+pub const FIT_PAD: f32 = 0.05;
 /// Pitch limits in degrees, so the up vector never flips.
-pub const PITCH_MIN_DEG: f32 = -89.0;
-pub const PITCH_MAX_DEG: f32 = 89.0;
+pub const PITCH_MIN_DEG: f32 = -89.9;
+pub const PITCH_MAX_DEG: f32 = 89.9;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Camera {
@@ -175,6 +175,18 @@ impl Nav {
 }
 
 impl Camera {
+    /// The screen basis `(right, up, dir)`: `dir` points from the target to the eye, `right x up = dir`.
+    pub fn basis(&self) -> (Vec3, Vec3, Vec3) {
+        let dir = Vec3::new(
+            self.yaw.cos() * self.pitch.cos(),
+            self.yaw.sin() * self.pitch.cos(),
+            self.pitch.sin(),
+        );
+        let right = Vec3::Z.cross(dir).normalize_or_zero();
+        let up = dir.cross(right);
+        (right, up, dir)
+    }
+
     /// The eye position for the current yaw, pitch and distance.
     pub fn eye(&self) -> Vec3 {
         let dir = Vec3::new(
@@ -201,29 +213,41 @@ impl Camera {
         }
     }
 
-    /// Rotate by a drag in pixels; `speed` scales the webview's rotate speed (a full width turns 180 degrees).
+    /// Rotate by a drag in pixels; `speed` scales the webview's rotate speed (OrbitControls: the full height turns 360 degrees).
     pub fn orbit(&mut self, dx: f32, dy: f32, width: f32, height: f32, speed: f32) {
-        let w = width.max(1.0);
+        // OrbitControls: a drag over the full viewport height turns the model 360 degrees, in both axes.
+        let _ = width;
         let h = height.max(1.0);
-        self.yaw -= dx / w * std::f32::consts::PI * speed;
-        self.pitch += dy / h * std::f32::consts::PI * speed;
+        self.yaw -= dx / h * std::f32::consts::TAU * speed;
+        self.pitch += dy / h * std::f32::consts::TAU * speed;
         self.pitch = self
             .pitch
             .clamp(PITCH_MIN_DEG.to_radians(), PITCH_MAX_DEG.to_radians());
     }
 
-    /// Pan by a drag in pixels: move the target in the screen plane, scaled so the model follows the cursor.
-    pub fn pan(&mut self, dx: f32, dy: f32, width: f32, height: f32) {
-        let w = width.max(1.0);
+    /// Pan by a drag in pixels: the picture follows the cursor (OrbitControls: both axes scale with the viewport height).
+    pub fn pan(&mut self, dx: f32, dy: f32, _width: f32, height: f32) {
         let h = height.max(1.0);
-        let scale = 2.0 * self.dist * (FOV_DEG.to_radians() * 0.5).tan();
-        let right = Vec3::new(self.yaw.sin(), -self.yaw.cos(), 0.0);
-        self.target -= right * (dx / w * scale) + Vec3::Z * (dy / h * scale);
+        let scale = 2.0 * self.dist * (FOV_DEG.to_radians() * 0.5).tan() / h;
+        let (right, up, _) = self.basis();
+        self.target += -right * (dx * scale) + up * (dy * scale);
     }
 
     /// Zoom by a wheel step; `factor` > 1 moves closer. The clamps keep the model in reach.
     pub fn zoom(&mut self, factor: f32) {
         self.dist = (self.dist / factor.max(1e-4)).clamp(0.5, 200_000.0);
+    }
+
+    /// Zoom by `factor` towards the pointer (OrbitControls `zoomToCursor`): the point of the target plane under the
+    /// pointer stays under it. `ndc` is the pointer in -1..1 (x right, y up), `aspect` the viewport's width over height.
+    pub fn zoom_at(&mut self, factor: f32, ndc: (f32, f32), aspect: f32) {
+        let before = self.dist;
+        self.zoom(factor);
+        let applied = before / self.dist; // the clamps may have held the zoom back
+        let half = before * (FOV_DEG.to_radians() * 0.5).tan();
+        let (right, up, _) = self.basis();
+        let offset = right * (ndc.0 * aspect * half) + up * (ndc.1 * half);
+        self.target += offset * (1.0 - 1.0 / applied);
     }
 
     /// Aim at a model bounding box from the current direction ("Fit" keeps the direction, webview rule).
@@ -238,32 +262,43 @@ impl Camera {
         self.dist = radius / half.sin().max(1e-4) * (1.0 + FIT_PAD);
     }
 
-    /// Set the camera to a standard view (`front`, `back`, `left`, `right`, `top`, `bottom`, `iso`)
-    /// around the target, keeping the distance (the webview's `setView` rotates in place).
-    pub fn set_view(&mut self, name: &str) {
-        let dir = match name {
+    /// The direction (target to eye) of a standard view, the webview's `setView` table
+    /// (`viewer.ts`: iso 0.8,-1.2,0.9; top and bottom tilt a hair so "up" stays defined).
+    pub fn view_dir(name: &str) -> Option<Vec3> {
+        Some(match name {
+            "iso" => Vec3::new(0.8, -1.2, 0.9),
             "front" => Vec3::new(0.0, -1.0, 0.0),
             "back" => Vec3::new(0.0, 1.0, 0.0),
             "left" => Vec3::new(-1.0, 0.0, 0.0),
             "right" => Vec3::new(1.0, 0.0, 0.0),
-            "top" => Vec3::new(0.0, 0.0, 1.0),
-            "bottom" => Vec3::new(0.0, 0.0, -1.0),
-            "iso" => Vec3::new(1.0, -1.0, 1.0).normalize(),
-            _ => return,
-        };
-        if name == "top" || name == "bottom" {
-            // The yaw is meaningless at the pole; keep the old one to avoid a spin.
-            self.pitch = if name == "top" {
-                PITCH_MAX_DEG.to_radians()
-            } else {
-                PITCH_MIN_DEG.to_radians()
-            };
-            return;
+            "top" => Vec3::new(0.0, -0.0001, 1.0),
+            "bottom" => Vec3::new(0.0, -0.0001, -1.0),
+            _ => return None,
+        })
+    }
+
+    /// Look along `dir` (target to eye), keeping the target and the distance.
+    pub fn set_dir(&mut self, dir: Vec3) {
+        let d = dir.normalize();
+        self.yaw = d.y.atan2(d.x);
+        self.pitch =
+            d.z.asin()
+                .clamp(PITCH_MIN_DEG.to_radians(), PITCH_MAX_DEG.to_radians());
+    }
+
+    /// Set the camera to a standard view around the target, keeping the distance.
+    pub fn set_view(&mut self, name: &str) {
+        if let Some(dir) = Self::view_dir(name) {
+            self.set_dir(dir);
         }
-        self.yaw = dir.y.atan2(dir.x);
-        self.pitch = (dir.z / dir.length())
-            .asin()
-            .clamp(PITCH_MIN_DEG.to_radians(), PITCH_MAX_DEG.to_radians());
+    }
+
+    /// A standard view of the whole model, framed (the webview's `setView(name)`): `"fit"` keeps the direction.
+    pub fn view(&mut self, name: &str, bbox: (Vec3, Vec3), width: f32, height: f32) {
+        if name != "fit" {
+            self.set_view(name);
+        }
+        self.fit(bbox, width, height);
     }
 
     /// The screen position of a model point, for GPUI overlays (labels, measure markers):
@@ -338,7 +373,7 @@ mod tests {
         assert!((cam.eye() - cam.target).normalize().z > 0.99);
         cam.set_view("iso");
         let dir = (cam.eye() - cam.target).normalize();
-        assert!(dir.dot(Vec3::new(1.0, -1.0, 1.0).normalize()) > 0.99);
+        assert!(dir.dot(Vec3::new(0.8, -1.2, 0.9).normalize()) > 0.99);
     }
 
     #[test]
@@ -401,6 +436,76 @@ mod tests {
             (closest - p).length() < 1.0,
             "ray misses by {:?}",
             (closest - p).length()
+        );
+    }
+
+    #[test]
+    fn pan_and_orbit_move_the_picture_with_the_cursor() {
+        // Dragging right moves the model right; dragging down moves it down (OrbitControls pan).
+        let mut cam = Camera::default();
+        cam.set_view("iso");
+        let p0 = Vec3::ZERO;
+        let before = cam.project(p0, 800.0, 600.0).unwrap();
+        cam.pan(40.0, 0.0, 800.0, 600.0);
+        let right = cam.project(p0, 800.0, 600.0).unwrap();
+        assert!(
+            right.0 > before.0,
+            "pan right moved the picture left: {before:?} -> {right:?}"
+        );
+        let mut cam = Camera::default();
+        cam.set_view("iso");
+        cam.pan(0.0, 40.0, 800.0, 600.0);
+        let down = cam.project(p0, 800.0, 600.0).unwrap();
+        assert!(
+            down.1 > before.1,
+            "pan down moved the picture up: {before:?} -> {down:?}"
+        );
+    }
+
+    #[test]
+    fn the_screen_basis_matches_the_view() {
+        let mut cam = Camera::default();
+        for name in ["front", "right", "iso", "back"] {
+            cam.set_view(name);
+            let (right, up, dir) = cam.basis();
+            assert!(right.dot(up).abs() < 1e-4 && right.dot(dir).abs() < 1e-4);
+            assert!(
+                right.cross(up).dot(dir) > 0.99,
+                "{name}: right x up must point at the eye"
+            );
+            // a point to the right of the target projects right of it
+            let a = cam.project(cam.target, 800.0, 600.0).unwrap();
+            let b = cam
+                .project(cam.target + right * 10.0, 800.0, 600.0)
+                .unwrap();
+            assert!(b.0 > a.0, "{name}: right is not right");
+            let c = cam.project(cam.target + up * 10.0, 800.0, 600.0).unwrap();
+            assert!(c.1 < a.1, "{name}: up is not up");
+        }
+    }
+
+    #[test]
+    fn zooming_at_the_pointer_keeps_the_point_under_it() {
+        let mut cam = Camera::default();
+        cam.set_view("iso");
+        let (w, h) = (800.0, 600.0);
+        // the world point under the pointer, from the ray through its pixel and the target plane
+        let ndc = (0.5, 0.3);
+        let (o, d) = cam.ray(
+            (ndc.0 * 0.5 + 0.5) * w,
+            (1.0 - (ndc.1 * 0.5 + 0.5)) * h,
+            w,
+            h,
+        );
+        let (_, _, dir) = cam.basis();
+        let t = (cam.target - o).dot(dir) / d.dot(dir);
+        let p = o + d * t;
+        let before = cam.project(p, w, h).unwrap();
+        cam.zoom_at(1.6, ndc, w / h);
+        let after = cam.project(p, w, h).unwrap();
+        assert!(
+            (before.0 - after.0).abs() < 1e-3 && (before.1 - after.1).abs() < 1e-3,
+            "{before:?} {after:?}"
         );
     }
 }
