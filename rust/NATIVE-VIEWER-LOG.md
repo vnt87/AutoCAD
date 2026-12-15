@@ -188,4 +188,4 @@ Video and capture (same session, after the Stop hook asked for them):
 - **Acceptance of the earlier self-test `panel_state` messages** was only covered by the unit tests and the on-screen checks listed above, not by re-running the old self-test scripts.
 
 
-Phase 4 was not started. Next step: your decision on Phase 4 (native as the default, deleting `holes.rs` and `rust/viewer/`) and on the video player; before that, look at section and detail drawing views and the result field switching.
+Phase 4 was not started. Next step: your decision on Phase 4 (native as the default, deleting `holes.rs` and `rust/viewer/`); before that, look at section and detail drawing views, result field switching, VP9 video and `soma render --video`.
