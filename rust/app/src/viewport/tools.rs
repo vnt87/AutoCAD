@@ -4,7 +4,7 @@
 
 use super::*;
 use crate::icons::icon;
-use crate::theme::{ACC, LINE, S1, S3, TX, TX2, acc_tint, c, ca};
+use crate::theme::{ACC, LINE, LINE2, S1, S3, TX, TX2, acc_tint, c, ca};
 use gpui::{AnyElement, StatefulInteractiveElement as _};
 use viewer_rs::glam::Vec3;
 use viewer_rs::section::{FaceRef, ToolAxis, nice_step};
@@ -378,13 +378,14 @@ impl Viewport {
         cx: &mut Context<Self>,
         run: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> AnyElement {
-        div()
+        // like the page: the names show while the bar fits between the tree and the view cube, icons alone otherwise
+        let labelled = self.dock_labelled();
+        let mut b = div()
             .id(id)
             .flex()
             .items_center()
             .gap_2()
             .h(px(32.))
-            .w(px(36.))
             .justify_center()
             .rounded(px(8.))
             .cursor_pointer()
@@ -397,12 +398,36 @@ impl Viewport {
             })
             .hover(|d| d.bg(c(S3)).text_color(c(TX)))
             .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
-            // icons only: four tools with labels would run into the view cube
             .tooltip(move |window, cx| {
                 gpui_component::tooltip::Tooltip::new(tr(label)).build(window, cx)
             })
-            .child(icon(icon_name, 16.))
-            .into_any_element()
+            .child(icon(icon_name, 16.));
+        b = if labelled {
+            b.px(px(10.))
+                .whitespace_nowrap()
+                .child(div().child(tr(label)))
+        } else {
+            b.w(px(36.))
+        };
+        b.into_any_element()
+    }
+
+    /// The bar is centred in the view, so both sides must clear the wider of the structure tree (14 px + its width) and the
+    /// view cube (about 134 px). `bar` is the bar's width.
+    fn dock_fits(&self, bar: f32) -> bool {
+        let w = self.size_px.0 as f32 / self.scale.max(0.5);
+        let tree: f32 = if self.tree_open {
+            14. + 232.
+        } else {
+            14. + 190.
+        };
+        let side = tree.max(134.) + 12.;
+        w >= bar + 2. * side
+    }
+
+    /// Room for the names of the tools (a labelled bar is about 430 px wide).
+    fn dock_labelled(&self) -> bool {
+        self.dock_fits(430.)
     }
 
     /// The bar with the tools at the bottom of the view (Measure, Section, Explode, Mark up).
@@ -434,16 +459,25 @@ impl Viewport {
             .child(measure)
             .child(section)
             .child(explode)
+            // like the page: Mark up stands apart from the three tools that change the picture
+            .child(
+                div()
+                    .w(px(1.))
+                    .h(px(20.))
+                    .mx(px(3.))
+                    .flex_none()
+                    .bg(c(LINE2)),
+            )
             .child(markup);
-        Some(
-            div()
-                .absolute()
-                .top(px(14.))
-                // after the structure tree (232 px wide at 14 px), so the two never cover each other
-                .left(px(262.))
-                .child(bar)
-                .into_any_element(),
-        )
+        // centred in the view; when even the icons would not clear the tree and the cube it moves right of the tree
+        let centred = self.dock_fits(170.);
+        let mut row = div().absolute().top(px(14.)).flex().justify_center();
+        row = if centred {
+            row.left_0().right_0()
+        } else {
+            row.left(px(14. + 190. + 12.))
+        };
+        Some(row.child(bar).into_any_element())
     }
 }
 

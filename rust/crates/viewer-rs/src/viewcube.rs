@@ -43,6 +43,41 @@ fn to_screen(p: Vec3, right: Vec3, up: Vec3, scale: f32) -> Vec2 {
     Vec2::new(p.dot(right) * scale, -p.dot(up) * scale)
 }
 
+/// One axis of the triad at the left-front-bottom corner: its line from the corner, the label's spot, the name and colour.
+pub struct Axis {
+    pub from: Vec2,
+    pub to: Vec2,
+    pub label_at: Vec2,
+    pub name: &'static str,
+    /// sRGB, as the page draws them: X red, Y green, Z blue.
+    pub rgb: [u8; 3],
+    /// Smaller is nearer, so the triad can be painted far to near.
+    pub depth: f32,
+}
+
+/// The axes triad of the page's cube (`viewcube.ts`): from the corner (-1.02, -1.02, -1.02), 2.4 long, the names a little
+/// beyond the tips. Screen positions relative to the cube's centre, like the cells.
+pub fn axes(camera: &Camera, size: f32) -> Vec<Axis> {
+    let (right, up, dir) = camera.basis();
+    let scale = size / (2.0 * 3f32.sqrt());
+    let o = Vec3::splat(-1.02);
+    [
+        (Vec3::X, "X", [0xe5, 0x53, 0x4b]),
+        (Vec3::Y, "Y", [0x57, 0xab, 0x5a]),
+        (Vec3::Z, "Z", [0x53, 0x9b, 0xf5]),
+    ]
+    .into_iter()
+    .map(|(d, name, rgb)| Axis {
+        from: to_screen(o, right, up, scale),
+        to: to_screen(o + d * 2.4, right, up, scale),
+        label_at: to_screen(o + d * 2.66, right, up, scale),
+        name,
+        rgb,
+        depth: (o + d * 1.2).dot(dir) * -1.0,
+    })
+    .collect()
+}
+
 /// The visible cells of the cube for the camera, far to near, for a cube drawn `size` pixels wide at most.
 pub fn cells(camera: &Camera, size: f32) -> Vec<Cell> {
     let (right, up, dir) = camera.basis();

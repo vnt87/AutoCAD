@@ -595,6 +595,51 @@ impl SomaApp {
             };
             out.push(self.panel_frame(id, r, chrome, body, cx));
         }
+        if self.floating.drag.is_some() {
+            // The panel follows the pointer, so it is always under it and its `occlude()` keeps the root element (and
+            // everything else) from being hovered: the root's move and release handlers never fire. A drag therefore
+            // listens at the window, which is not hit-tested, until the button goes up.
+            let app = cx.entity();
+            out.push(
+                canvas(
+                    |_, _, _| (),
+                    move |_, _, window, _| {
+                        let a = app.clone();
+                        window.on_mouse_event(
+                            move |ev: &gpui::MouseMoveEvent, phase, window, cx| {
+                                if phase != gpui::DispatchPhase::Capture {
+                                    return;
+                                }
+                                let w = window.viewport_size();
+                                let win = (f32::from(w.width), f32::from(w.height));
+                                a.update(cx, |this, cx| {
+                                    if ev.pressed_button == Some(MouseButton::Left) {
+                                        this.float_move(ev.position, win, cx);
+                                    } else {
+                                        // the button went up where nobody saw it
+                                        this.float_release();
+                                        cx.notify();
+                                    }
+                                });
+                            },
+                        );
+                        let a = app.clone();
+                        window.on_mouse_event(move |ev: &gpui::MouseUpEvent, phase, _, cx| {
+                            if phase == gpui::DispatchPhase::Capture
+                                && ev.button == MouseButton::Left
+                            {
+                                a.update(cx, |this, cx| {
+                                    this.float_release();
+                                    cx.notify();
+                                });
+                            }
+                        });
+                    },
+                )
+                .size_0()
+                .into_any_element(),
+            );
+        }
         out
     }
 

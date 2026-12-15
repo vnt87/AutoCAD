@@ -189,3 +189,20 @@ Video and capture (same session, after the Stop hook asked for them):
 
 
 Phase 4 was not started. Next step: your decision on Phase 4 (native as the default, deleting `holes.rs` and `rust/viewer/`); before that, look at section and detail drawing views, result field switching, VP9 video and `soma render --video`.
+
+## Side-by-side fixes (session 4)
+
+Found by putting the WebView and the native viewer next to each other on the same model.
+
+- **Edges were wrong, not just faint.** `bind_part` always bound the triangle positions to vertex slot 0, also for the edge pass, so the
+  "edges" were pairs of mesh vertices: chords across the corner arcs, a stray diagonal on the lid, the real seam lines missing. The edge
+  pass now binds the part's own LINES buffer (`crates/viewer-rs/src/gpu.rs`). A depth bias on line pipelines is not applied by WebGPU, so the
+  small pull towards the eye is done in `shaders/lines.wgsl` (clip-space z, scaled by w).
+- Panels: a drag now ends reliably (window-level move and release listeners while a drag runs; the panel's `occlude()` hid the root from
+  hit-testing before). Toolbar: names show when the view is wide enough, it is centred in the view, with the divider before Mark up and the
+  page's camera icon. Structure tree starts collapsed and reads "<model name> - N hidden" like the page (`title` message handled).
+  View cube: axes triad (X red, Y green, Z blue) at the left-front-bottom corner.
+- Checked on screen (Windows, debug build): lid corner before/after, top view, narrow and maximised window. Tests: 92 + 206 + 11 + 34 + 2 + 2.
+- Not done: face labels tilted with the cube faces (page does; gpui text rotation not tried), faint vertical banding on curved walls,
+  edge width (1 px here, about 1.5 px in the page), the page's cube face colours.
+

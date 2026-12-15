@@ -71,6 +71,8 @@ pub struct Viewport {
     /// The context menu, and whether the structure tree is open.
     ctx: Option<select::CtxMenu>,
     tree_open: bool,
+    /// The model's name (the `title` message): the collapsed structure tree shows it, like the page.
+    title: String,
     /// What the last click hit (the face and the point), for the selection card and the agent's text.
     last_pick: Option<viewer_rs::pick::Pick>,
     /// Numbers in inches (the `units` message).
@@ -128,7 +130,8 @@ impl Viewport {
             click: None,
             boxsel: None,
             ctx: None,
-            tree_open: true,
+            tree_open: false,
+            title: String::new(),
             last_pick: None,
             inch: false,
             focus,
@@ -290,6 +293,10 @@ impl Viewport {
                     s.view(name, w, h);
                     self.dirty = true;
                 }
+            }
+            "title" => {
+                self.title = str_of("name").to_string();
+                cx.notify();
             }
             "appearance" => {
                 if let Some(s) = &mut self.scene {

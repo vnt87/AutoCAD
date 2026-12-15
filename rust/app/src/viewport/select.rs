@@ -947,6 +947,7 @@ impl Viewport {
             .collect();
         let total = rows.len();
         let open = self.tree_open;
+        let hidden_parts = rows.iter().filter(|r| !r.3).count();
         let header = div()
             .id("tree-head")
             .flex()
@@ -959,25 +960,42 @@ impl Viewport {
                 this.tree_open = !this.tree_open;
                 cx.notify();
             }))
+            // like the page: the arrow leads, closed the row names the model and says whether parts are hidden
+            .child(
+                div()
+                    .text_color(c(TX3))
+                    .child(icon(if open { "down" } else { "right" }, 13.)),
+            )
             .child(div().text_color(c(TX2)).child(icon("tree", 15.)))
             .child(
                 div()
-                    .flex_1()
+                    .when(open, |d| d.flex_1())
                     .text_size(px(12.5))
                     .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(tr("Structure")),
+                    .child(if open {
+                        tr("Structure").to_string()
+                    } else if self.title.is_empty() {
+                        tr("Model").to_string()
+                    } else {
+                        self.title.clone()
+                    }),
             )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .text_color(c(TX3))
-                    .child(format!("{total}")),
-            )
-            .child(
-                div()
-                    .text_color(c(TX3))
-                    .child(icon(if open { "down" } else { "right" }, 12.)),
-            );
+            .when(open, |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(c(TX3))
+                        .child(format!("{total}")),
+                )
+            })
+            .when(!open && hidden_parts > 0, |d| {
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(c(TX3))
+                        .child(crate::tf!("· {} hidden", hidden_parts)),
+                )
+            });
         let mut body = div()
             .id("tree-body")
             .flex()
@@ -1083,7 +1101,7 @@ impl Viewport {
                 .absolute()
                 .left(px(14.))
                 .top(px(14.))
-                .w(px(232.))
+                .when(open, |d| d.w(px(232.)))
                 .flex()
                 .flex_col()
                 .rounded(px(10.))

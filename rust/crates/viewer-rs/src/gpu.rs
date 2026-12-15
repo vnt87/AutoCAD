@@ -1346,7 +1346,12 @@ impl Gpu {
         let bind = if line { &pg.line_bind } else { &pg.bind };
         pass.set_bind_group(0, &self.global_bind, &[]);
         pass.set_bind_group(1, bind, &[]);
-        pass.set_vertex_buffer(0, pg.pos.slice(..));
+        // The edge pass reads the part's own LINES buffer. (It used to get the triangle positions here, so the "edges" were
+        // pairs of mesh vertices: chords across the corners, a stray diagonal, and the real edges missing.)
+        match (&pg.line, line) {
+            (Some(l), true) => pass.set_vertex_buffer(0, l.slice(..)),
+            _ => pass.set_vertex_buffer(0, pg.pos.slice(..)),
+        }
         pass.set_vertex_buffer(1, pg.nrm.slice(..));
     }
 

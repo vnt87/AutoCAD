@@ -38,6 +38,9 @@ fn vs(in: VsIn) -> VsOut {
     var out: VsOut;
     let world = vec4<f32>(qrot(p.rot, in.position) + p.offset.xyz, 1.0);
     out.pos = g.view_proj * world;
+    // The edges lie exactly on the surfaces. A pipeline depth bias is not applied to line primitives (WebGPU defines it for
+    // triangles only), so the edge is pulled towards the eye here, in clip space and scaled by w.
+    out.pos.z = out.pos.z - 2.0e-4 * out.pos.w;
     out.world = world.xyz;
     return out;
 }

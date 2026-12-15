@@ -563,6 +563,7 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Mesh settings", "Cài đặt lưới"),
     ("Millimetres", "Milimét"),
     ("Model", "Mô hình"),
+    ("· {} hidden", "· {} bị ẩn"),
     ("Model Exception", "Ngoại lệ về mô hình"),
     (
         "Model created from the CadQuery script. The original is kept in inputs/.",
@@ -1172,6 +1173,9 @@ pub const TABLE: &[(&str, &str)] = &[
     ("Step {} of {}", "Bước {} trên {}"),
     ("Switch to light mode", "Chuyển sang chế độ sáng"),
     ("System", "Hệ thống"),
+    ("3D viewport", "Khung nhìn 3D"),
+    ("Native Rust (wgpu)", "Rust gốc (wgpu)"),
+    ("Web view (three.js)", "Web view (three.js)"),
     (
         "System info copied. Paste it into a bug report or a message.",
         "Đã sao chép thông tin hệ thống. Hãy dán vào báo cáo lỗi hoặc tin nhắn.",

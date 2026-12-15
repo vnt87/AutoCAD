@@ -318,7 +318,7 @@ impl Viewport {
     /// The Mark up button of the dock.
     pub(super) fn dock_markup(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let on = self.mk.active;
-        self.dock_button("dock-markup", "pen", "Mark up", on, cx, |t, cx| {
+        self.dock_button("dock-markup", "camera", "Mark up", on, cx, |t, cx| {
             t.toggle_markup(cx)
         })
     }

@@ -935,6 +935,18 @@ impl SomaApp {
             rows.push(("Python".into(), a.python.clone()));
             rows.push(("Git".into(), a.git.clone()));
         }
+        let native = self.viewer.as_ref().is_some_and(|v| v.is_native());
+        rows.push((
+            crate::i18n::tr("3D viewport").into(),
+            Some(
+                if native {
+                    crate::i18n::tr("Native Rust (wgpu)")
+                } else {
+                    crate::i18n::tr("Web view (three.js)")
+                }
+                .into(),
+            ),
+        ));
         rows.push((
             crate::i18n::tr("System").into(),
             Some(format!(

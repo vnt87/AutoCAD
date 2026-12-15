@@ -116,6 +116,7 @@ impl Viewport {
             return div().into_any_element();
         };
         let cells = viewcube::cells(&scene.camera, CUBE_DRAW);
+        let axes = viewcube::axes(&scene.camera, CUBE_DRAW);
         let hover = self.cube_hover;
         let dark = scene.dark;
         div()
@@ -157,7 +158,7 @@ impl Viewport {
                         this.update(cx, |this, _| this.cube_origin = b.origin);
                     },
                     move |b: Bounds<Pixels>, _, window, cx| {
-                        paint_cube(b, &cells, hover, dark, window, cx);
+                        paint_cube(b, &cells, &axes, hover, dark, window, cx);
                     },
                 )
                 .size_full(),
@@ -326,6 +327,7 @@ fn snap_pole(d: Vec3) -> Vec3 {
 fn paint_cube(
     b: Bounds<Pixels>,
     cells: &[viewcube::Cell],
+    axes: &[viewcube::Axis],
     hover: Option<Vec3>,
     dark: bool,
     window: &mut Window,
@@ -395,5 +397,35 @@ fn paint_cube(
                 .shape_line(SharedString::from(cell.label), px(9.), &[run], None);
         let origin = pt(mid) - point(line.width / 2.0, px(6.));
         let _ = line.paint(origin, px(12.), window, cx);
+    }
+    // the triad at the corner: X red, Y green, Z blue, like the page's cube
+    for a in axes {
+        let col =
+            gpui::rgb(u32::from(a.rgb[0]) << 16 | u32::from(a.rgb[1]) << 8 | u32::from(a.rgb[2]));
+        let mut line = PathBuilder::stroke(px(1.6));
+        line.move_to(pt(a.from));
+        line.line_to(pt(a.to));
+        if let Ok(path) = line.build() {
+            window.paint_path(path, col);
+        }
+        let style = window.text_style();
+        let run = TextRun {
+            len: a.name.len(),
+            font: style.font(),
+            color: col.into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let text =
+            window
+                .text_system()
+                .shape_line(SharedString::from(a.name), px(10.), &[run], None);
+        let _ = text.paint(
+            pt(a.label_at) - point(text.width / 2.0, px(6.)),
+            px(12.),
+            window,
+            cx,
+        );
     }
 }
