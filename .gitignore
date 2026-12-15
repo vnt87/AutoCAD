@@ -48,3 +48,6 @@ website/
 rust/target/
 rust/audit.jsonl
 rust/target-nv/
+
+# Log files
+*.log
