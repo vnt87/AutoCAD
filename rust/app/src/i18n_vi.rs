@@ -1899,4 +1899,34 @@ pub const TABLE: &[(&str, &str)] = &[
         "Click a side, edge or corner: view from there. Drag to rotate the view.",
         "Bấm vào một mặt, cạnh hoặc góc để nhìn từ đó. Kéo để xoay góc nhìn.",
     ),
+    ("Safety {}", "Hệ số an toàn {}"),
+    (
+        "This view is not in the sheet any more.",
+        "Hình chiếu này không còn trong bản vẽ.",
+    ),
+    (
+        "The model is not loaded, so there is nothing to show in 3D.",
+        "Chưa tải mô hình nên không có gì để hiển thị trong 3D.",
+    ),
+    (
+        "The section tool shows the same cut. Its slider moves the plane.",
+        "Công cụ mặt cắt hiển thị cùng đường cắt này. Thanh trượt của nó di chuyển mặt phẳng.",
+    ),
+    (
+        "A stepped section or break-out cannot be shown as one plane in 3D.",
+        "Mặt cắt bậc hoặc cắt cục bộ không thể hiển thị bằng một mặt phẳng trong 3D.",
+    ),
+    (
+        "The parts of this view are not in the model any more.",
+        "Các chi tiết của hình chiếu này không còn trong mô hình.",
+    ),
+    (
+        "This sheet was built by an older soma without the points of its dimensions. Rebuild it.",
+        "Bản vẽ này được tạo bởi soma cũ, không có điểm của các kích thước. Hãy dựng lại.",
+    ),
+    ("Drawing view {}", "Hình chiếu {}"),
+    ("Dimension {}", "Kích thước {}"),
+    ("Deformation at true scale", "Biến dạng đúng tỷ lệ"),
+    ("Deformation exaggerated {}×", "Biến dạng phóng đại {}×"),
+    ("Limit {}", "Giới hạn {}"),
 ];

@@ -46,6 +46,7 @@ impl Viewport {
     /// Puts the line sets into the scene: the trails of the explode tool (when on) and what the measure tool draws.
     pub(super) fn sync_lines(&mut self) {
         let measure = self.measure_line_sets();
+        let drawing = self.drawing_line_sets();
         let Some(scene) = &mut self.scene else { return };
         scene.line_sets.clear();
         if self.ex.active && self.ex.trails && scene.explode_amount > 0.0 {
@@ -60,6 +61,7 @@ impl Viewport {
             }
         }
         scene.line_sets.extend(measure);
+        scene.line_sets.extend(drawing);
         self.dirty = true;
     }
 

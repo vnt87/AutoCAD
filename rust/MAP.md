@@ -56,3 +56,5 @@ Native viewport (ADR-010, 2026-12-14): `rust/crates/viewer-rs` (GLB load, orbit 
 ## Out of scope
 
 `python/soma/` (ADR-001), `design/` drafts, the pi agent itself.
+
+Native viewport additions (Phase 3, `SOMA_VIEWER=native`): `crates/viewer-rs/src/anim.rs` (animation GLB: poses, camera, captions), `crates/viewer-rs/src/results.rs` (result GLB: per-vertex fields baked into the mesh, deformation, probes), `app/src/viewport/anim.rs`, `result.rs` and `drawing.rs` (the `anim_*`, `result_*` and `drawing_*` messages and their overlays).

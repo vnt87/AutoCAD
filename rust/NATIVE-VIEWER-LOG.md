@@ -171,3 +171,16 @@ debug build, every picture below was looked at (`shots/nv3*`).
 - Tests: `cargo test --workspace` (target-nv): 92 app, 206 core (2 ignored), 11 shared, 29 viewer-rs, 2 section render.
 - Next step for whoever continues: port `animtool.ts`/`animdata.ts` (Overlay messages) and `resulttool.ts`/`resultview.ts`
   (needs a per-vertex colour pipeline and a legend), then Phase 4 only after the user decides (see NATIVE-VIEWER.md section 8).
+
+## Phase 3 addendum (session 3): animation, results, drawing link (2026-12-15)
+
+Done, built on `native-viewer`, tested on Windows only (debug build; `cargo test --workspace` passes: 92 app, 206 core, 11 shared, viewer-rs incl. the animation and FEM-result file tests):
+
+- **Animation** (`d0a38d4`): `anim_*` messages, poses with rotation, camera follow, hidden/ghost states, title, captions, labels. Seen on screen: the lid lifts, caption and label follow, time counter stops at the end.
+- **Results colouring**: `result_*` messages. Thickness (green, legend, limit, hover tip, click pins a spot) and a FEM result (deformed lid at true scale, safety legend, report panel) seen on screen. Not seen: stress/displacement field switching, custom range, the static-shape play cycle, inch units. Simplified: no load-case markers or arrows, edges hidden while deformed, the tree is hidden for a single-part result (not investigated), GPU buffers rebuilt on each scale change.
+- **Drawing link**: `drawing_view`, `drawing_dim`, `drawing_clear` with `drawing_hint` back. Seen on screen: a linear dimension of the top view (camera turned to look down with the sheet's up pointing up, points and the label, the measured line, the card). Not seen: section views (section tool on the plane), detail circles, diameter/angle dimensions, ghosting of other parts for a multi-part view.
+- Fixed on the way: a view squeezed beside a page has no real size, so framing waits for the first real size (`pending_fit`); the viewport clips its cards (`overflow_hidden`).
+
+Not done: the **video player** (a `<video>` element, no native counterpart; stays a web view feature), the `capture` message was never exercised through `soma render`, light theme and release build not looked at.
+
+Phase 4 was not started. Next step: your decision on Phase 4 (native as the default, deleting `holes.rs` and `rust/viewer/`) and on the video player; before that, look at section and detail drawing views and the result field switching.

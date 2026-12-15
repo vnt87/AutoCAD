@@ -20,9 +20,11 @@ use viewer_rs::{Nav, NavAction, Scene};
 
 mod anim;
 mod chrome;
+mod drawing;
 mod explode;
 mod markup;
 mod measure;
+mod result;
 mod select;
 mod tools;
 
@@ -78,6 +80,10 @@ pub struct Viewport {
     /// The explode tool (card, animation, trails).
     ex: explode::ExplodeUi,
     an: anim::AnimUi,
+    rs: result::ResultUi,
+    dw: drawing::DrawUi,
+    /// A framing asked while the view had no real size: done at the first real size (box to frame).
+    pending_fit: Option<(viewer_rs::glam::Vec3, viewer_rs::glam::Vec3)>,
     /// The measure tool (picks, the service's answers, the card).
     ms: measure::MeasureUi,
     /// Markup (shapes drawn over the view).
@@ -127,6 +133,9 @@ impl Viewport {
             sec_was_active: false,
             ex: Default::default(),
             an: Default::default(),
+            rs: Default::default(),
+            dw: Default::default(),
+            pending_fit: None,
             ms: Default::default(),
             mk: Default::default(),
             source: json!("live"),
@@ -254,6 +263,8 @@ impl Viewport {
                 });
             }
             t if t.starts_with("anim_") => self.anim_message(m),
+            t if t.starts_with("result_") => self.result_message(m),
+            t if t.starts_with("drawing_") => self.drawing_message(m),
             "ext_reply" => {
                 let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(r) = m.get("response") {
@@ -400,6 +411,12 @@ impl Viewport {
         }
         self.size_px = (w, h);
         let Some(scene) = &mut self.scene else { return };
+        if w >= 200 && h >= 200 {
+            if let Some(b) = self.pending_fit.take() {
+                scene.camera.fit(b, w as f32, h as f32);
+                self.dirty = true;
+            }
+        }
         if self.need_fit {
             scene.fit(w as f32, h as f32);
             self.need_fit = false;
@@ -495,6 +512,9 @@ impl Viewport {
         } else if self.ms.active && self.drag.is_none() {
             self.measure_hover(ev.position, cx);
             return;
+        } else if self.rs.active && self.drag.is_none() {
+            self.result_hover(ev.position, cx);
+            return;
         }
         if let Some(b) = &mut self.boxsel {
             if ev.dragging() {
@@ -579,6 +599,8 @@ impl Render for Viewport {
         let marks = self.measure_overlay();
         let strokes = self.markup_strokes();
         let anim_texts = self.anim_texts_overlay();
+        let result_cards = self.result_overlay();
+        let drawing_cards = self.drawing_overlay();
         let mark_bar = self.markup_bar(cx);
         let this = cx.entity();
         let paint_this = this.clone();
@@ -594,6 +616,8 @@ impl Render for Viewport {
             .id("native-viewport")
             .relative()
             .size_full()
+            // a squeezed view (a page beside it) must not paint its cards and marks outside its area
+            .overflow_hidden()
             .cursor(CursorStyle::Arrow)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
@@ -629,6 +653,10 @@ impl Render for Viewport {
                                 this.anim_tick();
                                 window.request_animation_frame();
                             }
+                            if this.result_busy() {
+                                this.result_tick();
+                                window.request_animation_frame();
+                            }
                             this.refresh(w, h);
                         });
                     },
@@ -655,6 +683,8 @@ impl Render for Viewport {
             .children(marks)
             .children(strokes)
             .children(anim_texts)
+            .children(result_cards)
+            .children(drawing_cards)
             .children(dock)
             .children(mark_bar)
             .children(menu)

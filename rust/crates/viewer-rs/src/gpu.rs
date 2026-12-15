@@ -97,6 +97,8 @@ pub struct Gpu {
     line_slots: Vec<LineSlot>,
     /// The rotation of every part for the frame being drawn (an animation pose), identity when empty.
     rots: Vec<[f32; 4]>,
+    /// The parts carry baked colours (a result), shader mode 4.
+    baked: bool,
     /// The quad on the section plane (position and normal buffers), made on first use.
     plate: Option<(wgpu::Buffer, wgpu::Buffer)>,
     /// One uniform + bind group per overlay of a frame (a write_buffer after the first draw would win over all of them).
@@ -584,6 +586,7 @@ impl Gpu {
             plate: None,
             line_slots: Vec::new(),
             rots: Vec::new(),
+            baked: false,
             overlay_slots: Vec::new(),
             wire,
             lines,
@@ -877,6 +880,7 @@ impl Gpu {
             section,
             offsets,
             rots,
+            baked,
             selected,
             overlays,
             line_sets,
@@ -885,6 +889,7 @@ impl Gpu {
             height,
         } = req;
         self.rots = rots.to_vec();
+        self.baked = *baked;
         let (width, height) = (*width, *height);
         if width == 0 || height == 0 {
             return Err("empty viewport".into());
@@ -1295,12 +1300,19 @@ impl Gpu {
         line: bool,
     ) {
         let rot = self.rots.get(i).copied().unwrap_or(ROT_ID);
+        let baked = self.baked;
         let pg = &mut self.parts[i];
         let want = [
             offset.x,
             offset.y,
             offset.z,
-            if selected { 1.0 } else { 0.0 },
+            if baked {
+                4.0
+            } else if selected {
+                1.0
+            } else {
+                0.0
+            },
         ];
         // Upload only what changed: orbiting frames change no part uniforms at all.
         if line {

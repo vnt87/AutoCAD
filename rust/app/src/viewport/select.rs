@@ -234,7 +234,10 @@ impl Viewport {
         }
         match button {
             MouseButton::Left => {
-                if self.ms.active && boxed.is_none() && click.is_some_and(|c| !c.moved) {
+                if self.rs.active && boxed.is_none() && click.is_some_and(|c| !c.moved) {
+                    // a result is shown: the click keeps the spot under it
+                    self.result_click(ev.position, cx);
+                } else if self.ms.active && boxed.is_none() && click.is_some_and(|c| !c.moved) {
                     // measure mode: the click picks a vertex, edge or face
                     self.measure_click(ev.position, cx);
                 } else if click.is_some_and(|c| !c.moved)

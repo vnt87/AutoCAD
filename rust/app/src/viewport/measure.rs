@@ -243,7 +243,7 @@ impl Viewport {
         cx.notify();
     }
 
-    fn measure_clear(&mut self) {
+    pub(super) fn measure_clear(&mut self) {
         let m = &mut self.ms;
         m.a = None;
         m.b = None;
@@ -255,7 +255,7 @@ impl Viewport {
         m.query_wanted = false;
     }
 
-    fn measure_end_prepare(&mut self) {
+    pub(super) fn measure_end_prepare(&mut self) {
         self.ms.prep_seq += 1;
         self.ms.phase.clear();
         self.ms.prep_t0 = None;

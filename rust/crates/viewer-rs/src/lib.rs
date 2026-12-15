@@ -12,6 +12,7 @@ pub mod markup;
 pub mod model;
 pub mod pick;
 pub mod probe;
+pub mod results;
 pub mod section;
 pub mod viewcube;
 
@@ -70,6 +71,8 @@ pub struct RenderRequest<'a> {
     pub offsets: &'a [glam::Vec3],
     /// One rotation (quaternion x, y, z, w) per part for an animation pose; empty means none.
     pub rots: &'a [[f32; 4]],
+    /// The parts carry baked colours (a result is shown).
+    pub baked: bool,
     /// Which parts are selected (they glow), in the order of `model.parts`; shorter means "not selected".
     pub selected: &'a [bool],
     /// Faces to light up in a colour (the picked face): drawn over the model with a depth bias.
@@ -125,6 +128,8 @@ pub struct Scene {
     pub line_sets: Vec<LineSet>,
     /// An animation pose per part (moved and turned), empty when none plays.
     pub poses: Vec<Pose>,
+    /// A result is shown: the parts' colours are baked (shader mode 4).
+    pub baked: bool,
     /// The BVH of every part, built on the first pick.
     pub(crate) bvh: Vec<pick::Bvh>,
 }
@@ -157,6 +162,7 @@ impl Scene {
             extra_overlays: Vec::new(),
             line_sets: Vec::new(),
             poses: Vec::new(),
+            baked: false,
             bvh: Vec::new(),
         })
     }
@@ -173,6 +179,17 @@ impl Scene {
         self.extra_overlays.clear();
         self.bvh.clear();
         self.camera.view("iso", self.model.bbox, width, height);
+    }
+
+    /// Replace the model but keep camera, section and display (a result takes the model's place and gives it back).
+    pub fn replace_model(&mut self, model: Model) {
+        self.model = model;
+        self.model.update_bbox();
+        self.gpu.mark_dirty();
+        self.selection.clear();
+        self.picked_face = None;
+        self.extra_overlays.clear();
+        self.bvh.clear();
     }
 
     /// A standard view of the model, framed (`iso`, `front`, ..., or `fit`).
@@ -266,6 +283,7 @@ impl Scene {
             section: &self.section,
             offsets: &offsets,
             rots: &rots,
+            baked: self.baked,
             selected: &selected,
             overlays: &overlays,
             line_sets: &self.line_sets,

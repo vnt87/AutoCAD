@@ -49,7 +49,7 @@ fn vs(in: VsIn) -> VsOut {
 @fragment
 fn fs(in: VsOut) -> @location(0) vec4<f32> {
     // Section clip: drop the fragments on the cut-away side of the plane.
-    if g.params.x > 0.5 && p.offset.w < 2.5 {
+    if g.params.x > 0.5 && (p.offset.w < 2.5 || p.offset.w > 3.5) {
         let d = dot(g.clip_plane.xyz, in.world) - g.clip_plane.w;
         if d * g.params.y < 0.0 {
             discard;
@@ -63,6 +63,10 @@ fn fs(in: VsOut) -> @location(0) vec4<f32> {
     let sun = vec3<f32>(0.700) * ndl;
     // offset.w: 0 plain, 1 selected (three.js emissive 0x5a2e00 added to the lit colour), 2 an unlit overlay (a face highlight),
     // 3 the unlit section cap (not clipped: it lies on the plane)
+    // 4: a result mesh, the colour is baked (lit on the CPU) into the normal slot
+    if p.offset.w > 3.5 {
+        return vec4<f32>(in.normal, p.color.a);
+    }
     if p.offset.w > 1.5 {
         return p.color;
     }
