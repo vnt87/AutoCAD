@@ -233,6 +233,23 @@ impl Viewport {
                 self.map_path = self.file_of(str_of("mapUrl"));
                 self.source = m.get("source").cloned().unwrap_or_else(|| json!("live"));
             }
+            // `soma render` and the external screenshot: the view as it is, as a PNG (`capture_done` of the page)
+            "capture" => {
+                let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
+                let (w, h) = (self.size_px.0.max(1), self.size_px.1.max(1));
+                let png = match &mut self.scene {
+                    Some(s) => s
+                        .render(w, h)
+                        .and_then(|(f, _)| viewer_rs::markup::png_with_shapes(&f, &[], 1.0)),
+                    None => Err("there is no model to show".to_string()),
+                };
+                use base64::Engine as _;
+                self.post(match png {
+                    Ok(b) => json!({"type": "ext", "op": "capture_done", "rid": rid, "width": w, "height": h,
+                        "data": format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))}),
+                    Err(e) => json!({"type": "ext", "op": "capture_done", "rid": rid, "error": e}),
+                });
+            }
             "ext_reply" => {
                 let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(r) = m.get("response") {

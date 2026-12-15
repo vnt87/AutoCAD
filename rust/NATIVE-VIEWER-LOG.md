@@ -133,3 +133,41 @@ One entry per milestone: what was done, numbers, decisions, open problems, exact
 - NATIVE-VIEWER.md's "the tree is native already" was wrong (that is the file tree): a native structure tree was needed and
   is done here.
 - Next step: Phase 3, section cap + panel_state, explode port, measure overlay, markup, animation/results, capture.
+
+## 2026-12-15 — Phase 3 (session 2): section, explode, measure, markup, capture
+
+Committed in four steps (`dc68013` Phase 2 + section, `f96c839` explode, `06119b5` measure, markup commit after it). Windows only,
+debug build, every picture below was looked at (`shots/nv3*`).
+
+- **Section** (`viewer-rs/src/section.rs` `SectionTool`, `app/src/viewport/tools.rs`): axis X/Y/Z/Face, slider, typed value,
+  Flip, Look at section, picking a planar face; a stencil cap (Depth24PlusStencil8, inc/dec per solid part, plate where the count
+  is not zero). The card is the native floating card, driven by `panel_state "section"`. On screen: X and Z cuts with the card.
+  An integration test (`tests/section_render.rs`) renders a Z cut of the demo model and of a real project model and checks the
+  cap colour. The Z-cut that "vanished" in `nv3b/nv3d` was a 1 mm lid cut at 26 mm with the Body hidden: the picture is right
+  (the lid shows its underside), not a bug.
+- **Explode** (`viewer-rs/src/explode.rs`, `app/src/viewport/explode.rs`): a SIMPLIFIED port. One axis chosen like `autoAxis`
+  (where boxes touch and footprints overlap), the biggest part stays, others move away nearest first past what is in their way;
+  0.5 = gap 5 % of the diagonal, 1.0 = three times that. Animated slider, play/assemble, speed, trails (line sets over the
+  model), Fit, send-to-agent text, `panel_state "explode"`. NOT ported: the disassembly analysis (ray tests, sub-assemblies,
+  forced steps, slanted directions) and the step buttons (they are shown disabled). On screen: Lid and Body pulled apart.
+- **Measure** (`viewer-rs/src/probe.rs`, `app/src/viewport/measure.rs`): vertex (9 px) / edge (7 px) / face probe with
+  occlusion, section and ghost rules; the Python service through the app's `ext` ops (`measure_start`, `measure_prepare`,
+  `measure_query`, answered as `ext_reply`); the card rows are a port of `measuretool.ts` `render`, the marks (orange face and
+  edges, distance lines, dots, value label) are drawn in the scene (line sets) and by GPUI. On screen with the real service:
+  face (plane, normal +Z, 2,386.27 mm²), edge (52.00 mm), face + edge (shortest 0, point to point 35.49, angle 90°). NOT
+  ported: the click on the cap ("cannot be measured" note) and the pick of a section rim.
+- **Markup** (`viewer-rs/src/markup.rs`, `app/src/viewport/markup.rs`): a REDUCED port: pen, line, arrow, rectangle, ellipse,
+  six colours, undo, clear, cancel, send. The PNG is the view rendered at its size with the strokes rasterised over it, sent as
+  `markup_png` (the app files it under `.soma/feedback` and puts the note in the agent's input; checked: file and note
+  exist and the file shows the strokes). NOT ported: text, select/move/rotate/scale of shapes, the grid, the blank sheet, zoom.
+- **Dock**: four icon buttons with tooltips (Measure, Section, Explode, Mark up) at the top of the view, left of the cube.
+- **Capture** (`capture` message -> `ext capture_done`, for `soma render` and external screenshots): written, compiles, same
+  code path as the markup PNG, NOT exercised through `soma render`.
+- **Not done in Phase 3** (each is a port of 500 to 1,100 lines of TypeScript plus GPU work): animation playback
+  (`anim_*` overlay messages: animdata, camera flights, captions, per-part transforms), results colouring (`result_*`: vertex
+  colours, deformed shape, legend, spot), the drawing-in-3D link, the video player (no native counterpart), the build error and
+  banner cards as `panel_state` from the native viewer (they are app-side cards today and the app already shows them), the
+  light theme and release build were not looked at. The `anim_*` / `result_*` messages are ignored by the native viewport.
+- Tests: `cargo test --workspace` (target-nv): 92 app, 206 core (2 ignored), 11 shared, 29 viewer-rs, 2 section render.
+- Next step for whoever continues: port `animtool.ts`/`animdata.ts` (Overlay messages) and `resulttool.ts`/`resultview.ts`
+  (needs a per-vertex colour pipeline and a legend), then Phase 4 only after the user decides (see NATIVE-VIEWER.md section 8).
