@@ -181,6 +181,11 @@ Done, built on `native-viewer`, tested on Windows only (debug build; `cargo test
 - **Drawing link**: `drawing_view`, `drawing_dim`, `drawing_clear` with `drawing_hint` back. Seen on screen: a linear dimension of the top view (camera turned to look down with the sheet's up pointing up, points and the label, the measured line, the card). Not seen: section views (section tool on the plane), detail circles, diameter/angle dimensions, ghosting of other parts for a multi-part view.
 - Fixed on the way: a view squeezed beside a page has no real size, so framing waits for the first real size (`pending_fit`); the viewport clips its cards (`overflow_hidden`).
 
-Not done: the **video player** (a `<video>` element, no native counterpart; stays a web view feature), the `capture` message was never exercised through `soma render`, light theme and release build not looked at.
+Video and capture (same session, after the Stop hook asked for them):
+
+- **Video player**: `app/src/viewport/video.rs` + `mfvideo.rs`. Windows Media Foundation source reader decodes one BGRA picture at a time; the viewport shows it in a card and answers the Animation panel's `video_*` messages with `video_state`. Seen on screen with an ffmpeg H.264 MP4: the picture shows (a solid red file decodes as red, so no channel swap), play advances the clock, the panel's pause/step/close work, playing stops at the end with the play icon back. Limits: Windows only (other systems report that they have no decoder), no audio, no volume or mute, VP9 MP4s (the fallback of `soma render` when H.264 cannot be encoded) are not decoded, the files `soma render --video` makes were not tried (the Rust app cannot encode videos yet, I-031 area).
+- **`soma render` through the native viewer**: with the native app running, `soma render --view iso --size 800x500`, `--anim open-the-lid --at 2` and `--result thickness` each produced a correct PNG (box, raised lid with caption and label, green thickness with legend). `--video` and `--sheet` were not run.
+- **Acceptance of the earlier self-test `panel_state` messages** was only covered by the unit tests and the on-screen checks listed above, not by re-running the old self-test scripts.
+
 
 Phase 4 was not started. Next step: your decision on Phase 4 (native as the default, deleting `holes.rs` and `rust/viewer/`) and on the video player; before that, look at section and detail drawing views and the result field switching.

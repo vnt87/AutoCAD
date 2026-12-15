@@ -24,9 +24,11 @@ mod drawing;
 mod explode;
 mod markup;
 mod measure;
+mod mfvideo;
 mod result;
 mod select;
 mod tools;
+mod video;
 
 /// How a drag started: the button and the modifiers held at the press decide what it does for its whole length.
 #[derive(Clone, Copy)]
@@ -82,6 +84,7 @@ pub struct Viewport {
     an: anim::AnimUi,
     rs: result::ResultUi,
     dw: drawing::DrawUi,
+    vd: video::VideoUi,
     /// A framing asked while the view had no real size: done at the first real size (box to frame).
     pending_fit: Option<(viewer_rs::glam::Vec3, viewer_rs::glam::Vec3)>,
     /// The measure tool (picks, the service's answers, the card).
@@ -135,6 +138,7 @@ impl Viewport {
             an: Default::default(),
             rs: Default::default(),
             dw: Default::default(),
+            vd: Default::default(),
             pending_fit: None,
             ms: Default::default(),
             mk: Default::default(),
@@ -265,6 +269,7 @@ impl Viewport {
             t if t.starts_with("anim_") => self.anim_message(m),
             t if t.starts_with("result_") => self.result_message(m),
             t if t.starts_with("drawing_") => self.drawing_message(m),
+            t if t.starts_with("video_") => self.video_message(m),
             "ext_reply" => {
                 let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
                 if let Some(r) = m.get("response") {
@@ -601,6 +606,7 @@ impl Render for Viewport {
         let anim_texts = self.anim_texts_overlay();
         let result_cards = self.result_overlay();
         let drawing_cards = self.drawing_overlay();
+        let video_cards = self.video_overlay();
         let mark_bar = self.markup_bar(cx);
         let this = cx.entity();
         let paint_this = this.clone();
@@ -653,6 +659,10 @@ impl Render for Viewport {
                                 this.anim_tick();
                                 window.request_animation_frame();
                             }
+                            if this.video_busy() {
+                                this.video_tick();
+                                window.request_animation_frame();
+                            }
                             if this.result_busy() {
                                 this.result_tick();
                                 window.request_animation_frame();
@@ -662,6 +672,10 @@ impl Render for Viewport {
                     },
                     move |b: Bounds<Pixels>, _, window, cx| {
                         paint_this.update(cx, |this, _| {
+                            // the pictures of a video that were replaced (every one is a new image)
+                            if let Some(old) = this.vd.take_old_image() {
+                                let _ = window.drop_image(old);
+                            }
                             let Some(img) = this.image.clone() else {
                                 return;
                             };
@@ -685,6 +699,7 @@ impl Render for Viewport {
             .children(anim_texts)
             .children(result_cards)
             .children(drawing_cards)
+            .children(video_cards)
             .children(dock)
             .children(mark_bar)
             .children(menu)
