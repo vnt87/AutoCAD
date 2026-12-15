@@ -232,7 +232,13 @@ impl Scene {
         any_solid_hit.or_else(|| self.pick_among(origin, dir, &offsets, true))
     }
 
-    fn pick_among(&self, origin: Vec3, dir: Vec3, offsets: &[Vec3], ghosts: bool) -> Option<Pick> {
+    pub(crate) fn pick_among(
+        &self,
+        origin: Vec3,
+        dir: Vec3,
+        offsets: &[Vec3],
+        ghosts: bool,
+    ) -> Option<Pick> {
         let mut best: Option<Pick> = None;
         for (i, part) in self.model.parts.iter().enumerate() {
             if !part.visible || part.ghosted != ghosts {

@@ -75,12 +75,12 @@ fn surface_name(s: &str) -> String {
 
 impl Viewport {
     /// The size of the view in physical pixels, as the renderer uses it.
-    fn view_px(&self) -> (f32, f32) {
+    pub(super) fn view_px(&self) -> (f32, f32) {
         (self.size_px.0.max(1) as f32, self.size_px.1.max(1) as f32)
     }
 
     /// A window position as a pixel of the rendered frame.
-    fn frame_px(&self, p: Point<Pixels>) -> (f32, f32) {
+    pub(super) fn frame_px(&self, p: Point<Pixels>) -> (f32, f32) {
         (
             f32::from(p.x - self.origin.x) * self.scale,
             f32::from(p.y - self.origin.y) * self.scale,
@@ -228,7 +228,10 @@ impl Viewport {
         }
         match button {
             MouseButton::Left => {
-                if click.is_some_and(|c| !c.moved)
+                if self.ms.active && boxed.is_none() && click.is_some_and(|c| !c.moved) {
+                    // measure mode: the click picks a vertex, edge or face
+                    self.measure_click(ev.position, cx);
+                } else if click.is_some_and(|c| !c.moved)
                     && boxed.is_none()
                     && self.section_face_click(ev.position, cx)
                 {
@@ -302,6 +305,10 @@ impl Viewport {
 
     /// The selection card's state, the same JSON the page reports (`panels.ts` `selection.snap`).
     fn selection_state(&self) -> Value {
+        // while measuring, the selection card gives way
+        if self.ms.active {
+            return json!({"visible": false});
+        }
         let Some(scene) = &self.scene else {
             return json!({"visible": false});
         };
@@ -576,6 +583,7 @@ impl Viewport {
         let ids = self.picked();
         match (key, shift) {
             ("escape", _) if self.section_cancel_pick() => {}
+            ("escape", _) if self.ms.active => self.measure_escape(cx),
             ("escape", _) => {
                 self.ctx = None;
                 self.menu_open = false;

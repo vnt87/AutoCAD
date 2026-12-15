@@ -20,6 +20,7 @@ use viewer_rs::{Nav, NavAction, Scene};
 
 mod chrome;
 mod explode;
+mod measure;
 mod select;
 mod tools;
 
@@ -74,6 +75,13 @@ pub struct Viewport {
     sec_was_active: bool,
     /// The explode tool (card, animation, trails).
     ex: explode::ExplodeUi,
+    /// The measure tool (picks, the service's answers, the card).
+    ms: measure::MeasureUi,
+    /// Which model the measuring service is asked about (`source` message) and its build id (`model.map.json`).
+    source: Value,
+    build: Option<String>,
+    /// Decimals of the lengths in the card (`units` message).
+    decimals: usize,
 }
 
 impl Viewport {
@@ -113,6 +121,10 @@ impl Viewport {
             sec: Default::default(),
             sec_was_active: false,
             ex: Default::default(),
+            ms: Default::default(),
+            source: json!("live"),
+            build: None,
+            decimals: 2,
         };
         this.post(json!({"type": "ready"}));
         this
@@ -167,6 +179,15 @@ impl Viewport {
         if let Some(m) = &map {
             model.apply_map(m);
         }
+        self.build = map
+            .as_ref()
+            .and_then(|m| m.get("build"))
+            .filter(|b| !b.is_null())
+            .map(|b| {
+                b.as_str()
+                    .map(String::from)
+                    .unwrap_or_else(|| b.to_string())
+            });
         self.show_model(model, url);
     }
 
@@ -187,6 +208,7 @@ impl Viewport {
         }
         self.sync_section();
         self.sync_explode();
+        self.measure_reset_for_model();
         self.need_fit = true;
         self.dirty = true;
         if let Some(scene) = &self.scene {
@@ -205,6 +227,13 @@ impl Viewport {
             "demo" => self.show_model(viewer_rs::model::demo_model(), "demo"),
             "source" => {
                 self.map_path = self.file_of(str_of("mapUrl"));
+                self.source = m.get("source").cloned().unwrap_or_else(|| json!("live"));
+            }
+            "ext_reply" => {
+                let rid = m.get("rid").and_then(Value::as_u64).unwrap_or(0);
+                if let Some(r) = m.get("response") {
+                    self.measure_reply(rid, r, cx);
+                }
             }
             "fit" => {
                 if let Some(s) = &mut self.scene {
@@ -291,9 +320,12 @@ impl Viewport {
             }
             "units" => {
                 self.inch = str_of("units") == "in";
+                self.decimals = m.get("decimals").and_then(Value::as_u64).unwrap_or(2) as usize;
+                self.post_measure_card();
                 self.post_selection_card();
                 self.post_section_card();
                 self.post_explode_card();
+                self.post_measure_card();
             }
             "panel_cmd" => match str_of("id") {
                 "selection" => self.selection_cmd(str_of("cmd"), cx),
@@ -305,6 +337,7 @@ impl Viewport {
                     let v = m.get("value").cloned().unwrap_or(Value::Null);
                     self.explode_cmd(str_of("cmd"), &v, cx);
                 }
+                "measure" => self.measure_cmd(str_of("cmd"), cx),
                 _ => {}
             },
             "stats" => {
@@ -419,6 +452,9 @@ impl Viewport {
     fn moved(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
         if ev.dragging() {
             self.track_click(ev.position);
+        } else if self.ms.active && self.drag.is_none() {
+            self.measure_hover(ev.position, cx);
+            return;
         }
         if let Some(b) = &mut self.boxsel {
             if ev.dragging() {
@@ -497,6 +533,7 @@ impl Render for Viewport {
         let menu = self.context_menu(cx);
         let frame = self.box_frame();
         let dock = self.dock(cx);
+        let marks = self.measure_overlay();
         let this = cx.entity();
         let paint_this = this.clone();
         let down = |button: MouseButton| {
@@ -565,6 +602,7 @@ impl Render for Viewport {
             .child(chrome)
             .children(tree)
             .children(frame)
+            .children(marks)
             .children(dock)
             .children(menu)
     }

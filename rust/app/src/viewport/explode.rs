@@ -43,8 +43,9 @@ impl Viewport {
         self.scene.as_ref().map_or(0.0, |s| s.explode_amount)
     }
 
-    /// Puts the trails (or none) into the scene for the amount shown now.
-    pub(super) fn sync_explode(&mut self) {
+    /// Puts the line sets into the scene: the trails of the explode tool (when on) and what the measure tool draws.
+    pub(super) fn sync_lines(&mut self) {
+        let measure = self.measure_line_sets();
         let Some(scene) = &mut self.scene else { return };
         scene.line_sets.clear();
         if self.ex.active && self.ex.trails && scene.explode_amount > 0.0 {
@@ -58,7 +59,13 @@ impl Viewport {
                 });
             }
         }
+        scene.line_sets.extend(measure);
         self.dirty = true;
+    }
+
+    /// The explode state changed: the lines and the card.
+    pub(super) fn sync_explode(&mut self) {
+        self.sync_lines();
         self.post_explode_card();
     }
 

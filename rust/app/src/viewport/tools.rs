@@ -7,7 +7,7 @@ use crate::icons::icon;
 use crate::theme::{ACC, LINE, S1, S3, TX, TX2, acc_tint, c, ca};
 use gpui::{AnyElement, StatefulInteractiveElement as _};
 use viewer_rs::glam::Vec3;
-use viewer_rs::section::{FaceRef, SectionTool, ToolAxis, nice_step};
+use viewer_rs::section::{FaceRef, ToolAxis, nice_step};
 
 fn tr(s: &str) -> String {
     crate::i18n::tr(s).to_string()
@@ -384,7 +384,8 @@ impl Viewport {
             .items_center()
             .gap_2()
             .h(px(32.))
-            .px_3()
+            .w(px(36.))
+            .justify_center()
             .rounded(px(8.))
             .cursor_pointer()
             .text_size(px(12.5))
@@ -396,8 +397,11 @@ impl Viewport {
             })
             .hover(|d| d.bg(c(S3)).text_color(c(TX)))
             .on_click(cx.listener(move |this, _, _, cx| run(this, cx)))
+            // icons only: four tools with labels would run into the view cube
+            .tooltip(move |window, cx| {
+                gpui_component::tooltip::Tooltip::new(tr(label)).build(window, cx)
+            })
             .child(icon(icon_name, 16.))
-            .child(tr(label))
             .into_any_element()
     }
 
@@ -413,6 +417,7 @@ impl Viewport {
             |t, cx| t.toggle_section(cx),
         );
         let explode = self.dock_explode(cx);
+        let measure = self.dock_measure(cx);
         let bar = div()
             .flex()
             .items_center()
@@ -425,6 +430,7 @@ impl Viewport {
             .shadow_lg()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+            .child(measure)
             .child(section)
             .child(explode);
         Some(

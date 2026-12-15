@@ -9,6 +9,7 @@ pub mod explode;
 pub mod gpu;
 pub mod model;
 pub mod pick;
+pub mod probe;
 pub mod section;
 pub mod viewcube;
 
