@@ -191,6 +191,19 @@ The Rust app (`rust/`, shown to users as LazyCAD) links these crates into its bi
 | serde, serde_json | 1.x | MIT OR Apache-2.0 | https://github.com/serde-rs/serde | yes |
 | image (PNG export, test only) | 0.25 | MIT OR Apache-2.0 | https://github.com/image-rs/image | yes |
 
+## Android app (LazyCAD Mobile, `android/`)
+
+The Android app links these libraries; the 3D view in it is the viewer bundle of the Rust app (three.js and the packages listed above).
+
+| Component | Version | License (SPDX) | Upstream | GPL-3.0+ compatible |
+|---|---|---|---|---|
+| Jetpack Compose (BOM) and Material 3, Material icons | 2025.09.00 | Apache-2.0 | https://developer.android.com/jetpack/compose | yes |
+| androidx.webkit, androidx.browser (Custom Tabs) | 1.14.0, 1.8.0 | Apache-2.0 | https://developer.android.com/jetpack/androidx | yes |
+| OkHttp | 4.12.0 | Apache-2.0 | https://github.com/square/okhttp | yes |
+| androidx.core:core-splashscreen | 1.0.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/core | yes |
+| kotlinx.coroutines | 1.10.2 | Apache-2.0 | https://github.com/Kotlin/kotlinx.coroutines | yes |
+| Kotlin standard library | 2.2.20 | Apache-2.0 | https://github.com/JetBrains/kotlin | yes |
+
 ## Assets
 
 | Component | Version | License (SPDX) | Upstream | GPL-3.0+ compatible |
