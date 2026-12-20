@@ -362,6 +362,7 @@ const paramsPanel = new ParamsPanel({ list: $('params-list'), foot: $('params-fo
 });
 
 const files = new FileTree($('tab-files'), $('menu-ctx'), {
+  listDir: (rel) => api.fs.listDir(rel),
   open: (n) => {
     if (TEXT_EXT.test(n.name) || isPdf(n.name) || isDxf(n.name)) void openCode(n.path);
     // Bilder (etwa Markierungen und Skizzen) öffnen auf der Zeichenfläche (E52), das Bildprogramm gibt es per Rechtsklick
@@ -1680,7 +1681,7 @@ $('btn-open-folder').addEventListener('click', () => { menus.close(); void doOpe
 $('btn-save').addEventListener('click', () => void doSave(false));
 $('btn-save-menu').addEventListener('click', () => void doSave(false));
 $('btn-move').addEventListener('click', () => void doSave(true));
-$('btn-reveal').addEventListener('click', () => void api.project.reveal());
+$('btn-reveal').addEventListener('click', () => void api.project.reveal(true));
 $('btn-reveal-menu').addEventListener('click', () => void api.project.reveal());
 // Make a copy (model menu): the version shown in the timeline, otherwise the model as it is now
 $('btn-copy').addEventListener('click', () => { menus.close(); void doCopy(versions.previewed?.hash); });

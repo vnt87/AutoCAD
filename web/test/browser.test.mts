@@ -9,7 +9,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Browser, type BrowserContext, type Page } from 'playwright-core';
+import { chromium, type Browser, type BrowserContext, type Page, type WebSocketRoute } from 'playwright-core';
+import { decode } from '../shared/codec.ts';
+import type { ServerMessage } from '../shared/protocol.ts';
 
 const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN = 'browser-test-token';
@@ -33,17 +35,23 @@ const until = async (what: string, fn: () => boolean | Promise<boolean>, ms = 30
 let port: number;
 /** Starts the server on `port` with the test's app data (again for the restart test) and waits until it listens. */
 async function startServer(): Promise<void> {
-  server = spawn(process.execPath, [path.join(WEB, 'bin', 'soma-web.cjs')], {
-    env: { ...process.env, SOMA_TEST: undefined, SOMA_WEB_PORT: String(port), SOMA_WEB_TOKEN: TOKEN, SOMA_USER_DATA: userData, SOMA_WEB_FILES: filesRoot },
+  server = await spawnServer(port, userData);
+}
+
+/** A server on `at` with the app data `ud`, listening. The same token, so the context's cookie fits any of them. */
+async function spawnServer(at: number, ud: string, env: Record<string, string> = {}): Promise<ChildProcess> {
+  const child = spawn(process.execPath, [path.join(WEB, 'bin', 'soma-web.cjs')], {
+    env: { ...process.env, SOMA_TEST: undefined, SOMA_WEB_PORT: String(at), SOMA_WEB_TOKEN: TOKEN, SOMA_USER_DATA: ud, SOMA_WEB_FILES: filesRoot, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   let log = '';
   await new Promise<void>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`Server did not start: ${log}`)), 30_000);
     const on = (d: Buffer) => { log += d; if (log.includes('[web] SOMA')) { clearTimeout(timer); resolve(); } };
-    server.stdout!.on('data', on);
-    server.stderr!.on('data', on);
+    child.stdout!.on('data', on);
+    child.stderr!.on('data', on);
   });
+  return child;
 }
 
 before(async () => {
@@ -235,6 +243,117 @@ test('a large answer (the model, a big file) reaches the page in one piece and i
   for (let i = 0; i < data.length; i++) sum = (sum + data[i] * (i % 251)) % 1_000_000_007;
   assert.deepEqual(got, { length: data.length, sum, order: ['big', 'small'] });
   assert.equal(await p.locator('.web-banner, .web-stop').count(), 0, 'the connection stayed');
+  await p.close();
+});
+
+test('a connection that goes silent without closing: both sides notice, the page comes back and gets what it missed (#38)', async () => {
+  // A server of its own that pings every second, so the test does not wait the 20 s of the real interval
+  const ud = fs.mkdtempSync(path.join(os.tmpdir(), 'soma-web-browser-hb-'));
+  const at = await freePort();
+  const hb = await spawnServer(at, ud, { SOMA_WEB_PING_MS: '1000' });
+  const url = `http://127.0.0.1:${at}/`;
+  const p = await context.newPage();
+  try {
+    // Each WebSocket goes through here. "Silent" drops everything both ways and closes nothing: a half-open connection,
+    // as after a laptop slept or a proxy dropped it without telling anyone
+    let silent = false;
+    let connections = 0;
+    await p.routeWebSocket(/\/ws$/, (ws) => {
+      connections++;
+      const srv = ws.connectToServer();
+      ws.onMessage((m) => { if (!silent) srv.send(m); });
+      srv.onMessage((m) => { if (!silent) ws.send(m); });
+    });
+    await p.goto(url);
+    await p.waitForFunction(() => !!window.soma && !document.getElementById('boot'));
+    const m = await model(p);
+    await p.evaluate(() => {
+      const w = window as unknown as { __changes: number; __mark: number };
+      w.__changes = 0;
+      w.__mark = 1;
+      window.soma.fs.onChanged(() => { w.__changes++; });
+    });
+    const dead = connections;
+    silent = true;
+    // While it is silent: a file changes. The server sends the event into the dead connection
+    fs.writeFileSync(path.join(m.dir, 'meanwhile.md'), 'x');
+    await p.locator('.web-banner').getByText('Reconnecting').waitFor({ timeout: 15_000 });
+    // Only now let traffic through again. The page may already have opened its next connection while it was silent:
+    // that one goes live now, the dead one has stopped listening
+    silent = false;
+    await p.locator('.web-banner').waitFor({ state: 'detached', timeout: 20_000 });
+    assert.ok(connections > dead, 'a new connection');
+    await until('the missed change arrives', async () => (await p.evaluate(() => (window as unknown as { __changes: number }).__changes)) > 0, 10_000);
+    assert.equal(await p.evaluate(() => (window as unknown as { __mark: number }).__mark), 1, 'the same page, not reloaded');
+  } finally {
+    await p.close();
+    hb.kill('SIGKILL');
+    fs.rmSync(ud, { recursive: true, force: true });
+  }
+});
+
+test('a page that connects again while a large message is still being fetched handles each event once', async () => {
+  const p = await context.newPage();
+  // Each WebSocket goes through here. The test notes the numbers of the fs:changed events the server sends on any
+  // connection (a number sent again counts once) and can cut the current connection
+  const seqs = new Set<number>();
+  const conns: { page: WebSocketRoute; server: WebSocketRoute; welcomed: boolean }[] = [];
+  await p.routeWebSocket(/\/ws$/, (ws) => {
+    const c = { page: ws, server: ws.connectToServer(), welcomed: false };
+    conns.push(c);
+    ws.onMessage((m) => c.server.send(m));
+    c.server.onMessage((m) => {
+      ws.send(m);
+      try {
+        const msg = decode(typeof m === 'string' ? Buffer.from(m) : m) as ServerMessage;
+        if (msg.t === 'welcome') c.welcomed = true;
+        if (msg.t === 'event' && msg.ch === 'fs:changed' && msg.seq !== undefined) seqs.add(msg.seq);
+      } catch { /* not ours to check */ }
+    });
+  });
+  // The fetch of a large message (frame/<key>) hangs until the test lets it go
+  let holding = false;
+  let fetching = false;
+  let release!: () => void;
+  const released = new Promise<void>((r) => { release = r; });
+  await p.route(/\/frame\//, async (route) => {
+    if (holding) { fetching = true; await released; }
+    await route.continue();
+  });
+  await p.goto(base);
+  await p.waitForFunction(() => !!window.soma && !document.getElementById('boot'));
+  const m = await model(p);
+  fs.writeFileSync(path.join(m.dir, 'big.bin'), new Uint8Array(3 * 1024 * 1024));
+  // The change of big.bin is through before the test counts
+  await new Promise((r) => setTimeout(r, 1500));
+  await p.evaluate(() => {
+    const w = window as unknown as { __changes: number; __mark: number };
+    w.__changes = 0;
+    w.__mark = 1;
+    window.soma.fs.onChanged(() => { w.__changes++; });
+  });
+  seqs.clear();
+  holding = true;
+  // A large answer whose fetch hangs: whatever comes after it on the WebSocket waits behind it in the page
+  void p.evaluate(() => { void window.soma.fs.readBinary('big.bin').catch(() => {}); });
+  await until('the large answer is being fetched', () => fetching, 10_000);
+  // A file changes: its event reaches the page and waits there
+  fs.writeFileSync(path.join(m.dir, 'meanwhile.md'), 'x');
+  await until('the change is sent', () => seqs.size > 0, 10_000);
+  await new Promise((r) => setTimeout(r, 300));
+  // The connection is cut. The page connects again without having handled the event, so the server sends it again
+  const before = conns.length;
+  await conns.at(-1)!.server.close();
+  await conns.at(-1)!.page.close();
+  await until('connected again', () => conns.length > before && conns.at(-1)!.welcomed, 20_000);
+  await new Promise((r) => setTimeout(r, 500));
+  // The large answer comes in. Behind it: the event of the old connection, then the welcome and the same event again
+  release();
+  await p.locator('.web-banner').waitFor({ state: 'detached', timeout: 20_000 });
+  await until('the change arrives', async () => (await p.evaluate(() => (window as unknown as { __changes: number }).__changes)) > 0, 10_000);
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(await p.evaluate(() => (window as unknown as { __changes: number }).__changes), seqs.size, 'each change once');
+  assert.equal(await p.evaluate(() => (window as unknown as { __mark: number }).__mark), 1, 'the same page, not reloaded');
   await p.close();
 });
 
