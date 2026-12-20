@@ -1,0 +1,29 @@
+/* The phone build of the viewer (mobile.ts): only the viewer, the Section and Explode tools and a few view buttons. */
+html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+#app { position: fixed; inset: 0; display: block; }
+#viewer { position: absolute; inset: 0; }
+/* not in this build */
+#tree, #tree-space, #btn-measure, #btn-mark, #dock .vsep, #btn-display, #btn-explode-agent, #btn-explode-assemble, #explode-speed,
+.cubespace { display: none !important; }
+/* tool buttons: big touch targets along the bottom */
+#vtop { position: absolute; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); top: auto; display: flex; justify-content: center; pointer-events: none; z-index: 5; }
+#dock { pointer-events: auto; display: flex; gap: 8px; padding: 6px; }
+#dock button, .vbtns button { min-width: 48px; min-height: 48px; }
+#cube { top: max(8px, env(safe-area-inset-top)); right: 8px; }
+/* the tool cards as bottom sheets above the buttons */
+#cards { position: absolute; left: 0; right: 0; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 64px); top: auto; display: flex; justify-content: center; padding: 0 8px; z-index: 6; pointer-events: none; }
+#cards > .float { pointer-events: auto; width: 100%; max-width: 560px; transform: none !important; }
+#cards input[type=range] { min-height: 40px; }
+#cards button { min-width: 44px; min-height: 44px; }
+#dock { position: static !important; transform: none !important; z-index: 7; }
+#vtop { z-index: 7; }
+/* the step player and hints are for the desktop: a sheet shows the slider and two buttons */
+.ex-steps, #explode-hint, #section-hint { display: none !important; }
+#vtop > .grow { display: none; }
+#dock { flex-direction: row !important; height: auto; }
+#dock button { height: 48px !important; padding: 0 14px !important; }
+#dock .lbl { display: inline !important; }
+#dock.compact .lbl { display: inline !important; }
+#vtop { left: 0 !important; right: 0 !important; justify-content: center !important; padding: 0 !important; }
+/* Android draws the tool buttons and sheets itself (android/): the page keeps the hidden controls the tools press */
+#vtop, #cards, .vbtns { display: none !important; }
