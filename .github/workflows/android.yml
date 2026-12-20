@@ -1,0 +1,74 @@
+# Checks for the Android app (android/) and the build server it talks to (python/soma/server.py): assemble the debug
+# APK, run the unit tests, and run the server tests. Nothing here starts an emulator or a real device.
+#
+# pull_request instead of pull_request_target: code from forks runs without secrets and with read access only.
+name: Android
+
+on:
+  pull_request:
+    paths:
+      - "android/**"
+      - "rust/viewer/**"
+      - "python/**"
+      - ".github/workflows/android.yml"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "rust/viewer/**"
+      - "python/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: rust/viewer/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build the 3D viewer bundle
+        working-directory: rust/viewer
+        run: |
+          npm ci
+          npm run build:mobile
+
+      - name: Assemble the debug APK and run the unit tests
+        working-directory: android
+        run: ./gradlew assembleDebug testDebugUnitTest --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lazycad-mobile-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Python environment
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -r python/requirements-base.txt
+          uv pip install --python .venv/bin/python python
+
+      - name: Server tests
+        working-directory: python
+        run: ../.venv/bin/python -m unittest discover -s tests -v

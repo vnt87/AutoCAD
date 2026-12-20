@@ -1,0 +1,209 @@
+package app.soma.mobile.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.filled.ContentCut
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.soma.mobile.viewer.ViewerController
+import app.soma.mobile.viewer.ViewerUrls
+import app.soma.mobile.viewer.ViewerWebView
+import java.io.File
+import java.util.Locale
+
+private enum class Tool { None, Section, Explode }
+
+/** Mockups 06 to 08: the viewer with the Section and Explode sheets. [modelUrl] is where the page fetches the GLB. */
+@Composable
+fun ViewerScreen(title: String, modelUrl: String, modelsDir: File, onBack: () -> Unit, controller: ViewerController = remember { ViewerController() }) {
+    val state by controller.state.collectAsState()
+    var tool by remember { mutableStateOf(Tool.None) }
+    var explode by remember { mutableFloatStateOf(0.5f) }
+
+    LaunchedEffect(state.ready, modelUrl) { if (state.ready) controller.load(modelUrl) }
+
+    Column(Modifier.fillMaxSize().background(Palette.Stage)) {
+        Row(Modifier.statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Text(if (state.parts > 0) "${state.parts} parts" else "Loading…", fontSize = 12.sp, color = Palette.Text2)
+            }
+            IconButton(onClick = { controller.fit() }) { Icon(Icons.Default.Fullscreen, "Fit all") }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            ViewerWebView(controller, modelsDir, Modifier.fillMaxSize())
+            state.error?.let {
+                Surface(Modifier.align(Alignment.Center).padding(24.dp), color = Palette.Surface1, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, Palette.Line)) {
+                    Text(it, Modifier.padding(16.dp), color = Palette.Red)
+                }
+            }
+        }
+        when (tool) {
+            Tool.Section -> SectionSheet(
+                state.axis, state.offset, state.sectionMm, state.flip,
+                onAxis = { controller.section(axis = it) },
+                onOffset = { controller.section(offset = it) },
+                onFlip = { controller.section(flip = !state.flip) },
+                onLook = { controller.lookAtSection() },
+                onClose = { tool = Tool.None; controller.section(enabled = false) },
+            )
+            Tool.Explode -> ExplodeSheet(
+                explode,
+                onChange = { explode = it; controller.explode(it) },
+                onTrails = { controller.explodeTrails() },
+                onFit = { controller.explodeFit() },
+                onClose = { tool = Tool.None; controller.explode(0f) },
+            )
+            Tool.None -> Unit
+        }
+        Dock(tool) { picked ->
+            // one tool at a time: the screen is small, and the viewer closes the other one itself
+            if (picked == tool) {
+                tool = Tool.None
+                if (picked == Tool.Section) controller.section(enabled = false) else controller.explode(0f)
+            } else {
+                tool = picked
+                if (picked == Tool.Section) controller.section(enabled = true) else controller.explode(explode)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Dock(active: Tool, onPick: (Tool) -> Unit) {
+    Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 12.dp), horizontalArrangement = Arrangement.Center) {
+        Surface(color = Palette.Surface1, shape = CircleShape, border = BorderStroke(1.dp, Palette.Line)) {
+            Row(Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DockButton(Icons.Default.ContentCut, "Section", active == Tool.Section) { onPick(Tool.Section) }
+                DockButton(Icons.Default.ViewInAr, "Explode", active == Tool.Explode) { onPick(Tool.Explode) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockButton(icon: ImageVector, label: String, on: Boolean, onClick: () -> Unit) {
+    val tint = if (on) Palette.Accent else Palette.Text
+    Surface(onClick = onClick, color = if (on) Palette.AccentBg else Palette.Surface1, shape = CircleShape, border = if (on) BorderStroke(1.dp, Palette.Accent) else null) {
+        Row(Modifier.padding(horizontal = 18.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = tint)
+            Text(label, color = tint, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun Sheet(title: String, icon: ImageVector, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Surface(Modifier.fillMaxWidth(), color = Palette.Surface1, shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), border = BorderStroke(1.dp, Palette.Line)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(icon, null, tint = Palette.Accent)
+                Text(title, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                IconButton(onClick = onClose, colors = androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = Palette.Surface2)) { Icon(Icons.Default.Close, "Close $title") }
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SectionSheet(axis: String, offset: Float, mm: Double?, flipped: Boolean, onAxis: (String) -> Unit, onOffset: (Float) -> Unit, onFlip: () -> Unit, onLook: () -> Unit, onClose: () -> Unit) {
+    var local by remember(offset) { mutableFloatStateOf(offset) }
+    Sheet("Section", Icons.Default.ContentCut, onClose) {
+        val axes = listOf("x", "y", "z")
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            axes.forEachIndexed { i, a ->
+                SegmentedButton(
+                    selected = a == axis, onClick = { onAxis(a) }, shape = SegmentedButtonDefaults.itemShape(i, axes.size),
+                    colors = SegmentedButtonDefaults.colors(activeContainerColor = Palette.AccentBg, activeContentColor = Palette.Accent, activeBorderColor = Palette.Accent),
+                ) { Text(a.uppercase(Locale.ROOT)) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("${axis.uppercase(Locale.ROOT)} =", color = Palette.Text2, fontWeight = FontWeight.Medium)
+            Slider(local, { local = it; onOffset(it) }, Modifier.weight(1f), colors = sliderColors())
+            Text(mm?.let { String.format(Locale.US, "%.2f mm", it) } ?: "—", fontWeight = FontWeight.Medium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SheetButton("Flip side", Icons.Default.SwapHoriz, Modifier.weight(1f), onFlip)
+            SheetButton("Look at section", Icons.Default.Visibility, Modifier.weight(1f), onLook)
+        }
+    }
+}
+
+@Composable
+private fun ExplodeSheet(amount: Float, onChange: (Float) -> Unit, onTrails: () -> Unit, onFit: () -> Unit, onClose: () -> Unit) {
+    Sheet("Exploded view", Icons.Default.ViewInAr, onClose) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Distance", color = Palette.Text2, fontWeight = FontWeight.Medium)
+            Slider(amount, onChange, Modifier.weight(1f), colors = sliderColors())
+            Text("${(amount * 100).toInt()} %", fontWeight = FontWeight.Medium)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SheetButton("Paths", Icons.Default.Timeline, Modifier.weight(1f), onTrails)
+            SheetButton("Fit", Icons.Default.Fullscreen, Modifier.weight(1f), onFit)
+        }
+    }
+}
+
+@Composable
+private fun SheetButton(label: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+    Button(
+        onClick, modifier, colors = ButtonDefaults.buttonColors(containerColor = Palette.Surface2, contentColor = Palette.Text),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 13.dp),
+    ) {
+        Icon(icon, null, Modifier.padding(end = 8.dp))
+        Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+    }
+}
+
+@Composable
+private fun sliderColors() = SliderDefaults.colors(
+    thumbColor = Palette.Accent, activeTrackColor = Palette.Accent, inactiveTrackColor = Palette.Surface2,
+    activeTickColor = Palette.Accent, inactiveTickColor = Palette.Surface2,
+)

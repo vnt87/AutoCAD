@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The themed-icon layer (Android 13+): one colour, so the faces are kept apart by thin gaps instead of shades. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M34.95,45 L53,55 L53,76.9 L34.95,67 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M55,55 L73.05,45 L73.05,67 L55,76.9 Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,27 L73.05,38 L54,49 L34.95,38 Z" />
+</vector>

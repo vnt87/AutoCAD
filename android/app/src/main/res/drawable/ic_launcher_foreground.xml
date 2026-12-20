@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A cube whose top face is lifted off: the app's Explode view. Everything stays inside the 66 dp safe circle of the
+     108 dp adaptive-icon canvas, and inside the smaller circle the splash screen crops to. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- left face -->
+    <path
+        android:fillColor="#F0A23A"
+        android:pathData="M34.95,45 L54,56 L54,78 L34.95,67 Z" />
+    <!-- right face -->
+    <path
+        android:fillColor="#C77F1D"
+        android:pathData="M54,56 L73.05,45 L73.05,67 L54,78 Z" />
+    <!-- top face, lifted -->
+    <path
+        android:fillColor="#F7CB82"
+        android:pathData="M54,27 L73.05,38 L54,49 L34.95,38 Z" />
+</vector>
