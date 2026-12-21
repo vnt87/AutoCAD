@@ -74,7 +74,7 @@ Giao diện, tài liệu và bộ cài mang tên **LazyCAD**. Một số tên k�
 - **Xem 3D:** cùng mã three.js với bản máy tính, có **Mặt cắt** và **Bung rời**, kèm ảnh thu nhỏ của mô hình ngay trong cuộc trò chuyện.
 - **Lưu và xuất:** thiết kế, ảnh và các phiên bản được đồng bộ về máy chủ của bạn, xuất ra STEP, STL, 3MF, OBJ hoặc GLB.
 
-Chưa có tệp APK dựng sẵn để tải về: bản dựng, máy chủ và cách cài nằm trong [`android/README.md`](android/README.md). Ứng dụng mới chỉ được thử trên một số máy Android và bản giả lập chạy trên Windows.
+Chưa có tệp APK dựng sẵn để tải về: bản dựng, máy chủ và cách cài nằm trong [`android/README.md`](android/README.md). Ứng dụng đã được thử trên một chiếc Pixel 10 thật và bản giả lập chạy trên Windows.
 
 ## Kiến trúc
 

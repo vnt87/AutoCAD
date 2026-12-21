@@ -76,7 +76,7 @@ The interface, the documents and the installers say **LazyCAD**. Some technical 
 - **3D viewer:** the same three.js code as the desktop app, with **Section** and **Explode**, and a thumbnail of the model in the conversation.
 - **Save and export:** designs, photos and versions sync to your own server, and export to STEP, STL, 3MF, OBJ or GLB.
 
-There is no prebuilt APK to download: build, server and install steps are in [`android/README.md`](android/README.md). The app has only been tried on a few Android phones and a Windows emulator.
+There is no prebuilt APK to download: build, server and install steps are in [`android/README.md`](android/README.md). The app has been tried on a real Pixel 10 and a Windows emulator.
 
 ## Architecture
 
