@@ -83,13 +83,21 @@ androidComponents {
 chaquopy {
     defaultConfig {
         version = "3.13"
-        pip {
-            // android/native: the OCP bindings built with the NDK (one wheel per ABI) and CadQuery repacked without the
-            // dependencies that have no Android build (their stand-ins are in lazycad_shim.py). Both live in one folder.
-            options("--find-links", "../native/work/wheels")
-            install("cadquery==2.8.0+android.3")
-            install("multimethod==1.12") // as in python/requirements-base.txt: cadquery 2.8.0 needs multimethod<2
-            install("runtype==0.5.3")
+        // The wheels come from android/native (build-*.sh, make_*wheel.py), are git-ignored and exist only on a machine that
+        // built them. Without them (a fresh clone, CI) the app builds as before and just has no Python packages: the
+        // on-device build test in Settings then reports what is missing.
+        val wheels = file("../native/work/wheels")
+        if (wheels.isDirectory && wheels.listFiles().orEmpty().any { it.name.startsWith("cadquery-") }) {
+            pip {
+                // the OCP bindings, nlopt and casadi built with the NDK (one wheel per ABI) and CadQuery repacked without the
+                // dependencies that have no Android build (their stand-ins are in lazycad_shim.py), all in one folder
+                options("--find-links", wheels.path)
+                install("cadquery==2.8.0+android.3")
+                install("multimethod==1.12") // as in python/requirements-base.txt: cadquery 2.8.0 needs multimethod<2
+                install("runtype==0.5.3")
+            }
+        } else {
+            logger.warn("android/native/work/wheels has no CadQuery wheel: building without the on-device Python packages")
         }
     }
     // The soma library is reused unchanged: python/ holds the `soma` package (python/tests and scripts come along, spike only)
