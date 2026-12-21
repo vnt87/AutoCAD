@@ -26,7 +26,7 @@ Needs JDK 17 and the Android SDK (platform 36). From the repository root:
 cd rust/viewer && npm install && npm run build:mobile     # the 3D viewer bundle, copied into the app by Gradle
 cd ../../android
 ./gradlew assembleDebug                                   # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest                               # agent loop, build client, sign-in, Responses client
+./gradlew testDebugUnitTest                               # job client, build client, sign-in, Responses client
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
@@ -45,6 +45,8 @@ docker run --rm -p 8787:8787 -e SOMA_SERVER_TOKEN=<16+ random characters> \
 Without Docker, for development only: `SOMA_SERVER_TOKEN=... soma serve-http --host 127.0.0.1 --port 8787`. That runs the code unsandboxed, as you.
 
 **Download page for the app.** Mount a folder with the APK and the server also serves `/dl`, a phone-friendly page with a download button and the install steps (no token needed; it hands out the newest `.apk` of the folder to anyone who can reach the port, so keep the port on a private network). Add `-v ~/soma-server/apk:/apk:ro -e SOMA_APK_DIR=/apk` to the `docker run` above (without Docker: `--apk-dir`). To publish a new build run `android/scripts/publish-apk.sh` (builds the viewer bundle and the APK, runs the unit tests, uploads over ssh; `--no-tests` and `--no-build` skip steps, `SOMA_DEPLOY_HOST` and `SOMA_DEPLOY_DIR` name the server and folder). Or copy any `.apk` into that folder yourself. Then open `http://<server>:8787/dl` on the phone.
+
+**Cloud save and export.** Add `-v ~/soma-server/data:/data -e SOMA_DATA_DIR=/data` (the folder must be writable by uid 10001: `sudo chown 10001 ~/soma-server/data`) and the server also keeps the app's designs: the conversation, `model.py`, the built GLB and STEP, the reference photos and pinned versions, under `/data/designs/<id>/`. Back that folder up like any other data. The same server makes the export files (`POST /v1/export`: STEP, and STL, 3MF, OBJ as a zip with one file per part, GLB). Without `SOMA_DATA_DIR` the app still works and keeps everything on the phone; Save and sync then report that the server has no storage.
 
 Reach it from the phone over Tailscale (`https://<machine>.<tailnet>.ts.net`, `tailscale serve` terminates HTTPS) or a reverse proxy with HTTPS. The token travels in an `Authorization` header, so do not expose the server over plain HTTP outside a network you trust. This build has the server's address and token compiled in (see "Personal build" below); Settings only has a Test server button.
 
@@ -76,7 +78,7 @@ While you sign in the app is in the background, and Android can refuse it the ne
 
 | Path | What |
 |---|---|
-| `app/src/main/kotlin/app/soma/mobile/ai/` | `Llm` (OpenAI-compatible, Responses), `BuildClient`, `DesignAgent` (write, build, fix loop) |
+| `app/src/main/kotlin/app/soma/mobile/ai/` | `JobClient` (design jobs on the server), `JobWatcher` (notification when one finishes while the app is away), `Llm` and `ResponsesLlm` (only for the Settings tests), `BuildClient` |
 | `.../auth/` | `ChatGptAuth.kt`: PKCE, loopback listener, token exchange and refresh |
 | `.../capture/` | photo downscaling (1536 px, JPEG, EXIF and location removed) |
 | `.../data/` | settings (encrypted keys), saved designs (`filesDir/designs`, GLBs in `filesDir/models`) |

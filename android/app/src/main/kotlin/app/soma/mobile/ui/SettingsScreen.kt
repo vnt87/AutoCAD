@@ -44,11 +44,10 @@ import app.soma.mobile.SignIn
 import app.soma.mobile.ai.BuildClient
 import app.soma.mobile.ai.OpenAiCompatLlm
 import app.soma.mobile.data.AppSettings
+import app.soma.mobile.data.CHATGPT_MODELS
 import app.soma.mobile.data.Endpoints
 import kotlinx.coroutines.launch
 
-/** The models "Sign in with ChatGPT" can use that suit this app (they all take images). The field below accepts any other id. */
-private val CHATGPT_MODELS = listOf("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-5.5", "gpt-5.4-mini")
 
 /**
  * The language model (the local one or ChatGPT) and the reasoning effort. The two servers are fixed in [Endpoints]:
@@ -159,7 +158,7 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
+fun Chip(label: String, selected: Boolean, onClick: () -> Unit) = FilterChip(
     selected = selected, onClick = onClick, label = { Text(label, maxLines = 1) },
     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Palette.AccentBg, selectedLabelColor = Palette.Accent),
 )

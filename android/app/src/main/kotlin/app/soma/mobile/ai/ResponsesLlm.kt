@@ -39,7 +39,27 @@ class ResponsesLlm(
         }
     }
 
-    private suspend fun stream(accessToken: String, messages: List<ChatMessage>, onProgress: (String, Int) -> Unit): String = withContext(Dispatchers.IO) {
+    /**
+     * One attempt, repeated when the connection dies before any text arrived ("Software caused connection abort", a reset):
+     * Android drops sockets when the app is in the background or the network changes (Wi-Fi, VPN). Asking twice does no harm.
+     */
+    private suspend fun stream(accessToken: String, messages: List<ChatMessage>, onProgress: (String, Int) -> Unit): String {
+        var last: java.io.IOException? = null
+        repeat(3) { attempt ->
+            var started = false
+            try {
+                return streamOnce(accessToken, messages) { a, t -> started = true; onProgress(a, t) }
+            } catch (e: LlmException) { throw e } catch (e: java.io.IOException) {
+                android.util.Log.w("LazyCad", "model request attempt ${attempt + 1} failed (${e.javaClass.simpleName}: ${e.message})", e)
+                if (started) throw LlmException("The connection to ChatGPT dropped while it was answering (${e.message}). Try again.")
+                last = e
+                kotlinx.coroutines.delay(1000L * (attempt + 1))
+            }
+        }
+        throw LlmException("Cannot reach ChatGPT: ${last?.message}. Check the connection (Wi-Fi, VPN) and keep the app open while it works.")
+    }
+
+    private suspend fun streamOnce(accessToken: String, messages: List<ChatMessage>, onProgress: (String, Int) -> Unit): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("${baseUrl.trimEnd('/')}/responses")
             .header("Authorization", "Bearer $accessToken").header("User-Agent", "LazyCAD-Mobile")
             .post(body(messages).toString().toRequestBody("application/json".toMediaType())).build()

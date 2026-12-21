@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Visibility
@@ -59,12 +60,26 @@ private enum class Tool { None, Section, Explode }
 
 /** Mockups 06 to 08: the viewer with the Section and Explode sheets. [modelUrl] is where the page fetches the GLB. */
 @Composable
-fun ViewerScreen(title: String, modelUrl: String, modelsDir: File, onBack: () -> Unit, controller: ViewerController = remember { ViewerController() }) {
+fun ViewerScreen(
+    design: app.soma.mobile.data.Design, modelUrl: String, modelsDir: File, cloud: CloudActions, export: suspend (String) -> File, onBack: () -> Unit,
+    controller: ViewerController = remember { ViewerController() },
+) {
+    val title = design.title
+    var showSave by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     val state by controller.state.collectAsState()
     var tool by remember { mutableStateOf(Tool.None) }
     var explode by remember { mutableFloatStateOf(0.5f) }
 
     LaunchedEffect(state.ready, modelUrl) { if (state.ready) controller.load(modelUrl) }
+    // The chat shows a picture of the model above "Open 3D view": take it once the model is on screen and fitted
+    LaunchedEffect(state.loadedLabel, design.glb) {
+        val glb = design.glb
+        if (glb != null && state.loadedLabel != null) {
+            val thumb = File(modelsDir, "$glb.png")
+            if (!thumb.exists()) { kotlinx.coroutines.delay(900); controller.snapshot(thumb) }
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(Palette.Stage)) {
         Row(Modifier.statusBarsPadding().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -74,6 +89,8 @@ fun ViewerScreen(title: String, modelUrl: String, modelsDir: File, onBack: () ->
                 Text(if (state.parts > 0) "${state.parts} parts" else "Loading…", fontSize = 12.sp, color = Palette.Text2)
             }
             IconButton(onClick = { controller.fit() }) { Icon(Icons.Default.Fullscreen, "Fit all") }
+            IconButton(onClick = { showSave = true }) { Icon(syncLine(design, cloud.sync).first, "Save and sync", tint = if (syncLine(design, cloud.sync).third) Palette.Red else Palette.Text) }
+            IconButton(onClick = { showExport = true }) { Icon(Icons.Default.IosShare, "Export") }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             ViewerWebView(controller, modelsDir, Modifier.fillMaxSize())
@@ -101,6 +118,8 @@ fun ViewerScreen(title: String, modelUrl: String, modelsDir: File, onBack: () ->
             )
             Tool.None -> Unit
         }
+        if (showSave) SaveSheet(design, cloud.sync, false, cloud.onRename, cloud.onSyncNow, cloud.loadVersions, cloud.saveVersion, cloud.restore, onClose = { showSave = false })
+        if (showExport) ExportSheet(export, onClose = { showExport = false })
         Dock(tool) { picked ->
             // one tool at a time: the screen is small, and the viewer closes the other one itself
             if (picked == tool) {

@@ -5,6 +5,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.browser.customtabs.CustomTabsIntent
@@ -19,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import java.io.File
 import app.soma.mobile.ui.ChatScreen
+import app.soma.mobile.ui.CloudActions
 import app.soma.mobile.ui.HomeScreen
 import app.soma.mobile.ui.LazyCadTheme
 import app.soma.mobile.ui.Palette
@@ -30,13 +32,30 @@ class MainActivity : ComponentActivity() {
     private val vm: AppViewModel by viewModels()
 
     // The ChatGPT sign-in finishes when the person comes back from the browser (see AppViewModel.onForeground)
-    override fun onStart() { super.onStart(); vm.onForeground() }
-    override fun onStop() { vm.onBackground(); super.onStop() }
+    override fun onStart() { super.onStart(); app.soma.mobile.ai.AppVisibility.foreground = true; vm.onForeground() }
+    override fun onStop() { app.soma.mobile.ai.AppVisibility.foreground = false; vm.onBackground(); super.onStop() }
+
+    // The volume keys take a photo while the reference camera is open, and keep their normal job everywhere else
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN) {
+            val handler = app.soma.mobile.ui.VolumeShutter.onPress
+            if (handler != null) {
+                if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) handler()
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen() // before super.onCreate: swaps the launch theme for the normal one
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // The app is dark whatever the phone's setting: light icons on the transparent bars (the default follows the phone and
+        // draws black icons on our dark screens)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         if (BuildConfig.DEBUG) intent.extras?.let { vm.settingsStore.applyDebugExtras(it); vm.reloadSettings() }
         setContent {
             LazyCadTheme { Surface(color = Palette.Bg, contentColor = Palette.Text) { AppRoot(vm) } }
@@ -49,6 +68,19 @@ class MainActivity : ComponentActivity() {
 private fun AppRoot(vm: AppViewModel) {
     var screen by rememberSaveable { mutableStateOf("home") }
     var designId by rememberSaveable { mutableStateOf("") }
+
+    // A design job can finish while the app is away: ask once (Android 13+) to be told about it
+    val askNotifications = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
+    val context0 = LocalContext.current
+    LaunchedEffect(vm.run != null) {
+        if (vm.run != null && android.os.Build.VERSION.SDK_INT >= 33) {
+            val prefs = context0.getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("askedNotifications", false)) {
+                prefs.edit().putBoolean("askedNotifications", true).apply()
+                askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     // A finished build opens the 3D view, even when the person went back to Home while it ran
     LaunchedEffect(Unit) { vm.finishedDesigns.collect { id -> designId = id; screen = "viewer" } }
@@ -70,11 +102,12 @@ private fun AppRoot(vm: AppViewModel) {
             val context = LocalContext.current
             ChatScreen(
                 design = design, run = vm.run?.takeIf { it.designId == designId }, ready = vm.settings.ready,
+                settings = vm.settings, onSelectModel = vm::selectModel, cloud = cloudActions(vm, designId),
                 attachments = vm.attachments,
                 onPickedPhotos = vm::addAttachments, onRemovePhoto = vm::removeAttachment,
-                newShotUri = { newShotUri(context).also { vm.pendingShot = it } },
-                onShot = { ok -> vm.pendingShot?.let { if (ok) vm.addAttachments(listOf(it)) }; vm.pendingShot = null },
+                onReplacePhoto = vm::replaceAttachment,
                 onBack = { screen = "home" }, onSend = { vm.generate(designId, it) }, onRetry = vm::retry, onStop = vm::stop,
+                thumbnail = design?.glb?.let { vm.designStore.thumbFile(it) },
                 onOpen3d = { screen = "viewer" }, onSettings = { screen = "settings" }, onDismissError = vm::clearError,
             )
         }
@@ -83,7 +116,7 @@ private fun AppRoot(vm: AppViewModel) {
             val design = vm.design(designId)
             val glb = design?.glb
             if (design == null || glb == null) screen = "chat"
-            else ViewerScreen(design.title, ViewerUrls.model(glb), vm.designStore.modelsDir, onBack = { screen = "chat" })
+            else ViewerScreen(design, ViewerUrls.model(glb), vm.designStore.modelsDir, cloudActions(vm, designId), export = { vm.exportFile(designId, it) }, onBack = { screen = "chat" })
         }
         else -> HomeScreen(
             designs = vm.designs, ready = vm.settings.ready,
@@ -91,9 +124,21 @@ private fun AppRoot(vm: AppViewModel) {
             onOpen = { designId = it.id; screen = "chat" },
             onDelete = { vm.deleteDesign(it.id) },
             onSettings = { screen = "settings" },
+            cloudOnly = vm.cloudOnly, sync = vm.syncState, opening = vm.opening,
+            onOpenCloud = { c -> vm.openCloud(c.id) { id -> designId = id; screen = "chat" } }, onSync = vm::syncNow,
         )
     }
 }
+
+private fun cloudActions(vm: AppViewModel, id: String) = CloudActions(
+    sync = vm.syncState,
+    onRename = { vm.rename(id, it) },
+    onSyncNow = vm::syncNow,
+    loadVersions = { vm.versions(id) },
+    saveVersion = { vm.saveVersion(id, it) },
+    restore = { vm.restoreVersion(id, it) },
+    onRebuild = { vm.rebuild(id) },
+)
 
 /** A new empty file in the cache folder for the camera app to write a shot to (see res/xml/file_paths.xml). */
 private fun newShotUri(context: android.content.Context): android.net.Uri {

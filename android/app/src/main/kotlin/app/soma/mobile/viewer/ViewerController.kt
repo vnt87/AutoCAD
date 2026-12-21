@@ -52,6 +52,31 @@ class ViewerController {
     fun explodeTrails() = send(JSONObject().put("type", "trails"))
     fun explodeFit() = send(JSONObject().put("type", "explodeFit"))
 
+    /**
+     * Saves what the viewer shows as a PNG (about 480 px wide). The WebGL canvas is not part of the view's own drawing, so this
+     * copies the pixels from the window. [done] gets whether it worked.
+     */
+    fun snapshot(file: java.io.File, done: (Boolean) -> Unit = {}) {
+        val w = web
+        val window = (w?.context as? android.app.Activity)?.window
+        if (w == null || window == null || w.width == 0 || w.height == 0) { done(false); return }
+        val at = IntArray(2).also { w.getLocationInWindow(it) }
+        val shot = android.graphics.Bitmap.createBitmap(w.width, w.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val rect = android.graphics.Rect(at[0], at[1], at[0] + w.width, at[1] + w.height)
+        try {
+            android.view.PixelCopy.request(window, rect, shot, { result ->
+                var ok = false
+                if (result == android.view.PixelCopy.SUCCESS) try {
+                    val scaled = android.graphics.Bitmap.createScaledBitmap(shot, 480, 480 * shot.height / shot.width, true)
+                    val tmp = java.io.File(file.path + ".tmp")
+                    tmp.outputStream().use { scaled.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                    ok = tmp.renameTo(file)
+                } catch (_: Exception) {}
+                done(ok)
+            }, android.os.Handler(android.os.Looper.getMainLooper()))
+        } catch (_: IllegalArgumentException) { done(false) } // window not drawn yet
+    }
+
     private fun send(message: JSONObject) {
         val js = "window.soma.receive($message)"
         val w = web

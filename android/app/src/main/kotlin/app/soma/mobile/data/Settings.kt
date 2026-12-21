@@ -9,6 +9,9 @@ import java.util.UUID
  * What the app uses to make a design. The servers are fixed ([Endpoints]); the person only chooses the language model
  * (the local one or ChatGPT), the ChatGPT model and the reasoning effort. The sign-in secret is encrypted on the device.
  */
+/** The models "Sign in with ChatGPT" can use that suit this app (they all take images). Settings and the chat's model menu offer them. */
+val CHATGPT_MODELS = listOf("gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-5.5", "gpt-5.4-mini")
+
 data class AppSettings(
     /** `compat` (the local OpenAI-compatible model) or `chatgpt` (Sign in with ChatGPT). */
     val provider: String = "compat",
