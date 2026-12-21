@@ -4,6 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.chaquo.python")
 }
 
 // The servers of this personal build (their addresses, the build server's token, the language model's name and key)
@@ -28,6 +29,9 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Spike: the interpreter only ships for these ABIs (emulator + phones)
+        ndk { abiFilters += (findProperty("lazycad.abis") as String? ?: "arm64-v8a,x86_64").split(",") } // -Plazycad.abis=arm64-v8a: a phone-only APK, about half the size
         buildConfigField("String", "BUILD_SERVER_URL", "\"${secret("lazycad.buildServerUrl")}\"")
         buildConfigField("String", "BUILD_TOKEN", "\"${secret("lazycad.buildToken")}\"")
         buildConfigField("String", "LLM_BASE_URL", "\"${secret("lazycad.llmBaseUrl")}\"")
@@ -49,6 +53,26 @@ android {
         compose = true
         buildConfig = true
     }
+    // Spike: libc++_shared.so for the OCP module, copied from the NDK into android/native/work/jnilibs
+    sourceSets { getByName("main") { jniLibs.srcDir("../native/work/jnilibs") } }
+}
+
+// Spike (on-device builds): CPython 3.13 on the phone. numpy is the first real dependency of `soma build`
+// (mesher.py); OCP/cadquery come in later steps and need a self-built OCCT.
+chaquopy {
+    defaultConfig {
+        version = "3.13"
+        pip {
+            // android/native: the OCP bindings built with the NDK (one wheel per ABI) and CadQuery repacked without the
+            // dependencies that have no Android build (their stand-ins are in lazycad_shim.py). Both live in one folder.
+            options("--find-links", "../native/work/wheels")
+            install("cadquery==2.8.0+android")
+            install("multimethod==1.12") // as in python/requirements-base.txt: cadquery 2.8.0 needs multimethod<2
+            install("runtype==0.5.3")
+        }
+    }
+    // The soma library is reused unchanged: python/ holds the `soma` package (python/tests and scripts come along, spike only)
+    sourceSets { getByName("main") { srcDir("../../python") } }
 }
 
 // The viewer page is the three.js bundle of rust/viewer (`npm run build:mobile` there). It is copied into the assets at
@@ -86,6 +110,8 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20250107")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")

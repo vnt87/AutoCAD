@@ -70,6 +70,9 @@ fun SettingsScreen(
     var serverStatus by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     var testing by remember { mutableStateOf(false) }
     var pasted by remember { mutableStateOf("") }
+    var spikeText by remember { mutableStateOf<String?>(null) }
+    var spikeRunning by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val leave = { onSave(s); onBack() }
     // The sign-in finishes outside this screen's own state: the view model's settings tell whether it worked
@@ -152,6 +155,20 @@ fun SettingsScreen(
                 }
             }, Modifier.fillMaxWidth(), enabled = !testing)
             serverStatus?.let { Status(it) }
+            Section("On-device build (experimental)", "Runs the build on this phone with no server, to find out whether that is possible. Takes up to a minute the first time.")
+            SecondaryButton(if (spikeRunning) "Building on this phone…" else "Run on-device build test", {
+                spikeRunning = true; spikeText = null
+                scope.launch {
+                    spikeText = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { app.soma.mobile.spike.OnDeviceSpike.run(context) }
+                    spikeRunning = false
+                }
+            }, Modifier.fillMaxWidth(), enabled = !spikeRunning)
+            spikeText?.let {
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(it, fontSize = 12.sp, lineHeight = 17.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Palette.Surface1).padding(12.dp))
+                }
+            }
             Text("", Modifier.padding(bottom = 24.dp))
         }
     }
