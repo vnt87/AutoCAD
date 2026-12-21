@@ -75,6 +75,13 @@ for i in range(30):
             })
             // The same model again: the first run pays for imports and caches
             line(build(py, context, "30 parts, second run", MANY_PARTS_MODEL) { json, _ -> "glb ${json.optInt("glb_bytes")} bytes" })
+            // 32 CadQuery features (lazycad_smoke.py), 29 of them give the desktop's result in the emulator tests
+            val sweepDir = File(context.cacheDir, "sweep-" + System.nanoTime()).apply { mkdirs() }
+            val sweep = py.getModule("lazycad_smoke").callAttr("lines", sweepDir.absolutePath).asList().map { it.toString() }
+            sweepDir.deleteRecursively()
+            val failed = sweep.filter { it.substringAfter('=').startsWith("\"ERR") }
+            line("CadQuery feature sweep: ${sweep.size - failed.size} of ${sweep.size} features ran (took %.1f s)".format(lap()))
+            failed.forEach { line("  failed: " + it.take(170)) }
             line("Peak memory of this app: ${peakMemoryMb()} MB")
         } catch (e: Throwable) {
             line("FAILED: ${e.javaClass.simpleName}: ${e.message?.take(1500)}")
