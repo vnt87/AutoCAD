@@ -2,7 +2,7 @@
 
 CadQuery lists dependencies that have no Android build (cadquery-ocp, casadi, nlopt, numba, scipy, trame*). The code is pure
 Python and runs without them when the stand-ins of lazycad_shim.py are installed, so only the dependency list changes:
-those entries go, `cadquery-ocp-android` (native/build-ocp.sh + make_wheel.py) comes in, and the version becomes
+those entries go, `cadquery-ocp-android` (native/build-ocp.sh + make_wheel.py) and `nlopt-android` (native/build-nlopt.sh) come in, and the version becomes
 2.8.0+android so pip never mixes it up with the PyPI wheel. Run with the desktop environment's Python.
     python make_cadquery_wheel.py <out dir>"""
 import base64
@@ -16,7 +16,7 @@ from pathlib import Path
 
 OUT = Path(sys.argv[1])
 VERSION = "2.8.0"
-LOCAL = f"{VERSION}+android"
+LOCAL = f"{VERSION}+android.2"
 DROP = ("cadquery-ocp", "nlopt", "casadi", "trame", "trame-vtk", "trame-components", "trame-vuetify", "scipy", "numba")
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
                             continue
                         out.append(f"Version: {LOCAL}" if line.startswith("Version: ") else line)
                     out.insert(next(i for i, l in enumerate(out) if l.startswith("Version:")) + 1,
-                               "Requires-Dist: cadquery-ocp-android")
+                               "Requires-Dist: cadquery-ocp-android\nRequires-Dist: nlopt-android")
                     data = "\n".join(out).encode("utf8")
                 elif name.endswith("/RECORD"):
                     continue  # rewritten below, Chaquopy reads the sizes from it

@@ -200,6 +200,13 @@ def run(tmp):
         sk = cq.Sketch().segment((0, 0), (10, 0), "a").segment((10, 0), (10, 5), "b").constrain("a", "Fixed", None).solve()
         return True
 
+    @feature("sketch_solve_values")  # nlopt: the solved geometry, not just "it ran"
+    def _():
+        sk = (cq.Sketch().segment((0, 0), (10, 1), "a").segment((10, 1), (9, 8), "b").segment((9, 8), (1, 7), "c")
+              .constrain("a", "Fixed", None).constrain("a", "b", "Coincident", None).constrain("b", "c", "Coincident", None)
+              .constrain("b", "Length", 6).constrain("a", "b", "Angle", 90).solve())
+        return [[round(v, 3) for v in (e.startPoint().x, e.startPoint().y, e.endPoint().x, e.endPoint().y)] for e in sk._edges]
+
     @feature("selectors_strings")
     def _():
         w = box()

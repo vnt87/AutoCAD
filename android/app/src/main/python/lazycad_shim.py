@@ -1,9 +1,9 @@
 """Spike (on-device builds): stand-ins for the packages CadQuery imports but that have no Android build.
 
-CadQuery 2.8.0 imports vtkmodules (rendering and VTK exporters), numba (speed-ups in nurbs.py), casadi (assembly
-constraint solver) and nlopt (sketch solver) at module level. On the phone none of them is ever called while building a
-model with `soma build`: the GLB comes from soma's own mesher, not VTK. Calling a stub raises, it never returns a wrong
-result. Call `install()` once before `import cadquery`.
+CadQuery 2.8.0 imports vtkmodules (rendering and VTK exporters), numba (speed-ups in nurbs.py) and casadi (assembly
+constraints) at module level. None of them is ever called while building a model with `soma build`: the GLB comes from
+soma's own mesher, not VTK. Calling a stub raises, it never returns a wrong result. (nlopt, the sketch solver, is a real
+Android build: native/nlopt.) Call `install()` once before `import cadquery`.
 """
 import importlib.abc
 import importlib.machinery
@@ -11,7 +11,7 @@ import sys
 import types
 
 # Top-level packages replaced by stubs (scipy: no Chaquopy wheel for Python 3.13, only nurbs.py uses scipy.sparse)
-STUBBED = ("vtkmodules", "vtk", "scipy", "numba", "casadi", "nlopt", "trame", "trame_vtk", "trame_components", "trame_vuetify")
+STUBBED = ("vtkmodules", "vtk", "scipy", "numba", "casadi", "trame", "trame_vtk", "trame_components", "trame_vuetify")
 
 
 class _Unavailable(Exception):

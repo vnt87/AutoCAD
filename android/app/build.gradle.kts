@@ -66,7 +66,7 @@ chaquopy {
             // android/native: the OCP bindings built with the NDK (one wheel per ABI) and CadQuery repacked without the
             // dependencies that have no Android build (their stand-ins are in lazycad_shim.py). Both live in one folder.
             options("--find-links", "../native/work/wheels")
-            install("cadquery==2.8.0+android")
+            install("cadquery==2.8.0+android.2")
             install("multimethod==1.12") // as in python/requirements-base.txt: cadquery 2.8.0 needs multimethod<2
             install("runtype==0.5.3")
         }
