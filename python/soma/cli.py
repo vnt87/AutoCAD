@@ -515,7 +515,7 @@ def cmd_serve(args):
 def cmd_serve_http(args):
     """Build service of the mobile app (server.py). Needs SOMA_SERVER_TOKEN."""
     from . import server
-    return server.serve(args.host, args.port, apk_dir=args.apk_dir)
+    return server.serve(args.host, args.port, apk_dir=args.apk_dir, data_dir=args.data_dir)
 
 
 def _fail(msg, code=1):
@@ -911,6 +911,7 @@ def main(argv=None):
     h.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1; 0.0.0.0 in a container)")
     h.add_argument("--port", type=int, default=8787)
     h.add_argument("--apk-dir", default=None, help="folder with the app's .apk: serves a download page on /dl (no token; also SOMA_APK_DIR)")
+    h.add_argument("--data-dir", default=None, help="folder for the app's cloud: saved designs, photos and versions (also SOMA_DATA_DIR)")
     h.set_defaults(func=cmd_serve_http)
 
     w = sub.add_parser("warm", help=argparse.SUPPRESS)  # nur fuer die App: vorgewaermt auf einen Auftrag warten
