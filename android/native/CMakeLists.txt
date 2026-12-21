@@ -16,6 +16,6 @@ target_compile_definitions(OCP PRIVATE FMT_HEADER_ONLY=1)
 target_compile_options(OCP PRIVATE -fpermissive -fvisibility=hidden -fvisibility-inlines-hidden -ffunction-sections -fdata-sections -O2 -w)
 
 file(GLOB OCCT_LIBS "${OCCT_INSTALL}/lib/libTK*.a")
-target_link_libraries(OCP PRIVATE "-Wl,--start-group" ${OCCT_LIBS} "-Wl,--end-group" "${PYTHON_LIB}" log)
+target_link_libraries(OCP PRIVATE "-Wl,--start-group" ${OCCT_LIBS} "${WORK}/freetype-install-${ANDROID_ABI}/lib/libfreetype.a" "-Wl,--end-group" "${PYTHON_LIB}" log)
 target_link_options(OCP PRIVATE -Wl,--gc-sections -Wl,--allow-multiple-definition -Wl,--exclude-libs,ALL)
 set_target_properties(OCP PROPERTIES PREFIX "" SUFFIX ".cpython-313-${PY_TRIPLE}.so")

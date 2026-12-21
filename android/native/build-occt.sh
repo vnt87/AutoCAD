@@ -13,6 +13,8 @@ NINJA="$SDK/cmake/3.22.1/bin/ninja.exe"
 SRC="$WORK/occt"
 BIN="$WORK/occt-build-$ABI"
 INSTALL="$WORK/occt-install-$ABI"
+FT="$WORK/freetype-install-$ABI" # build-freetype.sh first: text needs FreeType
+[ -f "$FT/lib/libfreetype.a" ] || { echo "run build-freetype.sh $ABI first" >&2; exit 1; }
 
 mkdir -p "$WORK"
 # glTF export (RWGltf) writes JSON with rapidjson, a header-only library
@@ -28,7 +30,7 @@ for p in Expr ExprIntrp; do
 done
 
 # Static libraries: the linker of the final module drops what the (trimmed) bindings never reach.
-# No Draw, no DE tools, no documentation. FreeType and friends off: nothing here renders text or reads images.
+# No Draw, no DE tools, no documentation. FreeType on (text), the other optional libraries off.
 "$CMAKE" -S "$SRC" -B "$BIN" -G Ninja -DCMAKE_MAKE_PROGRAM="$NINJA" \
   -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
   -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 -DANDROID_STL=c++_shared \
@@ -36,7 +38,7 @@ done
   -DCMAKE_C_FLAGS="-fvisibility=hidden" -DCMAKE_CXX_FLAGS="-fvisibility=hidden -fvisibility-inlines-hidden" \
   -DBUILD_LIBRARY_TYPE=Static -DBUILD_MODULE_Draw=OFF -DBUILD_DOC_Overview=OFF \
   -DBUILD_MODULE_DETools=OFF -DBUILD_MODULE_Visualization=OFF \
-  -DUSE_FREETYPE=OFF -DUSE_TBB=OFF -DUSE_FREEIMAGE=OFF -DUSE_RAPIDJSON=ON -D3RDPARTY_RAPIDJSON_DIR="$WORK/rapidjson" -D3RDPARTY_RAPIDJSON_INCLUDE_DIR="$WORK/rapidjson/include" -DUSE_OPENGL=OFF -DUSE_GLES2=OFF \
+  -DUSE_FREETYPE=ON -D3RDPARTY_FREETYPE_INCLUDE_DIR_ft2build="$FT/include/freetype2" -D3RDPARTY_FREETYPE_INCLUDE_DIR_freetype2="$FT/include/freetype2" -D3RDPARTY_FREETYPE_LIBRARY="$FT/lib/libfreetype.a" -DUSE_TBB=OFF -DUSE_FREEIMAGE=OFF -DUSE_RAPIDJSON=ON -D3RDPARTY_RAPIDJSON_DIR="$WORK/rapidjson" -D3RDPARTY_RAPIDJSON_INCLUDE_DIR="$WORK/rapidjson/include" -DUSE_OPENGL=OFF -DUSE_GLES2=OFF \
   -DUSE_VTK=OFF -DUSE_XLIB=OFF -DUSE_DRACO=OFF -DUSE_FFMPEG=OFF -DUSE_OPENVR=OFF \
   -DINSTALL_DIR="$INSTALL" -DCMAKE_INSTALL_PREFIX="$INSTALL"
 

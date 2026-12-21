@@ -1,12 +1,13 @@
 """Spike (on-device builds): pack a built OCP module into a wheel that Chaquopy's pip can install.
-Usage: python make_wheel.py <abi> <path to stripped OCP .so> <out dir>"""
+Usage: python make_wheel.py <abi> <path to stripped OCP .so> <out dir> [local version label, e.g. ft]
+A label makes the version 7.9.3.1+<label>: pip prefers it, and Chaquopy's wheel cache cannot serve an older build."""
 import base64, hashlib, sys, zipfile
 from pathlib import Path
 
 abi, so, out = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
 plat = {"x86_64": "android_21_x86_64", "arm64-v8a": "android_21_arm64_v8a"}[abi]
 triple = {"x86_64": "x86_64-linux-android", "arm64-v8a": "aarch64-linux-android"}[abi]
-ver = "7.9.3.1"
+ver = "7.9.3.1" + (f"+{sys.argv[4]}" if len(sys.argv) > 4 else "")
 name = f"cadquery_ocp_android-{ver}-cp313-cp313-{plat}.whl"
 di = f"cadquery_ocp_android-{ver}.dist-info"
 files = {
