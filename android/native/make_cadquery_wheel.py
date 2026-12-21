@@ -16,7 +16,7 @@ from pathlib import Path
 
 OUT = Path(sys.argv[1])
 VERSION = "2.8.0"
-LOCAL = f"{VERSION}+android.2"
+LOCAL = f"{VERSION}+android.3"
 DROP = ("cadquery-ocp", "nlopt", "casadi", "trame", "trame-vtk", "trame-components", "trame-vuetify", "scipy", "numba")
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
                             continue
                         out.append(f"Version: {LOCAL}" if line.startswith("Version: ") else line)
                     out.insert(next(i for i, l in enumerate(out) if l.startswith("Version:")) + 1,
-                               "Requires-Dist: cadquery-ocp-android\nRequires-Dist: nlopt-android")
+                               "Requires-Dist: cadquery-ocp-android\nRequires-Dist: nlopt-android\nRequires-Dist: casadi-android")
                     data = "\n".join(out).encode("utf8")
                 elif name.endswith("/RECORD"):
                     continue  # rewritten below, Chaquopy reads the sizes from it

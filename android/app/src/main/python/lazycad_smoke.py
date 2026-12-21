@@ -188,12 +188,34 @@ def run(tmp):
         a.export(path, exportType="GLTF")
         return os.path.getsize(path) > 100
 
-    @feature("assembly_constraints")  # casadi: expected to fail on the phone
+    @feature("assembly_constraints")  # casadi: the solver call, IPOPT replaced by shim.use_newton_instead_of_ipopt
     def _():
         a = cq.Assembly().add(box(), name="a", color=cq.Color("red")).add(box(), name="b")
         a.constrain("a", "Fixed").constrain("b", "Fixed")
         a.solve()
         return True
+
+    @feature("assembly_solve_values")  # the solved poses, not just "it ran": same as the desktop's IPOPT
+    def _():
+        def poses(asm):
+            out = {}
+            for k, v in sorted(asm.objects.items()):
+                if k not in ("a", "b", "base", "p", "q"):
+                    continue  # the root assembly has a random name
+                t = v.loc.toTuple()
+                out[k] = [round(float(x), 3) + 0.0 for x in (*t[0], *t[1])]
+            return out
+        pinned = (cq.Assembly().add(box(), name="a").add(cq.Workplane().box(20, 6, 4), name="b").constrain("a", "Fixed")
+                  .constrain("b", "FixedPoint", (7, -3, 2)).constrain("b", "FixedRotation", (0, 0, 30)))
+        pinned.solve()
+        flush = (cq.Assembly().add(cq.Workplane().box(40, 20, 5), name="base").add(box(), name="p").add(cq.Workplane().box(6, 6, 6), name="q")
+                 .constrain("base", "Fixed")
+                 .constrain("base@faces@>Z", "p@faces@>Z", "Plane", param=5).constrain("base@faces@<X", "p@faces@<X", "Plane")
+                 .constrain("base@faces@>Y", "p@faces@>Y", "Plane")
+                 .constrain("base@faces@>Z", "q@faces@>Z", "Plane", param=3).constrain("base@faces@>X", "q@faces@>X", "Plane")
+                 .constrain("base@faces@<Y", "q@faces@<Y", "Plane"))
+        flush.solve()
+        return [poses(pinned), poses(flush)]
 
     @feature("sketch_constraints")  # nlopt: expected to fail on the phone
     def _():

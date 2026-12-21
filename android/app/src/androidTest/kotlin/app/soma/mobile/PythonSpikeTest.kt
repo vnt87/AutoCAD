@@ -113,6 +113,16 @@ class PythonSpikeTest {
         assertTrue(lines.size > 25)
     }
 
+    @Test fun casadiSolves() {
+        val py = Python.getInstance()
+        py.getModule("lazycad_shim").callAttr("install")
+        val lines = py.getModule("lazycad_casadi_check").callAttr("run").asList().map { it.toString() }
+        lines.forEach { android.util.Log.i("SomaCasadi", it) }
+        assertEquals(
+            listOf("ldl_solve=[0.090909, 0.636364]", "nlpsol_sqpmethod=[0.0, 1.0]", "opti_sqpmethod=[0.0, 1.0]"), lines,
+        )
+    }
+
     @Test fun somaImportsWithoutCadquery() {
         val soma = Python.getInstance().getModule("soma")
         assertTrue(soma.get("__version__").toString().isNotEmpty())
