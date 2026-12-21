@@ -49,6 +49,33 @@ Giao diện, tài liệu và bộ cài mang tên **LazyCAD**. Một số tên k�
 - Cho phép các trợ lý bên ngoài điều khiển LazyCAD qua máy chủ MCP (`soma mcp`)
 - Bố cục riêng cho cửa sổ hẹp
 
+## Ứng dụng Android
+
+[**LazyCAD Mobile**](android/README.md) (thư mục [`android/`](android/), Kotlin và Jetpack Compose) biến một đoạn mô tả hoặc vài tấm ảnh tham chiếu thành mô hình 3D ngay trên điện thoại.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/android-camera.png" alt="Camera chụp ảnh tham chiếu với lưới chia ba"></td>
+    <td width="25%"><img src="docs/images/android-prompt.png" alt="Màn hình tạo thiết kế mới kèm hai ảnh và lời nhắn"></td>
+    <td width="25%"><img src="docs/images/android-model.png" alt="Mô hình máy in được dựng, xem trong khung nhìn 3D"></td>
+    <td width="25%"><img src="docs/images/android-explode.png" alt="Chế độ bung rời của mô hình"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Chụp ảnh tham chiếu</sub></td>
+    <td align="center"><sub>Mô tả kèm ảnh</sub></td>
+    <td align="center"><sub>Xem mô hình 3D</sub></td>
+    <td align="center"><sub>Bung rời</sub></td>
+  </tr>
+</table>
+
+- **Từ ảnh hoặc chữ đến mô hình:** mô tả bộ phận cần làm, hoặc chụp và chọn vài ảnh tham chiếu. Mô hình ngôn ngữ (đăng nhập bằng ChatGPT, hoặc bất kỳ máy chủ tương thích OpenAI như OpenRouter, Ollama, vLLM) viết mã CadQuery, và có thể hỏi lại bạn khi còn thiếu thông tin.
+- **Camera tham chiếu:** lưới chia ba, dấu tâm, thước thăng bằng theo cảm biến và khung vuông 1:1 giúp chụp ảnh chính xác. Có thể chụp bằng nút âm lượng.
+- **Việc chạy trên máy chủ:** điện thoại chỉ gửi yêu cầu. Máy chủ dựng ([`python/soma/server.py`](python/soma/server.py), chạy trong container) tự viết mã, dựng và sửa lỗi cho tới khi xong, nên tắt màn hình hay chuyển sang ứng dụng khác cũng không làm gián đoạn. Xong việc, ứng dụng báo bằng thông báo.
+- **Xem 3D:** cùng mã three.js với bản máy tính, có **Mặt cắt** và **Bung rời**, kèm ảnh thu nhỏ của mô hình ngay trong cuộc trò chuyện.
+- **Lưu và xuất:** thiết kế, ảnh và các phiên bản được đồng bộ về máy chủ của bạn, xuất ra STEP, STL, 3MF, OBJ hoặc GLB.
+
+Chưa có tệp APK dựng sẵn để tải về: bản dựng, máy chủ và cách cài nằm trong [`android/README.md`](android/README.md). Ứng dụng mới chỉ được thử trên một số máy Android và bản giả lập chạy trên Windows.
+
 ## Kiến trúc
 
 Sơ đồ dưới đây cho thấy các phần của dự án và cách chúng nói chuyện với nhau.

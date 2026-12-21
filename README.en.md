@@ -51,6 +51,33 @@ The interface, the documents and the installers say **LazyCAD**. Some technical 
 - Lets external agents control LazyCAD through an MCP server (`soma mcp`)
 - A layout for narrow windows
 
+## Android app
+
+[**LazyCAD Mobile**](android/README.md) (folder [`android/`](android/), Kotlin and Jetpack Compose) turns a text description or a few reference photos into a 3D model on your phone.
+
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/android-camera.png" alt="Reference photo camera with a rule-of-thirds grid"></td>
+    <td width="25%"><img src="docs/images/android-prompt.png" alt="New design screen with two photos and a prompt"></td>
+    <td width="25%"><img src="docs/images/android-model.png" alt="The generated printer model in the 3D viewer"></td>
+    <td width="25%"><img src="docs/images/android-explode.png" alt="The model in exploded view"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Reference photo camera</sub></td>
+    <td align="center"><sub>Prompt with photos</sub></td>
+    <td align="center"><sub>Model in 3D</sub></td>
+    <td align="center"><sub>Exploded view</sub></td>
+  </tr>
+</table>
+
+- **From photos or text to a model:** describe the part, or take and pick a few reference photos. The language model (sign in with ChatGPT, or any OpenAI-compatible endpoint such as OpenRouter, Ollama or vLLM) writes the CadQuery code, and can ask you questions when something is missing.
+- **Reference camera:** a rule-of-thirds grid, a center mark, a sensor-based level and a 1:1 square frame help you take accurate photos. The volume keys take the picture.
+- **Jobs run on the server:** the phone only sends the request. The build server ([`python/soma/server.py`](python/soma/server.py), run in a container) writes the code, builds and fixes errors until it is done, so a sleeping screen or another app in front does not interrupt it. A notification tells you when it is finished.
+- **3D viewer:** the same three.js code as the desktop app, with **Section** and **Explode**, and a thumbnail of the model in the conversation.
+- **Save and export:** designs, photos and versions sync to your own server, and export to STEP, STL, 3MF, OBJ or GLB.
+
+There is no prebuilt APK to download: build, server and install steps are in [`android/README.md`](android/README.md). The app has only been tried on a few Android phones and a Windows emulator.
+
 ## Architecture
 
 The diagram shows the parts of the project and how they talk to each other.
