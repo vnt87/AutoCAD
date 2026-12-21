@@ -1,3 +1,6 @@
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Properties
 
 plugins {
@@ -19,6 +22,16 @@ fun secret(key: String): String {
     return v.replace("\\", "\\\\").replace("\"", "\\\"")
 }
 
+// A number that is unique to each build (the time it was made, Hanoi time), shown in Settings and on the server's /dl page, so
+// it is clear whether the installed app is the newest one. The same value goes into BuildConfig and into assets/buildinfo.txt.
+val buildId: String = ZonedDateTime.now(ZoneId.of("Asia/Ho_Chi_Minh")).format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+
+abstract class BuildInfoTask : DefaultTask() {
+    @get:Input abstract val id: Property<String>
+    @get:OutputDirectory abstract val outDir: DirectoryProperty
+    @TaskAction fun write() { outDir.get().file("buildinfo.txt").asFile.writeText(id.get()) }
+}
+
 android {
     namespace = "app.soma.mobile"
     compileSdk = 36
@@ -32,6 +45,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Spike: the interpreter only ships for these ABIs (emulator + phones)
         ndk { abiFilters += (findProperty("lazycad.abis") as String? ?: "arm64-v8a,x86_64").split(",") } // -Plazycad.abis=arm64-v8a: a phone-only APK, about half the size
+        buildConfigField("String", "BUILD_ID", "\"$buildId\"")
         buildConfigField("String", "BUILD_SERVER_URL", "\"${secret("lazycad.buildServerUrl")}\"")
         buildConfigField("String", "BUILD_TOKEN", "\"${secret("lazycad.buildToken")}\"")
         buildConfigField("String", "LLM_BASE_URL", "\"${secret("lazycad.llmBaseUrl")}\"")
@@ -55,6 +69,13 @@ android {
     }
     // Spike: libc++_shared.so for the OCP module, copied from the NDK into android/native/work/jnilibs
     sourceSets { getByName("main") { jniLibs.srcDir("../native/work/jnilibs") } }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register("generate${variant.name.replaceFirstChar { it.uppercase() }}BuildInfo", BuildInfoTask::class.java) { id.set(buildId) }
+        variant.sources.assets?.addGeneratedSourceDirectory(task, BuildInfoTask::outDir)
+    }
 }
 
 // Spike (on-device builds): CPython 3.13 on the phone. numpy is the first real dependency of `soma build`

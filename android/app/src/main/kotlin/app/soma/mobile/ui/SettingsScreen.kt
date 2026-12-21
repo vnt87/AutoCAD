@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.soma.mobile.BuildConfig
 import app.soma.mobile.SignIn
 import app.soma.mobile.ai.BuildClient
 import app.soma.mobile.ai.OpenAiCompatLlm
@@ -84,6 +85,7 @@ fun SettingsScreen(
             Text("Settings", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 4.dp))
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Info("Build", "${BuildConfig.BUILD_ID}  ·  version ${BuildConfig.VERSION_NAME}")
             Section("Language model", "Writes the CadQuery code of your design. It has to accept images to work from photos.")
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip("Local model", !s.chatgpt) { s = s.copy(provider = "compat") }

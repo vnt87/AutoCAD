@@ -200,13 +200,26 @@ def _latest_apk(apk_dir):
         return None
 
 
+def _apk_build_id(apk):
+    """The build number the app shows in Settings: `assets/buildinfo.txt` inside the APK (a zip). None when it is not there."""
+    try:
+        with zipfile.ZipFile(apk) as z:
+            text = z.read("assets/buildinfo.txt")[:64].decode("ascii", "replace").strip()
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return None
+    return text if re.fullmatch(r"[0-9A-Za-z._-]{1,40}", text) else None
+
+
 def _landing_page(apk, host):
     """The page behind /dl: one big button and the install steps. Everything dynamic is escaped."""
     if apk:
         st = apk.stat()
-        built = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(st.st_mtime))
+        # Hanoi time: UTC+7 all year (no daylight saving), so a fixed offset needs no timezone database in the container
+        built = time.strftime("%Y-%m-%d %H:%M Hanoi time", time.gmtime(st.st_mtime + 7 * 3600))
+        build = _apk_build_id(apk)
+        build_html = f" &middot; build <b>{html.escape(build)}</b>" if build else ""
         button = (f'<a class="btn" href="/dl/{APK_NAME}">Download the app</a>'
-                  f'<p class="meta">{st.st_size / 1048576:.1f} MB &middot; built {built}</p>')
+                  f'<p class="meta">{st.st_size / 1048576:.1f} MB &middot; built {built}{build_html}</p>')
     else:
         button = '<p class="none">No app has been uploaded to this server yet.</p>'
     server_url = f"http://{host}" if _HOST_OK.match(host or "") else ""

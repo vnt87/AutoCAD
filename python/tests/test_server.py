@@ -108,6 +108,22 @@ class DownloadPageTest(unittest.TestCase):
         self.assertIn("lazycad-mobile.apk", headers["Content-Disposition"])
         self.assertEqual(headers["Content-Length"], str(len(body)))
 
+    def test_page_shows_the_build_number_and_hanoi_time(self):
+        import zipfile
+        folder = tempfile.mkdtemp(prefix="soma-apk-")
+        apk = Path(folder) / "app.apk"
+        with zipfile.ZipFile(apk, "w") as z:
+            z.writestr("assets/buildinfo.txt", "20261221-212828")
+        os.utime(apk, (1766322000, 1766322000))  # 2025-12-21 13:00 UTC, 20:00 in Hanoi
+        body = self.get(self.start(folder), "/dl")[2]
+        self.assertIn(b"build <b>20261221-212828</b>", body)
+        self.assertIn(b"built 2025-12-21 20:00 Hanoi time", body)
+        # an APK without the file, or one that is not a zip, still gets a page, just without a build number
+        (Path(folder) / "app.apk").write_bytes(b"not a zip")
+        body = self.get(self.start(folder), "/dl")[2]
+        self.assertIn(b"Download the app", body)
+        self.assertNotIn(b"build <b>", body)
+
     def test_empty_folder_says_so(self):
         base = self.start(tempfile.mkdtemp(prefix="soma-apk-"))
         code, _, body = self.get(base, "/dl")
