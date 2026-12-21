@@ -88,4 +88,4 @@ While you sign in the app is in the background, and Android can refuse it the ne
 
 ## Tested
 
-Windows, with an emulator (Pixel 9 image, software rendering) and unit tests, and by hand on a real Pixel 10 against the Docker image on a home server: reference camera, prompt with photos, build, 3D view, Section and Explode. Not confirmed yet: that a job finishes while the phone is in standby, and the finished-job notification. Windows is the only development system. See the changelog for the current state.
+Windows, with an emulator (Pixel 9 image, software rendering) and unit tests, and by hand on a real Pixel 10 with a live ChatGPT Plus sign-in against the Docker image on a home server: reference camera, prompt with photos, build, 3D view, Section and Explode. Not confirmed yet: that a job finishes while the phone is in standby, and the finished-job notification. Windows is the only development system. See the changelog for the current state.
