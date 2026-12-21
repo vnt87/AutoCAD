@@ -103,6 +103,16 @@ class PythonSpikeTest {
         assertTrue(report, report.contains("match the desktop"))
     }
 
+    /** About 40 CadQuery features; one logcat line each, diffed against the desktop run by hand (see lazycad_smoke.py). */
+    @Test fun cadqueryFeatureSweep() {
+        val py = Python.getInstance()
+        py.getModule("lazycad_shim").callAttr("install")
+        val tmp = java.io.File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "smoke").apply { deleteRecursively(); mkdirs() }
+        val lines = py.getModule("lazycad_smoke").callAttr("lines", tmp.absolutePath).asList().map { it.toString() }
+        lines.forEach { android.util.Log.i("SomaSmoke", it) }
+        assertTrue(lines.size > 25)
+    }
+
     @Test fun somaImportsWithoutCadquery() {
         val soma = Python.getInstance().getModule("soma")
         assertTrue(soma.get("__version__").toString().isNotEmpty())
