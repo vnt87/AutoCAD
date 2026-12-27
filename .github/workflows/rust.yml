@@ -56,6 +56,14 @@ jobs:
           npm ci
           npm run build
 
+      # The viewer inside a shared page is part of the Python package and checked in. It must match its sources
+      - name: Shared page is up to date
+        if: runner.os == 'Linux'
+        working-directory: rust/viewer
+        run: |
+          npm run build:share
+          git diff --exit-code --stat -- ../../python/soma/data/share.js || { echo "Run npm run build:share in rust/viewer and commit python/soma/data/share.js"; exit 1; }
+
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
         run: |

@@ -53,6 +53,7 @@ sherpa-onnx, which ship as their package folders.
 | @xterm/xterm | 6.0.0 | MIT | https://github.com/xtermjs/xterm.js | yes |
 | @xterm/addon-fit, @xterm/addon-webgl | 0.11.0, 0.19.0 | MIT | https://github.com/xtermjs/xterm.js | yes |
 | three | 0.180.0 | MIT | https://github.com/mrdoob/three.js | yes |
+| @mujoco/mujoco (physics engine as WebAssembly, only in the Rust app and the Android app) | 4.2.0 | Apache-2.0 | https://github.com/google-deepmind/mujoco | yes |
 | three-mesh-bvh | 0.9.15 | MIT | https://github.com/gkjohnson/three-mesh-bvh | yes |
 | marked | 18.1.0 | MIT | https://github.com/markedjs/marked | yes |
 | mediabunny | 1.61.3 | MPL-2.0 | https://github.com/Vanilagy/mediabunny | yes (MPL-2.0 section 3.3) |
@@ -74,6 +75,9 @@ sherpa-onnx, which ship as their package folders.
 | zod | 4.6.7 | MIT | https://github.com/colinhacks/zod | yes |
 | web-tree-sitter, tree-sitter-bash | 0.26.13, 0.25.1 | MIT | https://github.com/tree-sitter/tree-sitter, https://github.com/tree-sitter/tree-sitter-bash | yes |
 | @silvia-odwyer/photon-node | 0.3.4 | Apache-2.0 | https://github.com/silvia-odwyer/photon | yes |
+
+A page made with `soma share` or "As a page to look at" contains SOMA's viewer with three.js and three-mesh-bvh. Each page carries
+its own notice with these licenses and the address of the source code.
 
 `dist/licenses` also holds the license texts of packages that npm installs as dependencies of the above but that are not
 needed at run time (for example the download helpers of dugite).
@@ -138,6 +142,7 @@ wheels bundle where relevant.
 | six | 1.17.0 | MIT | https://github.com/benjaminp/six | yes |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | https://github.com/pypa/packaging | yes |
 | pip (incl. vendored packages, certifi MPL-2.0) | 26.2.1 | MIT | https://github.com/pypa/pip | yes |
+| mujoco-core (physics engine, not on Intel Macs) | 4.2.0 | Apache-2.0 | https://github.com/google-deepmind/mujoco | yes |
 | multimethod | 1.12 | Apache-2.0 | https://github.com/coady/multimethod | yes |
 | runtype | 0.5.3 | MIT | https://github.com/erezsh/runtype | yes |
 | typing_extensions | 4.16.0 | PSF-2.0 | https://github.com/python/typing_extensions | yes |

@@ -43,6 +43,10 @@ Giao diện, tài liệu và bộ cài mang tên **LazyCAD**. Một số tên k�
 - Dựng bằng Python (`soma build`) và tự dựng lại mỗi khi mã thay đổi, hiển thị trong khung nhìn 3D với cây chi tiết
 - Bảng **Tham số** để chỉnh kích thước mà không cần sửa mã
 - Công cụ đo, mặt cắt, bung rời, đánh dấu để chỉ cho trợ lý biết chỗ cần sửa
+- **Chỉnh trực tiếp**: bấm vào một chi tiết để đổi kích thước của nó, kéo một mặt bằng tay nắm, ghim lời nhắn vào đúng chỗ cần sửa cho trợ lý, hoặc vẽ một hình lên mặt phẳng rồi khoét vào hay đắp thêm
+- **Chế tạo**: chọn máy in 3D của bạn, xem các chi tiết trên bàn in kèm những chỗ dễ hỏng, lưu 3MF có màu, danh sách chi tiết cần làm và cần mua, các bước lắp ráp bằng hình 3D, đường bao tỉ lệ 1:1 để in ra giấy
+- **Thử nghiệm**: mô hình có trọng lượng và ma sát, kéo các chi tiết và nghiêng mặt sàn. **Thử tải** bằng cách bấm chọn mặt, và kiểm tra xem mô hình có đứng vững không
+- Bắt đầu từ tệp STEP, FreeCAD, DXF, SVG hoặc tệp lưới, và chia sẻ mô hình thành một trang HTML duy nhất, mở được trong mọi trình duyệt kể cả khi không có mạng
 - Trình soạn mã tô màu Python, xem trước Markdown, PDF, DXF và terminal tích hợp
 - **LazyCAD AI**: trợ lý có sẵn (chạy qua `pi`), hỏi quyền trước khi làm việc, hoặc dùng trợ lý của bạn như Claude Code, Codex, OpenCode, Gemini CLI ngay trong terminal
 - Phân tích độ bền (FEM với CalculiX), hoạt cảnh, bản vẽ kỹ thuật, kỹ năng cho trợ lý, thành phần lắp ghép
@@ -72,7 +76,8 @@ Giao diện, tài liệu và bộ cài mang tên **LazyCAD**. Một số tên k�
 - **Camera tham chiếu:** lưới chia ba, dấu tâm, thước thăng bằng theo cảm biến và khung vuông 1:1 giúp chụp ảnh chính xác. Có thể chụp bằng nút âm lượng.
 - **Việc chạy trên máy chủ:** điện thoại chỉ gửi yêu cầu. Máy chủ dựng ([`python/soma/server.py`](python/soma/server.py), chạy trong container) tự viết mã, dựng và sửa lỗi cho tới khi xong, nên tắt màn hình hay chuyển sang ứng dụng khác cũng không làm gián đoạn. Xong việc, ứng dụng báo bằng thông báo.
 - **Xem 3D:** cùng mã three.js với bản máy tính, có **Mặt cắt** và **Bung rời**, kèm ảnh thu nhỏ của mô hình ngay trong cuộc trò chuyện.
-- **Lưu và xuất:** thiết kế, ảnh và các phiên bản được đồng bộ về máy chủ của bạn, xuất ra STEP, STL, 3MF, OBJ hoặc GLB.
+- **Chế tạo, thử nghiệm, thử tải:** danh sách chi tiết và các bước lắp ráp, mô hình trên mặt sàn có vật lý, và thử tải bằng cách chạm vào các mặt. Cần phiên bản mới của máy chủ dựng.
+- **Lưu, xuất và chia sẻ:** thiết kế, ảnh và các phiên bản được đồng bộ về máy chủ của bạn, xuất ra STEP, STL, 3MF, OBJ hoặc GLB. Cũng có thể chia sẻ thiết kế thành một trang để xem, dưới dạng tệp hoặc liên kết trên máy chủ của bạn mà bạn tắt được bất cứ lúc nào.
 
 Chưa có tệp APK dựng sẵn để tải về: bản dựng, máy chủ và cách cài nằm trong [`android/README.md`](android/README.md). Ứng dụng đã được thử trên một chiếc Pixel 10 thật và bản giả lập chạy trên Windows.
 

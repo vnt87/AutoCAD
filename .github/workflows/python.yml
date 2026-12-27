@@ -1,0 +1,55 @@
+# The tests of the soma library (python/tests) on the systems the desktop app ships for. android.yml runs them on Linux with
+# every change in python/, as part of the build server's checks.
+#
+# pull_request instead of pull_request_target: code from forks runs without secrets and with read access only.
+name: Python
+
+on:
+  pull_request:
+    paths:
+      - "python/**"
+      - "rust/viewer/src/physics.ts"
+      - ".github/workflows/python.yml"
+  push:
+    branches: [main]
+    paths:
+      - "python/**"
+      - "rust/viewer/src/physics.ts"
+      - ".github/workflows/python.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v7
+
+      - name: Python environment
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install -r python/requirements-base.txt
+          uv pip install -e python
+
+      - name: Tests
+        run: uv run --no-project python -m unittest discover -s python/tests -v
+
+      # What the viewer of the desktop app plays must be what `soma scene check` measures
+      - name: Physics in the viewer and in Python
+        run: |
+          mkdir -p "$RUNNER_TEMP/toy/scenes"
+          cp python/tests/models/rolling_toy.py "$RUNNER_TEMP/toy/model.py"
+          cp python/tests/models/scenes/rolling_toy.py "$RUNNER_TEMP/toy/scenes/roll.py"
+          uv run --no-project python -m soma scene build --project "$RUNNER_TEMP/toy"
+          PY=$(uv run --no-project python -c "import sys; print(sys.executable)")
+          cd rust/viewer && npm ci && node test/physics.mjs "$RUNNER_TEMP/toy" "$PY"

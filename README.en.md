@@ -45,6 +45,10 @@ The interface, the documents and the installers say **LazyCAD**. Some technical 
 - Builds with Python (`soma build`), rebuilds whenever the code changes, shows the result in the 3D viewer with a part tree
 - A **Parameters** panel to change dimensions without editing code
 - Measure, section, explode and markup tools to show the assistant what to fix
+- **Edit directly**: click a part and change its sizes, pull a face by its handle, pin a note to a spot for the assistant, or draw a shape on a face and cut it in or add it on
+- **Make**: choose your 3D printer, see the parts on its bed with the spots that may go wrong, save a colored 3MF, a list of parts to make and to buy, assembly steps in 3D, outlines at 1:1 on paper
+- **Try it**: the model with weight and friction, pull its parts and tilt the floor. A **stress test** by clicking faces, and "Does it stand?"
+- Start from a STEP, FreeCAD, DXF, SVG or mesh file, and share a model as one HTML page that opens offline in any browser
 - Code editor with Python highlighting, Markdown, PDF and DXF previews, and an integrated terminal
 - **LazyCAD AI**: the built-in assistant (runs through `pi`), asks permission before it works, or use your own agent such as Claude Code, Codex, OpenCode or Gemini CLI in the terminal
 - Strength analysis (FEM with CalculiX), animation, technical drawings, skills for the agent, assembled components
@@ -74,7 +78,8 @@ The interface, the documents and the installers say **LazyCAD**. Some technical 
 - **Reference camera:** a rule-of-thirds grid, a center mark, a sensor-based level and a 1:1 square frame help you take accurate photos. The volume keys take the picture.
 - **Jobs run on the server:** the phone only sends the request. The build server ([`python/soma/server.py`](python/soma/server.py), run in a container) writes the code, builds and fixes errors until it is done, so a sleeping screen or another app in front does not interrupt it. A notification tells you when it is finished.
 - **3D viewer:** the same three.js code as the desktop app, with **Section** and **Explode**, and a thumbnail of the model in the conversation.
-- **Save and export:** designs, photos and versions sync to your own server, and export to STEP, STL, 3MF, OBJ or GLB.
+- **Make, Try it, Stress:** parts and assembly steps, the model on a floor with physics, and a stress test by tapping faces. They need the current version of the build server.
+- **Save, export and share:** designs, photos and versions sync to your own server, and export to STEP, STL, 3MF, OBJ or GLB. A design can also be shared as a page to look at, as a file or as a link on your server that you can stop.
 
 There is no prebuilt APK to download: build, server and install steps are in [`android/README.md`](android/README.md). The app has been tried on a real Pixel 10 and a Windows emulator.
 
