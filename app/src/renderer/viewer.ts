@@ -57,11 +57,14 @@ export interface PickResult {
   cut?: boolean;
 }
 
+/** Asked at a press: does a tool take it? The hit is the first part under the pointer. */
+export type Grab = (e: PointerEvent, ray: THREE.Ray, hit: { partId: string; point: THREE.Vector3 } | null) => boolean;
+
 /** Schnittebene: sichtbar bleibt, was auf der Seite der Normalen liegt (n·p + c ≥ 0). */
 export interface SectionPlane { normal: number[]; constant: number }
 
 /** Angeklickte Fläche, an der sich der Schnitt ausrichten soll. `normal` zeigt aus dem Material heraus. */
-export interface PlaneHit { partId: string; name: string; faceId: number; surface: string; normal: number[]; point: number[] }
+export interface PlaneHit { partId: string; name: string; faceId: number; surface: string; normal: number[]; point: number[]; hit?: number[] }
 
 /**
  * Bauteil in Einbaulage, Grundlage der Explosionsansicht. `min`/`max`: Hüllquader. `axis`: nur Normteile, Einheitsvektor aus
@@ -169,13 +172,14 @@ export class Viewer {
   /** Hervorhebung unter dem Zeiger (Messen) und Markierungen der Messung. */
   private hover = new THREE.Group();
   private marks = new THREE.Group();
+  private faceMarks = new THREE.Group();
   private hoverKey = '';
   private lineMats = new Set<LineMaterial>();
   /** HTML-Ebene über dem Bild: Messpunkte und Beschriftung, bei jedem Zeichnen neu positioniert. */
   private overlay: HTMLElement;
   private overlayItems: { el: HTMLElement; at: THREE.Vector3 }[] = [];
   /** Beschriftungen eines Werkzeugs an Punkten im Raum (E82: Kraft und kleinster Wert einer Analyse), neben der Messung. */
-  private tagItems: { el: HTMLElement; at: THREE.Vector3 }[] = [];
+  private tagItems: { owner: string; el: HTMLElement; at: THREE.Vector3; width?: number }[] = [];
   /** Mitte und Radius aller Bauteile, für die Schnittebenen der Kamera. */
   private center = new THREE.Vector3();
   private radius = 1;
@@ -243,7 +247,7 @@ export class Viewer {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(80, -120, 200);
-    this.scene.add(sun, this.highlight, this.hover, this.marks, this.caps, this.trails, this.axes);
+    this.scene.add(sun, this.highlight, this.hover, this.marks, this.faceMarks, this.caps, this.trails, this.axes);
     this.overlay = document.createElement('div');
     this.overlay.className = 'v-overlay';
     container.appendChild(this.overlay);
@@ -256,7 +260,7 @@ export class Viewer {
     this.controls.addEventListener('start', () => { this.anim?.stop(); this.showPivot(true); });
     this.controls.addEventListener('end', () => this.showPivot(false, 350));
     // Vor OrbitControls (Einfangphase am Container): Welche Bewegung eine Taste startet, legt die Belegung fest
-    container.addEventListener('pointerdown', (e) => this.routeButton(e), true);
+    container.addEventListener('pointerdown', (e) => { if (!this.takeByHand(e)) this.routeButton(e); }, true);
     const pg = new THREE.BufferGeometry();
     pg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0], 3));
     this.pivot = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xe6e8eb, size: 11, sizeAttenuation: false, map: Viewer.dot(), transparent: true, alphaTest: 0.2, depthTest: false }));
@@ -602,7 +606,7 @@ export class Viewer {
 
   // ---- Kamera ---------------------------------------------------------------------------------------------------
 
-  private bounds(ids?: string[]): THREE.Box3 {
+  bounds(ids?: string[]): THREE.Box3 {
     const box = new THREE.Box3();
     for (const [id, p] of this.parts) {
       if (ids && !ids.includes(id)) continue;
@@ -748,6 +752,47 @@ export class Viewer {
     // Mittlere Taste: kein automatisches Blättern von Chromium
     if (e.button === 1) e.preventDefault();
   }
+
+  // ---- A part taken by hand (physics, rust/viewer/src/tryit.ts) ---------------------------------------------------
+
+  private grabs = new Map<string, Grab>();
+
+  /** Asked at every press with the left button or a finger. true: the press is taken, it neither turns the view nor selects. */
+  setGrab(fn: Grab | null, owner = ''): void { if (fn) this.grabs.set(owner, fn); else this.grabs.delete(owner); }
+
+  private takeByHand(e: PointerEvent): boolean {
+    if (!this.grabs.size || e.button !== 0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target !== this.renderer.domElement) return false;
+    if (this.mode !== 'select' || this.planePick) return false;
+    this.raycaster.ray.copy(this.rayAt(e.clientX, e.clientY));
+    const hit = this.firstHit(), part = hit && !hit.cut ? this.partOf(hit.object) : undefined;
+    const on = part && hit ? { partId: part.meta.partId, point: hit.point.clone() } : null;
+    if (![...this.grabs.values()].some((fn) => fn(e, this.raycaster.ray.clone(), on))) return false;
+    e.stopPropagation();
+    return true;
+  }
+
+  /** The line of sight through a point of the window. */
+  rayAt(clientX: number, clientY: number): THREE.Ray {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1), this.camera);
+    return this.raycaster.ray.clone();
+  }
+  /** Camera and pivot move along with something, nothing turns. */
+  shiftView(by: THREE.Vector3): void {
+    this.anim?.stop();
+    this.camera.position.add(by);
+    this.controls.target.add(by);
+    this.controls.update();
+    this.fitClip();
+    this.requestRender();
+  }
+  viewDirection(): THREE.Vector3 { return this.camera.getWorldDirection(new THREE.Vector3()); }
+  get modelCenter(): number[] { return this.center.toArray(); }
+  get modelIsHidden(): boolean { return this.modelHidden; }
+  get canvas(): HTMLCanvasElement { return this.renderer.domElement; }
+  /** After an own layer changed by itself. */
+  redraw(): void { this.requestRender(); }
 
   // ---- Ansichtswürfel und Drehpunkt -----------------------------------------------------------------------------
 
@@ -1184,6 +1229,37 @@ export class Viewer {
     this.requestRender();
   }
 
+  /** Faces in a color of their own, beside selection and measuring (what a stress test holds and loads). Empty: none. */
+  setFaceMarks(items: { partId: string; id: number; color: number; opacity: number }[]): void {
+    this.clearGroup(this.faceMarks);
+    for (const m of items) this.addEntity(this.faceMarks, m.partId, 'face', m.id, m.color, m.opacity, 0);
+    this.requestRender();
+  }
+  /** The triangles of one face at the place of its part, for a tool that moves it. The caller disposes of them. */
+  faceGeometry(partId: string, id: number): THREE.BufferGeometry | null {
+    const p = this.parts.get(partId);
+    const face = p?.meta.faces.find((f) => f.id === id), src = p?.meshes.find((m) => m.geometry.index);
+    return face?.triCount && src ? Viewer.faceTriangles(src, face).applyMatrix4(src.matrixWorld) : null;
+  }
+  private static faceTriangles(src: THREE.Mesh, face: { triStart: number; triCount: number }): THREE.BufferGeometry {
+    const pos = src.geometry.getAttribute('position'), idx = src.geometry.index!;
+    const tri = new Float32Array(face.triCount * 9);
+    for (let k = 0; k < face.triCount * 3; k++) {
+      const vi = idx.getX(face.triStart * 3 + k);
+      tri[k * 3] = pos.getX(vi); tri[k * 3 + 1] = pos.getY(vi); tri[k * 3 + 2] = pos.getZ(vi);
+    }
+    return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(tri, 3));
+  }
+  faceArea(partId: string, id: number): number { return this.parts.get(partId)?.meta.faces.find((f) => f.id === id)?.area ?? 0; }
+  /** Half the diagonal of the model: the size of arrows and marks that belong to it. */
+  get modelRadius(): number { return this.radius; }
+  /** Where a point of the model is in the window (for tests that click like a person). */
+  screenPoint(at: number[]): [number, number] | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const v = new THREE.Vector3(...(at as [number, number, number])).project(this.camera);
+    return v.z > 1 ? null : [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+  }
+
   private addOverlay(cls: string, text: string, at: number[]): void {
     const el = document.createElement('div');
     el.className = cls;
@@ -1213,15 +1289,7 @@ export class Viewer {
       const src = p.meshes.find((m) => m.geometry.index);
       if (!face || !face.triCount || !src) return;
       // Eigene, kompakte Dreiecke: So lässt sich die Hervorhebung freigeben, ohne die Daten des Bauteils anzufassen
-      const pos = src.geometry.getAttribute('position'), idx = src.geometry.index!;
-      const tri = new Float32Array(face.triCount * 9);
-      for (let k = 0; k < face.triCount * 3; k++) {
-        const vi = idx.getX(face.triStart * 3 + k);
-        tri[k * 3] = pos.getX(vi); tri[k * 3 + 1] = pos.getY(vi); tri[k * 3 + 2] = pos.getZ(vi);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(tri, 3));
-      const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
+      const o = new THREE.Mesh(Viewer.faceTriangles(src, face), new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide,
         clippingPlanes: this.clip }));
       o.renderOrder = 3;
       this.attach(o, src);
@@ -1287,11 +1355,13 @@ export class Viewer {
     }
   }
 
-  /** Beschriftungen an Punkten (mm) ins Bild setzen, null: keine. Die Elemente baut der Aufrufer, hier werden sie nur verschoben. */
-  setTags(items: { el: HTMLElement; at: number[] }[] | null): void {
-    for (const t of this.tagItems) t.el.remove();
-    this.tagItems = (items ?? []).map((t) => ({ el: t.el, at: new THREE.Vector3(...(t.at as [number, number, number])) }));
-    for (const t of this.tagItems) this.overlay.appendChild(t.el);
+  /** Beschriftungen an Punkten (mm) ins Bild setzen, null: keine. Die Elemente baut der Aufrufer, hier werden sie nur verschoben.
+   *  `owner`: every tool has tags of its own, setting them leaves those of the others alone. */
+  setTags(items: { el: HTMLElement; at: number[] }[] | null, owner = ''): void {
+    for (const t of this.tagItems) if (t.owner === owner) t.el.remove();
+    const own = (items ?? []).map((t) => ({ owner, el: t.el, at: new THREE.Vector3(...(t.at as [number, number, number])) }));
+    this.tagItems = [...this.tagItems.filter((t) => t.owner !== owner), ...own];
+    for (const t of own) this.overlay.appendChild(t.el);
     this.requestRender();
   }
 
@@ -1303,7 +1373,16 @@ export class Viewer {
       v.copy(it.at).project(this.camera);
       const off = v.z > 1 || v.x < -1.2 || v.x > 1.2 || v.y < -1.2 || v.y > 1.2;
       it.el.hidden = off;
-      if (!off) it.el.style.transform = `translate(${((v.x + 1) / 2) * w}px, ${((1 - v.y) / 2) * h}px)`;
+      if (off) continue;
+      const x = ((v.x + 1) / 2) * w;
+      it.el.style.transform = `translate(${x}px, ${((1 - v.y) / 2) * h}px)`;
+    }
+    // A label with no room to the right of its point goes to the left of it (class `left`, the tool's style decides how)
+    for (const t of this.tagItems) {
+      if (t.el.hidden) continue;
+      t.width ??= (t.el.firstElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+      v.copy(t.at).project(this.camera);
+      t.el.classList.toggle('left', ((v.x + 1) / 2) * w + t.width + 12 > w);
     }
   }
 
@@ -1611,7 +1690,7 @@ export class Viewer {
     n.fromArray(snapped).normalize();
     const point = face.center && face.surface === 'PLANE'
       ? new THREE.Vector3(...(face.center as [number, number, number])).applyMatrix4(part.group.matrixWorld) : hit.point;
-    return { partId: part.meta.partId, name: part.meta.name, faceId: face.id, surface: face.surface, normal: n.toArray(), point: point.toArray() };
+    return { partId: part.meta.partId, name: part.meta.name, faceId: face.id, surface: face.surface, normal: n.toArray(), point: point.toArray(), hit: hit.point.toArray() };
   }
 
   /** Dreiecke eines Bauteils in Weltkoordinaten (einmal berechnet, bis die Explosionsansicht das Bauteil verschiebt). */
@@ -2111,6 +2190,18 @@ export class Viewer {
 
   /** Eigene Objekte in der Szene (Ergebnisse). Sie werden geschnitten, wenn ihre Materialien `clipPlanes` nutzen. */
   addLayer(o: THREE.Object3D): void { this.scene.add(o); this.requestRender(); }
+  /** A layer that reaches beyond the model (the print bed): the camera's range covers it until the next load. */
+  extendBounds(min: [number, number, number], max: [number, number, number]): void {
+    const r = this.radius / Math.sqrt(3);
+    const box = new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    box.expandByPoint(this.center.clone().addScalar(r)).expandByPoint(this.center.clone().addScalar(-r));
+    box.getCenter(this.center);
+    this.radius = box.getSize(new THREE.Vector3()).length() / 2;
+    this.fitClip();
+    this.requestRender();
+  }
+  /** Back to the range of the model itself. */
+  resetBounds(): void { this.updateExtent(); this.fitClip(); this.requestRender(); }
   removeLayer(o: THREE.Object3D): void { this.scene.remove(o); this.requestRender(); }
   /** Die Liste der Schnittebenen (leer ohne Schnitt). Dieselbe Liste für alle Materialien, sie ändert sich an Ort und Stelle. */
   get clipPlanes(): THREE.Plane[] { return this.clip; }

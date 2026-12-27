@@ -41,6 +41,8 @@ study.force("Bracket", faces=">X", N=(0, 0, -49))      # total force on the face
 - Faces: `faces=` takes a CadQuery selector on the part in its place in the model (`">Z"`, `"<X"`, `"%CYLINDER"`,
   `">Z[-2]"`), or a list of them. `near=(x, y, z)` takes the face closest to a point, also within the selected faces.
   When the user clicked a spot, use its coordinates with `near=`.
+- `analyses/stress-test-N.py` come from the user: "New stress test" in the Analysis panel writes them from the clicked
+  faces. They are normal studies. If you change one, the app no longer opens it as a form: prefer a file of your own.
 - `study.fix(part, faces=..., axes="xyz")` holds the faces. `axes="z"` holds only in Z (a part resting on a table).
   Every body needs enough support against moving and turning, otherwise the command says what is still free.
 - `study.force(part, N=(fx, fy, fz), faces=...)`: total force in N. 1 kg weighs 9.81 N.

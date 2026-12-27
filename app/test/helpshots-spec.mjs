@@ -7,6 +7,9 @@
 // Je Markierung `sel` (ein Selektor oder mehrere, dann der gemeinsame Rahmen), `at` die Stelle der Nummer am Rahmen
 // (tl, t, tr, r, br, b, bl, l, c), `box` zeichnet den Rahmen gestrichelt mit (für Bereiche statt einzelner Knöpfe).
 
+/** Pictures of LazyCAD, the Rust app: taken by hand from its self tests (SOMA_SELFTEST_UI=make|try|stress|sketch), without numbers. */
+export const LAZYCAD = ['lazycad-make.png', 'lazycad-try.png', 'lazycad-stress.png', 'lazycad-edit.png'];
+
 export const SHOTS = [
   {
     file: 'window.png',

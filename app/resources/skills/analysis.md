@@ -45,6 +45,11 @@ accuracy of the threshold count as exactly at the threshold, not critical (a 45Â
 - Clearance is measured along the surface normal: a gap at an angle (a cone in a hole) reads larger than it is.
 - Overhang looks at the direction of the surface only. Bridges and small chamfers show as overhang, judge them with
   the skill for the process.
+- `soma analyze stability` is about the whole model, not its surface: it stands on its lowest points (z up), and the
+  output names the direction it tips to, the tilt in degrees and the push at the top that does it. Below 10 degrees it
+  counts as wobbly. `--load KG@X,Y,Z` adds what rests on it (a phone, a coat; repeat for several), `--density` the
+  material (g/cm3, default 1.24 for PLA). Hardware counts as steel, references do not count. Fix a model that tips by
+  widening the foot or moving weight over it, not by a note to the user. In the app: Analysis, "Does it stand?".
 - No loads here: stresses and deflection under load are `soma analyze fem` (skill for FEM).
 
 ## Feedback from the user

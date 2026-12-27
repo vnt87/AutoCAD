@@ -6,7 +6,7 @@ order: 9
 category: Way of working
 default: on-demand
 when: the user asks how to do something in the SOMA app, cannot find a button or panel, or asks what a part of the window does
-topics: The window; Start page; Tutorial; The agent; SOMA AI; Viewer; Tools; Mark up; Sidebar; Files and code; Saving and history; Export; Settings; When something goes wrong
+topics: The window; Start page; Tutorial; The agent; SOMA AI; Viewer; Tools; Mark up; Sidebar; Make, try and edit in LazyCAD; Files and code; Saving and history; Export; Settings; When something goes wrong
 ---
 # Using SOMA
 
@@ -278,6 +278,53 @@ For FEM, **Static shape** plays or pauses a four-second cycle between the undefo
 When the canvas is narrow, the analysis bar uses dropdowns for the result quantity and deformation scale, and icon buttons for playback and the load case. The controls flow into rows as needed. The **Close the analysis** button stays visible at the right end of the bar.
 
 A dot on Analysis, Animation or Drawings means the agent made something new you have not looked at yet.
+
+## Make, try and edit in LazyCAD
+
+These tools are in LazyCAD, the desktop app written in Rust. The Electron version of SOMA does not have them.
+
+### Make: printing and the build plan
+
+![The Make panel of LazyCAD](../help/lazycad-make.png)
+
+"Make" on the left has four tabs.
+
+- **Print**: choose your printer, or "Another printer ..." for your own bed and nozzle. "Prepare the print" turns the parts so that they stand well, lays them out on the bed and marks what may go wrong: thin walls, overhangs, parts that may tip over or do not fit. The model itself stays as it is. "Save 3MF" writes the plate with the colors of the parts for your slicer.
+- **Checks**, on the same tab: what the model promises, for example a smallest wall or the gap between lid and box, measured on the finished shape. Ask the agent for the checks that matter to you.
+- **Parts** and **Buy**: what to make, with quantity, size and weight, and what to buy. Flat parts can be saved as an outline at 1:1 to print on paper, or as DXF or SVG for a laser cutter. Print on paper at 100 %, and measure the 100 mm line on the sheet before you cut.
+- **Steps**: the assembly step by step, each one in 3D with the new parts in color. Without instructions from the agent the order is a suggestion from what touches what. The whole plan can be saved as a PDF.
+
+### Try it: the model with weight and friction
+
+![Try it](../help/lazycad-try.png)
+
+"Try it" on the left puts the model on a floor. Pull a part with the mouse, tilt the floor, pause, or start again. Without a description the model moves in one piece. "Ask the agent to describe it" makes wheels turn and doors open, with buttons for actions such as a push. It is an estimate: test the real thing before you rely on it.
+
+### Stress test
+
+![A stress test by clicking](../help/lazycad-stress.png)
+
+Analysis, "New stress test": click the faces that hold the part, click the faces that carry the load, type how much (kg, N or lb), choose the material, then "Run the test". The colors show where the part is weakest, the report says with which safety and how far it bends. "Does it stand?" says how far the model can be tilted or pushed before it falls over. Both are for a load that rests, not for knocks, wear or heat.
+
+### Sizes and handles on a part
+
+Click a part: the card shows the parameters that belong to it, change one and the model rebuilds. Where a flat face follows a parameter there is a handle on it, pull it to change the size. A model that builds slowly shows "Find sizes" first.
+
+### Change: a note on a spot
+
+"Change" in the bar of the viewer: click a spot or draw a circle around it, write what should change and send it. The agent gets the part, the face and the place in the code. The pin stays until you remove it.
+
+### Edit by hand
+
+![Drawing on a face](../help/lazycad-edit.png)
+
+"Edit" in the bar of the viewer (the pen): click a flat face, the view turns to it. Draw a rectangle or a circle by pulling, or an outline of lines and arcs point by point; click its first point to close it. Then type the exact sizes. X and Y count from the middle of the face, the orange cross. "Cut in" takes the shape away to a depth or through the whole part, "Add on" puts it on the part. Violet shows what will change, "Apply" does it.
+
+Edits stay apart from the code (`edits.json`). Open "Edit" again to see them, switch one off or delete it. When the face of an edit is gone after a change, the edit is left out and the list says so. Ask the agent to write your edits into the code when they should become part of the model for good.
+
+### Share a model to look at
+
+"Export", "As a page to look at ..." writes one HTML file with the 3D model and the build plan. It opens in any current browser, also without a connection, and cannot change anything. The source code is only in it when you switch that on below the entry. Whoever has the file can pass it on.
 
 ## Drawings
 

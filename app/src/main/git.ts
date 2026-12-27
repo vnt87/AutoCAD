@@ -29,6 +29,7 @@ const APP_CACHES = ['.soma/geometry', '.soma/anim', '.soma/results', '.soma/draw
 const NOT_OUTPUT = ['--', '.', ':(exclude)output', ...APP_CACHES.map((p) => `:(exclude)${p}`)];
 /** Was die Vorlage in der .gitignore hat (resources/template/.gitignore), für ältere Projekte in .git/info/exclude. */
 const APP_IGNORES = ['.soma/model.glb', '.soma/model.map.json', '.soma/build.json', '.soma/zip-info.json', '.soma/feedback/',
+  '.soma/checks.json', '.soma/print.*', '.soma/stability.json', '.soma/plan.json', '.soma/scenes/', '.soma/param-map.json', '.soma/pins.json', '.soma/edit-draft.json', 'output/*.html',
   ...APP_CACHES.map((p) => `${p}/`)];
 const HASH = /^[0-9a-f]{7,40}$/;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -22,6 +22,8 @@ if (git('rev-parse', '--is-shallow-repository').trim() === 'true') throw new Err
 
 const norm = (t) => t.replace(/\r\n?/g, '\n');
 const files = new Set(git('log', '--all', '--format=', '--name-only', '--', `${DIR}/*.md`).split('\n').filter((f) => f.endsWith('.md')));
+// a new skill that is not committed yet
+for (const f of fs.readdirSync(path.join(REPO, DIR))) if (f.endsWith('.md')) files.add(`${DIR}/${f}`);
 const out = {};
 for (const file of [...files].sort()) {
   const id = path.basename(file, '.md');

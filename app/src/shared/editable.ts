@@ -31,7 +31,7 @@ export function fileOpBlockReason(rel: string, op: 'create' | 'rename' | 'delete
   if (/^\.(soma|git)(\/|$)/i.test(p)) return 'Internal data of the app and of Git.';
   if (op !== 'create' && /^model\.py$/i.test(p)) return 'model.py is the fixed entry point of the model.';
   if (op === 'rename' && /^(inputs|parts)$/i.test(p)) return 'The agent looks for this folder by its name.';
-  if (op === 'rename' && /^parameters\.json$/i.test(p)) return 'The app and soma build look for this file by its name.';
+  if (op === 'rename' && /^(parameters|edits)\.json$/i.test(p)) return 'The app and soma build look for this file by its name.';
   return null;
 }
 
@@ -44,7 +44,7 @@ export function affectsBuild(rel: string): boolean {
   const p = rel.replace(/\\/g, '/');
   if (affectsAnimation(p)) return false;
   // components/: other models inside this one, with their inputs and parameter values (components.py)
-  return /\.py$/i.test(p) || /^(inputs|components)\//i.test(p) || /^parameters\.json$/i.test(p);
+  return /\.py$/i.test(p) || /^(inputs|components)\//i.test(p) || /^(parameters|edits)\.json$/i.test(p);
 }
 
 /** Eine Animationsdatei (E58): Ihre Änderung baut die Animation neu, nicht das Modell. */

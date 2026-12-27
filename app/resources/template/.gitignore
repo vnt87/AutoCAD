@@ -12,6 +12,15 @@ __pycache__/
 .soma/build.json
 .soma/zip-info.json
 .soma/feedback/
+.soma/checks.json
+.soma/print.*
+.soma/stability.json
+.soma/plan.json
+.soma/scenes/
+.soma/param-map.json
+.soma/pins.json
+.soma/edit-draft.json
+output/*.html
 .soma/geometry/
 
 # Pictures and videos from soma render, built animations, analysis results and drawing previews (regenerated from the code)

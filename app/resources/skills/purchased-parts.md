@@ -100,6 +100,8 @@ into a comment, and say in the reply which values are approximate.
 
 - A STEP file: `import_step("inputs/motor.step")`, or `import_assembly(...)` when it has several bodies. Check the
   bounding box and the origin, STEP files often have theirs in a corner: move the part deliberately.
+- Only a drawing or a mesh: `import_sketch("inputs/bracket.dxf")` (DXF, SVG) and `import_mesh("inputs/motor.stl")`
+  (STL, 3MF, OBJ). STL and OBJ have no unit: compare one known dimension, then pass `scale=`.
 - Add purchased parts with `role="hardware"` (opaque, in the model's STEP file, not in `soma export --all`), in a group
   such as `group="Purchased"`. Use `role="reference"` only for things the user already has and that stay as they are
   (a board they bring, the wall it mounts to).

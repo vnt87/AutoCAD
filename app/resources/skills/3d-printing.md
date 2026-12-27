@@ -80,6 +80,18 @@ round the corners of large flat parts. TPU: flexible, thicker walls, no press fi
 
 ## Checks before you finish
 
+Write the limits that matter into `model.py` and measure them on the finished shape with `soma check`:
+
+```python
+from soma import check
+check.min_wall("Body", {{min_wall}})
+check.clearance("Lid", "Body", {{clearance}})
+check.size("Body", max=({{bed_x}}, {{bed_y}}, {{bed_z}}))
+```
+
+`soma print` turns the parts for printing, lays them out on the bed and names thin walls, overhangs and wobbly parts
+(`--bed {{bed_x}} {{bed_y}} {{bed_z}} --nozzle {{nozzle}}`). In the app the user does the same in the Make panel. For a closer look at one part:
+
 Rotate a copy of each part into print orientation (bed at Z = 0), then:
 
 ```python

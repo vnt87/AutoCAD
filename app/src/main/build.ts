@@ -386,7 +386,7 @@ export function runSoma(args: string[], cwd: string, timeoutMs = 120000, onStart
 
 // ---- Stand des letzten Builds ---------------------------------------------------------------------------------------
 
-/** Neuester Änderungszeitpunkt von Einstiegspunkt, parts/, inputs/ und parameters.json (Quelltext des Modells). */
+/** Neuester Änderungszeitpunkt von Einstiegspunkt, parts/, inputs/, parameters.json und edits.json (Quelltext des Modells). */
 export function newestSourceMtime(dir: string): number {
   let newest = 0;
   const walk = (d: string, depth: number) => {
@@ -401,7 +401,7 @@ export function newestSourceMtime(dir: string): number {
     }
   };
   for (const top of ['parts', 'inputs', 'components']) walk(path.join(dir, top), 0);
-  for (const f of fs.readdirSync(dir)) if (f.endsWith('.py') || f === 'parameters.json') try { newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* weg */ }
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.py') || f === 'parameters.json' || f === 'edits.json') try { newest = Math.max(newest, fs.statSync(path.join(dir, f)).mtimeMs); } catch { /* weg */ }
   return newest;
 }
 
