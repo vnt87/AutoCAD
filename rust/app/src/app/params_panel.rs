@@ -53,7 +53,7 @@ pub struct ParamsUi {
     /// The file is there but unreadable: nothing is written then (never overwrite silently).
     file_error: Option<String>,
     open: Option<String>,
-    choice_open: Option<String>,
+    pub(super) choice_open: Option<String>,
     collapsed: HashSet<String>,
     info: bool,
     inputs: HashMap<String, Entity<InputState>>,
@@ -128,7 +128,7 @@ impl SomaApp {
     // ---- State ------------------------------------------------------------------------------------------------------
 
     /// Takes in what changed on disk: the list of the last build, the values of the person.
-    fn params_reload(&mut self) {
+    pub(super) fn params_reload(&mut self) {
         let Some(dir) = self.model.as_ref().map(|m| m.dir.clone()) else {
             self.params = ParamsUi::default();
             return;
@@ -154,7 +154,7 @@ impl SomaApp {
         self.params.file_error = u.error;
     }
 
-    fn params_defs(&self) -> Vec<ParamDef> {
+    pub(super) fn params_defs(&self) -> Vec<ParamDef> {
         self.params.tracker.params.clone().unwrap_or_default()
     }
 
@@ -169,7 +169,7 @@ impl SomaApp {
     }
 
     /// The value of the person if it fits the parameter (a value in the file that does not is ignored, as `soma build` does).
-    fn params_user_value(&self, p: &ParamDef) -> Option<ParamValue> {
+    pub(super) fn params_user_value(&self, p: &ParamDef) -> Option<ParamValue> {
         self.params
             .values
             .iter()
@@ -178,7 +178,7 @@ impl SomaApp {
             .filter(|v| usable(p, v))
     }
 
-    fn params_current(&self, p: &ParamDef) -> ParamValue {
+    pub(super) fn params_current(&self, p: &ParamDef) -> ParamValue {
         self.params_user_value(p)
             .unwrap_or_else(|| p.default.clone())
     }
@@ -232,7 +232,12 @@ impl SomaApp {
     }
 
     /// Takes a value. Equal to the value in the code: the entry goes, and the parameter follows the code again.
-    fn params_commit(&mut self, name: &str, v: Option<ParamValue>, cx: &mut Context<Self>) {
+    pub(super) fn params_commit(
+        &mut self,
+        name: &str,
+        v: Option<ParamValue>,
+        cx: &mut Context<Self>,
+    ) {
         self.params.pending = None;
         let Some(p) = self.params_def(name) else {
             return;
@@ -478,7 +483,7 @@ impl SomaApp {
     }
 
     /// Text for the agent's input field (E11); the agent column opens so it can be seen.
-    fn params_to_agent(&mut self, text: String, cx: &mut Context<Self>) {
+    pub(super) fn params_to_agent(&mut self, text: String, cx: &mut Context<Self>) {
         self.pending_insert = Some(text);
         self.agent_open = true;
         cx.notify();
@@ -487,7 +492,12 @@ impl SomaApp {
     // ---- Fields ---------------------------------------------------------------------------------------------------------
 
     /// The field of a parameter, made when it is first needed. It shows the current value unless the person is typing in it.
-    fn params_sync_input(&mut self, p: &ParamDef, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn params_sync_input(
+        &mut self,
+        p: &ParamDef,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let text = self.params_field_text(p);
         let input = match self.params.inputs.get(&p.name) {
             Some(i) => i.clone(),
@@ -1111,7 +1121,7 @@ impl SomaApp {
     }
 
     /// The value box: a number or text field with its unit, a switch, or the current choice.
-    fn params_control(
+    pub(super) fn params_control(
         &mut self,
         p: &ParamDef,
         v: &ParamValue,
@@ -1278,7 +1288,12 @@ impl SomaApp {
     }
 
     /// The options of a choice, under its row.
-    fn params_choices(&self, p: &ParamDef, v: &ParamValue, cx: &mut Context<Self>) -> gpui::Div {
+    pub(super) fn params_choices(
+        &self,
+        p: &ParamDef,
+        v: &ParamValue,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let mut box_ = div().flex().flex_col().px(px(8.)).pb(px(8.));
         for (i, (value, label)) in p
             .options

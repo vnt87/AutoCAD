@@ -22,6 +22,8 @@ pub enum Side {
     Files,
     Analysis,
     Anim,
+    Try,
+    Make,
     Skills,
     Components,
 }
@@ -100,6 +102,26 @@ fn small_ibtn(id: impl Into<gpui::ElementId>, name: &str) -> Stateful<gpui::Div>
         .child(icon(name, 15.))
 }
 
+/// The width of the agent column when it shares `room` with the 3D view: it gives way before the view gets too small to work in.
+fn agent_width(room: f32) -> f32 {
+    const VIEW: f32 = 320.;
+    const LEAST: f32 = 300.;
+    (room - VIEW).clamp(LEAST, AGENT_W)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_agent_column_gives_way_to_the_view() {
+        assert_eq!(agent_width(1200.), AGENT_W);
+        assert_eq!(agent_width(AGENT_W + 320.), AGENT_W);
+        assert_eq!(agent_width(660.), 340.);
+        assert_eq!(agent_width(488.), 300.);
+    }
+}
+
 impl SomaApp {
     /// The 3D view is on screen: its area is shown (a narrow window shows one area at a time) and nothing is drawn over it.
     pub(super) fn viewer_shown(&self, window: &Window) -> bool {
@@ -132,6 +154,7 @@ impl SomaApp {
         if self.side == Some(Side::Anim) {
             self.anim_refresh();
         }
+        self.make_opened();
         cx.notify();
     }
 
@@ -193,20 +216,29 @@ impl SomaApp {
             .into_any_element()
     }
 
-    pub(super) fn top_bar(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// It is also the window's title bar (titlebar.rs): its controls are wrapped in `control`, the rest moves the window. What
+    /// does not fit a narrow window is left out (`Fit`).
+    pub(super) fn top_bar(&mut self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        use super::titlebar::control;
         let has_model = self.model.is_some();
+        let (left, right) = super::titlebar::insets(window);
+        let fit = super::titlebar::Fit::of(window);
         let mut bar = div()
             .h(px(TOP_H))
             .flex_none()
             .flex()
             .items_center()
-            .gap(px(10.))
-            .pr(px(12.))
+            .gap(px(if fit.auto { 10. } else { 5. }))
+            .pl(px(left))
+            .pr(px(12. + right))
+            .relative()
+            .overflow_hidden()
             .bg(c(S1))
             .border_b_1()
             .border_color(c(LINE))
+            .children(self.title_drag_area(window, cx))
             .child(super::tour::track("topbar"))
-            .child(
+            .child(control(
                 div()
                     .id("home")
                     .w(px(RAIL_W))
@@ -222,7 +254,7 @@ impl SomaApp {
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.show_start_page(window, cx)
                     })),
-            );
+            ));
         let Some(m) = &self.model else {
             return bar
                 .child(
@@ -232,7 +264,7 @@ impl SomaApp {
                         .child(crate::i18n::tr("LazyCAD")),
                 )
                 .child(div().flex_1())
-                .child(self.appearance_switches(cx))
+                .child(control(self.appearance_switches(cx)))
                 .into_any_element();
         };
         // Save state: a message of the last few seconds wins, then unsaved changes, else when the newest version was made
@@ -259,6 +291,7 @@ impl SomaApp {
             .flex()
             .items_center()
             .gap(px(7.))
+            .min_w_0()
             .max_w(px(420.))
             .text_size(px(12.))
             .text_color(c(TX2))
@@ -269,43 +302,49 @@ impl SomaApp {
                     .rounded_full()
                     .bg(c(state_dot)),
             )
-            .child(div().truncate().child(state_text));
+            .when(fit.all || self.status_shown, |d| {
+                d.child(div().truncate().child(state_text))
+            });
         bar = bar
             .child(
-                div()
-                    .id("docname")
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(30.))
-                    .px(px(8.))
-                    .ml(px(-8.))
-                    .rounded(px(6.))
-                    .cursor_pointer()
-                    .text_color(c(TX2))
-                    .when(self.menu == Some(TopMenu::Doc), |d| d.bg(c(S3)))
-                    .hover(|d| d.bg(c(S3)))
-                    .child(
-                        div()
-                            .max_w(px(280.))
-                            .truncate()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(c(TX))
-                            .child(m.name.clone()),
-                    )
-                    .child(icon("down", 14.))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.menu = (this.menu != Some(TopMenu::Doc)).then_some(TopMenu::Doc);
-                        cx.notify();
-                    })),
+                div().min_w(px(40.)).occlude().child(
+                    div()
+                        .id("docname")
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .h(px(30.))
+                        .px(px(8.))
+                        .ml(px(-8.))
+                        .rounded(px(6.))
+                        .cursor_pointer()
+                        .text_color(c(TX2))
+                        .when(self.menu == Some(TopMenu::Doc), |d| d.bg(c(S3)))
+                        .hover(|d| d.bg(c(S3)))
+                        .child(
+                            div()
+                                .max_w(px(280.))
+                                .truncate()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(c(TX))
+                                .child(m.name.clone()),
+                        )
+                        .child(icon("down", 14.))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.menu = (this.menu != Some(TopMenu::Doc)).then_some(TopMenu::Doc);
+                            cx.notify();
+                        })),
+                ),
             )
-            .child(save_state)
-            .children(self.problems_badge(cx))
+            .when(fit.auto, |d| d.child(save_state))
+            .children(self.problems_badge(cx).map(control))
             .child(div().flex_1());
 
         // The build pill with Cancel / Build now and its menu (project_ops.rs)
-        bar = bar.child(self.build_pill(cx)).child(div().flex_1());
+        bar = bar
+            .child(control(self.build_pill(fit, cx)))
+            .child(div().flex_1());
 
         // Column switches: sidebar, code, agent
         let toggles = div()
@@ -347,7 +386,11 @@ impl SomaApp {
                     },
                 )),
             );
-        bar = bar.child(toggles).child(self.appearance_switches(cx));
+        bar = bar
+            .when(fit.columns, |d| d.child(control(toggles)))
+            .when(fit.switches, |d| {
+                d.child(control(self.appearance_switches(cx)))
+            });
 
         let btn = |id: &'static str| {
             div()
@@ -366,26 +409,29 @@ impl SomaApp {
                 .hover(|d| d.bg(c(S3)))
         };
         bar = bar
-            .child(
-                btn("import")
-                    .child(icon("import", 15.))
-                    .child(crate::i18n::tr("Import"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.import_clicked(window, cx)
-                    })),
-            )
-            .child(
-                btn("export")
-                    .when(self.menu == Some(TopMenu::Export), |d| d.bg(c(S3)))
-                    .child(icon("export", 15.))
-                    .child(crate::i18n::tr("Export"))
-                    .child(icon("down", 13.))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.menu = (this.menu != Some(TopMenu::Export)).then_some(TopMenu::Export);
-                        cx.notify();
-                    })),
-            )
-            .child(
+            .when(fit.files, |d| {
+                d.child(control(
+                    btn("import")
+                        .child(icon("import", 15.))
+                        .when(fit.words, |d| d.child(crate::i18n::tr("Import")))
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.import_clicked(window, cx)
+                        })),
+                ))
+                .child(control(
+                    btn("export")
+                        .when(self.menu == Some(TopMenu::Export), |d| d.bg(c(S3)))
+                        .child(icon("export", 15.))
+                        .when(fit.words, |d| d.child(crate::i18n::tr("Export")))
+                        .child(icon("down", 13.))
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.menu =
+                                (this.menu != Some(TopMenu::Export)).then_some(TopMenu::Export);
+                            cx.notify();
+                        })),
+                ))
+            })
+            .child(control(
                 div()
                     .id("save")
                     .flex_none()
@@ -402,17 +448,19 @@ impl SomaApp {
                     .cursor_pointer()
                     .hover(|d| d.bg(c(0xf5a84f)))
                     .child(crate::i18n::tr("Save"))
-                    .child(
-                        div()
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(c(0x5a3a12))
-                            .child(SAVE_KEYS),
-                    )
+                    .when(fit.all, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(c(0x5a3a12))
+                                .child(SAVE_KEYS),
+                        )
+                    })
                     .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                         this.save_model_clicked(false, window, cx)
                     })),
-            );
+            ));
         let _ = has_model;
         bar.into_any_element()
     }
@@ -506,6 +554,28 @@ impl SomaApp {
                 )
                 .on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Anim, cx)),
+                ),
+            )
+            .child(
+                item(
+                    "r-try",
+                    "tryit",
+                    crate::i18n::tr("Try it"),
+                    on_side(Side::Try, self),
+                )
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Try, cx)),
+                ),
+            )
+            .child(
+                item(
+                    "r-make",
+                    "make",
+                    crate::i18n::tr("Make"),
+                    on_side(Side::Make, self),
+                )
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.toggle_side(Side::Make, cx)),
                 ),
             )
             .child(
@@ -629,6 +699,8 @@ impl SomaApp {
             Side::Files => self.tree_side(window, cx),
             Side::Params => self.params_panel(window, cx),
             Side::Analysis => self.analysis_panel(cx),
+            Side::Make => self.make_panel(window, cx),
+            Side::Try => self.try_panel(cx),
             Side::Anim => div()
                 .size_full()
                 .flex()
@@ -886,8 +958,16 @@ impl SomaApp {
     /// The agent column: the LazyCAD AI chat of the open model.
     fn agent_column(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let chat = self.agent_area(window, cx);
+        let mut taken = RAIL_W;
+        if self.side.is_some() {
+            taken += SIDE_W;
+        }
+        if self.code_open && self.model.is_some() {
+            taken += EDITOR_W;
+        }
+        let width = agent_width(f32::from(window.viewport_size().width) - taken);
         div()
-            .w(px(AGENT_W))
+            .w(px(width))
             .flex_none()
             .h_full()
             .bg(c(S1))
@@ -900,7 +980,9 @@ impl SomaApp {
     }
 
     /// Drop-down of the top bar, drawn over everything with a backdrop that closes it.
-    fn menu_overlay(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn menu_overlay(&mut self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (left, right) = super::titlebar::insets(window);
+        let fit = super::titlebar::Fit::of(window);
         let menu = self.menu?;
         let entry = |id: gpui::ElementId, label: &str| {
             div()
@@ -931,7 +1013,7 @@ impl SomaApp {
         match menu {
             TopMenu::Doc => {
                 panel = panel
-                    .left(px(RAIL_W))
+                    .left(px(left + RAIL_W))
                     .child(
                         entry("m-new".into(), crate::i18n::tr("New model")).on_click(cx.listener(
                             |this, _: &ClickEvent, window, cx| {
@@ -964,6 +1046,24 @@ impl SomaApp {
                         ),
                     )
                     .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
+                    .when(!fit.files, |d| {
+                        d.child(
+                            entry("m-import".into(), crate::i18n::tr("Import")).on_click(
+                                cx.listener(|this, _: &ClickEvent, window, cx| {
+                                    this.menu = None;
+                                    this.import_clicked(window, cx)
+                                }),
+                            ),
+                        )
+                        .child(
+                            entry("m-export".into(), crate::i18n::tr("Export")).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.menu = Some(TopMenu::Export);
+                                    cx.notify();
+                                }),
+                            ),
+                        )
+                    })
                     .child(
                         entry("m-saveas".into(), crate::i18n::tr("Save as ...")).on_click(
                             cx.listener(|this, _: &ClickEvent, window, cx| {
@@ -1003,7 +1103,19 @@ impl SomaApp {
                 }
             }
             TopMenu::Export => {
-                panel = self.export_menu(panel.right(px(130.)), cx);
+                // taller than a small window: it scrolls
+                let room = window.viewport_size().height - px(TOP_H + 24.);
+                let menu = self.export_menu(div().flex().flex_col(), cx);
+                panel = panel
+                    .right(px(right + if fit.all { 130. } else { 96. }))
+                    .w(px(340.))
+                    .child(
+                        div()
+                            .id("export-scroll")
+                            .max_h(room)
+                            .overflow_y_scroll()
+                            .child(menu),
+                    );
             }
             TopMenu::Files => {
                 panel = self.files_dialog(panel.left(px(RAIL_W + 40.)), cx);
@@ -1027,7 +1139,7 @@ impl SomaApp {
 
     /// The whole window body below the top bar (the non-compact layout).
     pub(super) fn body(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let top = self.top_bar(cx);
+        let top = self.top_bar(window, cx);
         if (self.model.is_none() || self.keys.show_start)
             && !self.settings_open
             && self.page.is_none()
@@ -1135,8 +1247,12 @@ impl SomaApp {
     }
 
     /// The overlay drawn over the window (drop-down menus).
-    pub(super) fn overlays(&mut self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.menu_overlay(cx)
+    pub(super) fn overlays(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.menu_overlay(window, cx)
     }
 }
 

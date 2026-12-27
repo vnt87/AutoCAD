@@ -29,6 +29,8 @@ pub struct FilesUi {
     /// One part to export instead of all parts (set from the parts shown in the menu).
     pub export_part: Option<String>,
     pub busy: bool,
+    /// The shared page gets the source code of the model as well. Off again with every start of the app.
+    pub share_source: bool,
     /// Progress of the development self test of this module (`selftest_files`).
     pub selftest: u8,
     pub dialog: Option<FilesDialog>,
@@ -122,7 +124,14 @@ pub fn import_report(r: &ImportResult) -> String {
             );
         } else if any(&[".stl", ".3mf", ".amf", ".obj"]) {
             lines.push(
-                crate::i18n::tr("Mesh files show in the viewer but have no CAD geometry.").into(),
+                crate::i18n::tr("Mesh file: the agent can bring it in with import_mesh().").into(),
+            );
+        } else if any(&[".dxf", ".svg"]) {
+            lines.push(
+                crate::i18n::tr(
+                    "Drawing: the agent can bring its outlines in with import_sketch().",
+                )
+                .into(),
             );
         } else {
             lines.push(crate::i18n::tr("The agent can now use them in the script.").into());
@@ -652,7 +661,7 @@ impl SomaApp {
                         .child(sub.to_string()),
                 )
         };
-        let mut p = panel.w(px(340.));
+        let mut p = panel;
         // scope: all parts, or one of the parts of the model
         let part = self.files.export_part.clone();
         let mut scope_row = div()
@@ -779,18 +788,55 @@ impl SomaApp {
             let mut row = div().px(px(12.)).py(px(3.)).flex().flex_wrap().gap(px(6.));
             for (fi, (fmt, label, _tip)) in formats.iter().enumerate() {
                 let (fmt, label, sc) = (*fmt, *label, scope.clone());
-                row = row.child(chip(("exp-fmt", gi * 10 + fi), label, false).on_click(
-                    cx.listener(move |this, _: &ClickEvent, window, cx| {
-                        this.export_format(fmt, label, sc.clone(), window, cx)
-                    }),
-                ));
+                row = row.child(
+                    chip(("exp-fmt", gi * 10 + fi), crate::i18n::tr(label), false).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            this.export_format(fmt, label, sc.clone(), window, cx)
+                        }),
+                    ),
+                );
             }
-            p = p.child(head(title)).child(row);
+            p = p.child(head(crate::i18n::tr(title))).child(row);
         }
         p = p
             .child(note(
                 crate::i18n::tr("One part: choose the location. All parts: choose a folder, each part becomes its own file. Reference and purchased parts are not included in \u{201c}All parts\u{201d}."),
             ))
+            .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
+            .child(head(crate::i18n::tr("SHARE")))
+            .child(
+                entry(
+                    "exp-share",
+                    crate::i18n::tr("As a page to look at ..."),
+                    crate::i18n::tr("One HTML file with the 3D model and the build plan. Opens in any browser, also offline, and cannot be edited."),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.menu = None;
+                    let Some(m) = &this.model else { return };
+                    let what = soma_core::plan::Paper::Page {
+                        title: m.name.clone(),
+                        source: this.files.share_source,
+                    };
+                    this.plan_save(what, window, cx)
+                })),
+            )
+            .child(
+                div().px(px(12.)).py(px(3.)).flex().child(
+                    chip(
+                        "exp-share-source",
+                        if self.files.share_source {
+                            crate::i18n::tr("Source code: included")
+                        } else {
+                            crate::i18n::tr("Source code: not included")
+                        },
+                        self.files.share_source,
+                    )
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.files.share_source = !this.files.share_source;
+                        cx.notify();
+                    })),
+                ),
+            )
             .child(div().h(px(1.)).my(px(4.)).bg(c(LINE2)))
             .child(head(crate::i18n::tr("WHOLE MODEL")))
             .child(

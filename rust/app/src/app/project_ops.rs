@@ -888,7 +888,11 @@ impl SomaApp {
 
     /// The pill: a dot for the state, what happened, and the number of parts. Cancel while building, Build now when the
     /// code changed with auto build off. A click on the label opens its menu.
-    pub(super) fn build_pill(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn build_pill(
+        &mut self,
+        fit: super::titlebar::Fit,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let installing = self.building && self.start_ui.installing.load(Ordering::Relaxed);
         let stale = self.start_ui.stale && !self.building;
         let (dot, label, detail) = if installing {
@@ -994,7 +998,7 @@ impl SomaApp {
                             .font_weight(FontWeight::MEDIUM)
                             .child(label),
                     )
-                    .when(!detail.is_empty(), |d| {
+                    .when(fit.numbers && !detail.is_empty(), |d| {
                         d.child(div().text_size(px(13.)).text_color(c(TX2)).child(detail))
                     })
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -1035,39 +1039,46 @@ impl SomaApp {
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.build(cx))),
                 )
             })
-            .child(div().w(px(1.)).h(px(16.)).bg(c(LINE2)))
-            .child(
-                div()
-                    .id("build-auto")
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .h(px(28.))
-                    .pl(px(10.))
-                    .pr(px(12.))
-                    .rounded_r(px(15.))
-                    .cursor_pointer()
-                    .text_size(px(13.))
-                    .text_color(c(TX2))
-                    .hover(|d| d.bg(c(S3)).text_color(c(TX)))
-                    .tooltip(super::start_ui::tip(if auto {
-                        crate::i18n::tr(
-                            "Builds automatically when the code changes. Click to turn off.",
-                        )
-                    } else {
-                        crate::i18n::tr("Auto build is off. Click to turn on.")
-                    }))
-                    .child(icon("refresh", 14.))
-                    .child(if auto {
-                        crate::i18n::tr("Auto on")
-                    } else {
-                        crate::i18n::tr("Auto off")
-                    })
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        let on = !this.auto_build;
-                        this.set_auto_build(on, cx)
-                    })),
-            )
+            .when(fit.auto, |d| {
+                d.child(div().w(px(1.)).h(px(16.)).bg(c(LINE2))).child(
+                    div()
+                        .id("build-auto")
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .h(px(28.))
+                        .pl(px(10.))
+                        .pr(px(12.))
+                        .rounded_r(px(15.))
+                        .cursor_pointer()
+                        .text_size(px(13.))
+                        .text_color(c(TX2))
+                        .hover(|d| d.bg(c(S3)).text_color(c(TX)))
+                        .tooltip(super::start_ui::tip(if auto {
+                            crate::i18n::tr(
+                                "Builds automatically when the code changes. Click to turn off.",
+                            )
+                        } else {
+                            crate::i18n::tr("Auto build is off. Click to turn on.")
+                        }))
+                        .child(icon("refresh", 14.))
+                        .when(fit.words, |d| {
+                            d.child(if auto {
+                                crate::i18n::tr("Auto on")
+                            } else {
+                                crate::i18n::tr("Auto off")
+                            })
+                        })
+                        // without the words the colour says it
+                        .when(!fit.words && auto, |d| {
+                            d.text_color(c(crate::theme::ACC_TX))
+                        })
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            let on = !this.auto_build;
+                            this.set_auto_build(on, cx)
+                        })),
+                )
+            })
             .into_any_element()
     }
 

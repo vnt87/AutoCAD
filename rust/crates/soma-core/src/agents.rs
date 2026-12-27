@@ -76,36 +76,40 @@ fn registry_path(key: &str) -> Option<String> {
 /// detection and the terminals then agree with a new terminal window. Call before any thread starts. No-op off Windows.
 pub fn refresh_path() {
     #[cfg(windows)]
-    {
-        let current = std::env::var("PATH").unwrap_or_default();
-        let mut dirs: Vec<String> = current
-            .split(';')
-            .filter(|d| !d.is_empty())
-            .map(String::from)
-            .collect();
-        let known = |dirs: &[String], d: &str| {
-            dirs.iter().any(|x| {
-                x.trim_end_matches('\\')
-                    .eq_ignore_ascii_case(d.trim_end_matches('\\'))
-            })
-        };
-        let mut changed = false;
-        for key in [
-            "HKCU\\Environment",
-            "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
-        ] {
-            for d in registry_path(key).unwrap_or_default().split(';') {
-                if !d.is_empty() && !known(&dirs, d) {
-                    dirs.push(d.to_string());
-                    changed = true;
-                }
+    if let Some(path) = refreshed_path(&std::env::var("PATH").unwrap_or_default()) {
+        // SAFETY: documented to run before any thread starts.
+        unsafe { std::env::set_var("PATH", path) };
+    }
+}
+
+/// `current` with the registry's folders it lacks at the end, None when it has them all. Apart from `refresh_path` so that the
+/// test does not change the PATH of the whole test process: tests running at the same time would lose `git`.
+#[cfg(windows)]
+fn refreshed_path(current: &str) -> Option<String> {
+    let mut dirs: Vec<String> = current
+        .split(';')
+        .filter(|d| !d.is_empty())
+        .map(String::from)
+        .collect();
+    let known = |dirs: &[String], d: &str| {
+        dirs.iter().any(|x| {
+            x.trim_end_matches('\\')
+                .eq_ignore_ascii_case(d.trim_end_matches('\\'))
+        })
+    };
+    let mut changed = false;
+    for key in [
+        "HKCU\\Environment",
+        "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment",
+    ] {
+        for d in registry_path(key).unwrap_or_default().split(';') {
+            if !d.is_empty() && !known(&dirs, d) {
+                dirs.push(d.to_string());
+                changed = true;
             }
         }
-        if changed {
-            // SAFETY: documented to run before any thread starts.
-            unsafe { std::env::set_var("PATH", dirs.join(";")) };
-        }
     }
+    changed.then(|| dirs.join(";"))
 }
 
 /// Is `command` on the PATH (`where` on Windows, `which` elsewhere)?
@@ -147,10 +151,8 @@ mod tests {
     #[test]
     fn refresh_path_adds_the_registry_folders_a_stale_process_lacks() {
         // a process that started with a bare PATH, like a program launched before the agents were installed
-        // SAFETY: the only test that touches PATH.
-        unsafe { std::env::set_var("PATH", r"C:\Windows\System32") };
-        refresh_path();
-        let path = std::env::var("PATH").unwrap();
+        let path = refreshed_path(r"C:\Windows\System32").unwrap();
+        assert_eq!(refreshed_path(&path), None); // nothing left to add
         assert!(path.contains(r"C:\Windows\System32"));
         assert!(
             path.split(';').count() > 3,

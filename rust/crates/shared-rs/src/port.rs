@@ -159,7 +159,9 @@ pub fn file_op_block_reason(rel: String, op: String) -> Result<Option<String>, S
     if op == "rename" && (p.eq_ignore_ascii_case("inputs") || p.eq_ignore_ascii_case("parts")) {
         return m("The agent looks for this folder by its name.");
     }
-    if op == "rename" && p.eq_ignore_ascii_case("parameters.json") {
+    if op == "rename"
+        && (p.eq_ignore_ascii_case("parameters.json") || p.eq_ignore_ascii_case("edits.json"))
+    {
         return m("The app and soma build look for this file by its name.");
     }
     Ok(None)
@@ -186,7 +188,8 @@ pub fn affects_build(rel: String) -> Result<bool, String> {
     Ok(ends_py(&p)
         || starts_ci(&p, "inputs/")
         || starts_ci(&p, "components/")
-        || p.eq_ignore_ascii_case("parameters.json"))
+        || p.eq_ignore_ascii_case("parameters.json")
+        || p.eq_ignore_ascii_case("edits.json"))
 }
 
 /// Port of `affectsAnimation` (`app/src/shared/editable.ts:51`).

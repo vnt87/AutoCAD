@@ -61,12 +61,21 @@ pub const APP_CACHES: [&str; 7] = [
     ".soma/help",
     "renders",
 ];
-const APP_IGNORE_FILES: [&str; 5] = [
+const APP_IGNORE_FILES: [&str; 14] = [
     ".soma/model.glb",
     ".soma/model.map.json",
     ".soma/build.json",
     ".soma/zip-info.json",
     ".soma/feedback/",
+    ".soma/checks.json",
+    ".soma/print.*",
+    ".soma/stability.json",
+    ".soma/plan.json",
+    ".soma/scenes/",
+    ".soma/param-map.json",
+    ".soma/pins.json",
+    ".soma/edit-draft.json",
+    "output/*.html",
 ];
 
 fn is_hash(h: &str) -> bool {

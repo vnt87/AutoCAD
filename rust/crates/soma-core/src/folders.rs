@@ -37,6 +37,14 @@ results/
 drawings/
 env/
 help/
+checks.json
+print.*
+stability.json
+plan.json
+scenes/
+param-map.json
+edit-draft.json
+pins.json
 ";
 
 const FOLDER_GIT: &str = "## Version history (git)

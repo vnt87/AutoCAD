@@ -46,7 +46,11 @@ impl SomaApp {
             .child(text)
     }
 
-    pub(super) fn selection_body(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn selection_body(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let s = self
             .floating
             .state("selection")
@@ -54,11 +58,13 @@ impl SomaApp {
             .unwrap_or(Value::Null);
         let code = Self::code_peek(&s["peek"]);
         let no_code = s["code"]["disabled"].as_bool().unwrap_or(true);
+        let sizes = self.direct_card(&str_of(&s["name"]), window, cx);
         div()
             .flex()
             .flex_col()
             .gap_2()
             .child(Self::card_line(str_of(&s["info"]), TX2, 12.))
+            .children(sizes)
             .children(code)
             .child(
                 div()

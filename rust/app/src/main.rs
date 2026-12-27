@@ -47,6 +47,7 @@ fn main() {
             cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(app::titlebar::options()),
                     show: !headless,
                     focus: !headless,
                     ..Default::default()

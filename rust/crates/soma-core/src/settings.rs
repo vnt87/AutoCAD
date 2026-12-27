@@ -25,6 +25,7 @@ pub fn default_settings() -> Value {
         "ai": { "askWeb": true },
         "external": { "allow": true },
         "appearance": { "theme": "dark", "language": "en" },
+        "print": { "printer": "a1-mini", "custom": null, "keepOrientation": false, "paper": "A4" },
     })
 }
 
@@ -130,6 +131,20 @@ fn sections() -> Vec<(&'static str, Vec<(&'static str, Check)>)> {
                 }),
                 ("language", |v| {
                     matches!(v.as_str(), Some("en") | Some("vi"))
+                }),
+            ],
+        ),
+        // The Make panel (printing.rs): the chosen printer, and the one the person described themselves
+        (
+            "print",
+            vec![
+                ("printer", |v| is_text(v, 40, false)),
+                ("custom", |v| {
+                    v.is_null() || crate::printing::valid_custom(v)
+                }),
+                ("keepOrientation", is_bool),
+                ("paper", |v| {
+                    matches!(v.as_str(), Some("A4") | Some("Letter"))
                 }),
             ],
         ),

@@ -252,3 +252,96 @@ The Phase 0 spike (NATIVE-VIEWER.md section 4, ADR-010) passed on Windows (RTX 4
 ## I-045: Phases 1 to 3 of the native viewer (2026-12-15)
 
 Done and looked at on screen (Windows, debug build): view and navigation, picking and selection, structure tree, section with cap, simple explode, measure with the real service, markup with PNG, tool dock. Simplified or missing: the explode analysis and its steps, markup text and editing, section rim picking and the cap note, animation playback and results colouring (done and seen on screen; results show no load-case markers and hide the edges while deformed, the animation highlight set is ignored), the drawing link (seen for a linear dimension; section and detail views not seen), video player (Windows only, Media Foundation: H.264 MP4 seen playing, stepping and ending; VP9 and other systems not decoded, no audio, no volume), `soma render` through the native `capture` (iso still, animation at a time and a result with legend seen; video and contact sheets not run), light theme and release build not looked at. Details and the next step: `rust/NATIVE-VIEWER-LOG.md`. Phase 4 needs the user's decision.
+
+## I-046: The physics spike for "Try it" (2026-12-27, ADR-011, ROADMAP-2.0 Stage 0)
+
+`@mujoco/mujoco` 4.2.0 (single-threaded, 6.1 MB `.wasm`) with three.js: 10 moving bodies (a cart on two hinged axles, an inline convex mesh, six boxes), pushed to and fro for 12 s with a physics step of 2 ms. The pass criterion was: stable, at least 30 fps on the Pixel 10.
+
+| Host | fps | Physics per frame | Engine start | Stable |
+|---|---|---|---|---|
+| WebView2 159 through `lb-wry` 0.53.3 and a custom protocol, as `viewer.rs` does it (Windows, RTX 4070 Ti SUPER) | 143 | 0.26 ms | 95 ms | yes |
+| Android System WebView 144 (emulator, Android 16, software rendering) | 35 | 4.7 ms | 784 ms | yes |
+| Pixel 10 | not measured: the phone was not connected | | | |
+
+- **The physics is right**, the same numbers in Node, WebView2 and Android: the cart rolls 197 mm on a push of 0.1 N for 0.5 s with 0.2 % wheel slip, a pendulum's period is within 0.001 % of theory, and dropped cubes of 5 mm, 50 mm and 1 m come to rest at the default step.
+- **Contacts are soft:** a resting body sinks 0.11 mm into the floor, whatever its size. That is 2 % of a 5 mm part, so stiffer contacts are worth a try in Stage 4 for very small parts.
+- **The file type of the `.wasm` does not matter** when the page fetches it and passes the bytes as `wasmBinary`. `viewer.rs` and Android's asset loader need no change for that. esbuild needs `--external:node:*` and a `--define:import.meta.url` for the package.
+- The README of the package calls the bindings a work in progress and Windows support experimental (that is about building them). Nothing of that showed here.
+- Not tried: collision shapes from CoACD, a gear coupling, dragging with the mouse, macOS and Linux.
+- The sources and the test APK (`lazycad-physics-test.apk`, shows its result on the screen) are in `rust/target/physics-spike/`, not in Git.
+
+## I-047: Stage 1 of 2.0, the Make panel (2026-12-27)
+
+Done on the desktop and looked at in light, dark, English and Vietnamese (Windows, debug build) with four of the five reference models in `python/tests/models/`; the phone stand only ran through the Python tests. PrusaSlicer 2.9.8 reads and slices the plates of the box and the toy (parts closed, sizes right); whether a slicer **shows** the colors was not looked at.
+
+- The findings and check results come from Python and are English in the Vietnamese interface too.
+- Marks of parts that stand close together cover each other's text; the one under the mouse comes to the front.
+- Per-part walls and infill in the 3MF are not written: no slicer was seen to read them.
+- With `SOMA_VIEWER=native` the panel works, the bed is not shown (ADR-011).
+
+Found on the way, both older than this work:
+- `refresh_path_adds_the_registry_folders_a_stale_process_lacks` changed the PATH of the whole test process, so Git tests running at that moment failed at random. Fixed (`agents::refreshed_path`).
+- Electron suites on this PC: `params` fails in about half of the runs ("Back to 40 mm": a second build still runs when the test looks), with and without this work. `versions` always stops at `git remote-https`: the test expects a number from `$?`, PowerShell prints `True`. Not fixed, `app/` is the reference.
+
+## I-048: Stages 2 and 3 of 2.0 and the title bar (2026-12-27)
+
+Done on the desktop and looked at in light, dark, English and Vietnamese (Windows, debug build).
+
+- **Stress test:** a cantilever set up by clicking gives 6.05 MPa against 5.89 MPa by hand and 1.119 mm against 1.121 mm.
+- **Build plan:** the PDF, the warnings and the texts of `soma plan` are English in the Vietnamese interface too; the panel itself is translated.
+- **The suggested order is a guess from what touches what.** It does not know whether a hand or a screwdriver still gets there. The panel and the PDF say so.
+- A part that only moved counts as changed for the steps that use it, on purpose: "20 mm from the edge" may be wrong then. Moving a whole model reports every step.
+- The save dialogs (PDF, outline) were not clicked through; the self test calls the same function with a fixed target.
+- **Title bar:** macOS (its own buttons stay, the bar begins 74 px further right) and Linux (the frame of the window manager stays) were never looked at.
+- Three windows started in the same instant: one said "The viewer could not start on this system." once. Probably the first start of WebView2 with a new data folder; not seen when they start a few seconds apart, not looked into.
+
+## I-049: Stage 4 of 2.0, "Try it" (2026-12-27)
+
+Done on the desktop, looked at in dark and light, English and Vietnamese (Windows, debug build, 144 frames per second).
+
+- **Checked against formulas** (`python/tests/test_scene.py`): cubes of 5, 50 and 1000 mm come to rest, the period of a pendulum is within 0.5 %, a block tips and slides at its calculated angles, gears keep their ratio, a pushed plate goes as far as it should, a toy rolls without slipping.
+- **The viewer and Python play the same scene alike:** `rust/viewer/test/physics.mjs` finds 0.0000 mm of difference for the two reference scenes (`python/tests/models/scenes/`).
+- Collision shapes: at most 3 % more volume than the part for the reference models. Freely curved parts come out as a coarse staircase, at most 32 pieces and 6 s per part.
+- The notes and errors of `soma scene` are English in the Vietnamese interface.
+- The friction of a joint nobody described is a guess (plain plastic bearing). A model that rolls well in reality may stop earlier here, or later.
+- Intel Macs: no `mujoco-core`, so `soma scene check` says that it cannot run; the app plays scenes there (not tested).
+
+## I-050: Stage 5 of 2.0, direct editing and import (2026-12-27)
+
+Done on the desktop, looked at in dark and light, English and Vietnamese (Windows, debug build).
+
+- **Checked:** a handle pulled 10 mm with real pointer events moves the face 10 mm (`SOMA_SELFTEST_UI=direct`, the length of a box goes from 80 to 100 mm because both ends move). DXF, SVG and mesh volumes match the formula or the original part (`python/tests/test_direct.py`).
+- Which parameter belongs to which part is found by running the model up to twice per parameter. Up to 20 s in total that happens when a part is picked, a slower model asks first. Every build starts it again.
+- A handle needs the same number of faces in the same order with both other values. A size that changes the number of faces has a field but no handle. Round faces (a hole's radius) have no handle.
+- One face has one handle: when several parameters move it, the one that changes the fewest parts wins.
+- SVG: texts, gradients and clip paths are not read (texts are reported). Sizes of `<style>` sheets are ignored, only the shapes count. DXF: the unit of the file counts, without one it is mm.
+- `import_mesh` stops at 20,000 triangles unless the limit is raised. `soma cadquery export` refuses a model with `import_sketch` or `import_mesh`: they need soma.
+- Pins are kept in `.soma/pins.json`, not in Git and not in the versions.
+- In a narrow window the pin mode and the handles were not looked at. Between 800 and 980 px the agent column now gives way (420 down to 300 px) so that the 3D view keeps room for the tools.
+
+## I-051: Stage 6 of 2.0, the tools on the phone (2026-12-27)
+
+Printer choice, build plan, checks, stress test, "Does it stand?" and "Try it" in LazyCAD Mobile. Each was used by tapping in the
+Android emulator (box with lid, rolling toy), not on a real phone yet.
+
+- **The build server has to be updated** for the tools to show up. With an older one the app hides them (looked at with a server that announces only `params` and `print`); Make still shows when a design has saved check results.
+- The phone's model is one `model.py`. There is no `make/plan.py` and no `scenes/*.py`, so the plan is the suggested one and "Try it" the plain one: touching parts move as one body, nothing turns.
+- The container has no CalculiX. The built-in solver is enough for tests by tapping (one part, or parts that count as glued where they touch).
+- A stress result is large (7 MB for the box) and was cut off on the way to the emulator. Answers above 64 KB are now sent compressed (1.8 MB), and the server waits longer before it closes the connection.
+- The stress test took 17 s on the PC. The home server is slower; the app waits up to 10 minutes.
+- The app is English only, as before.
+
+## I-052: Stage 7 of 2.0, edit by hand and sharing (2026-12-27)
+
+Drawing on a face (`rust/viewer/src/sketch.ts`, `python/soma/edits.py`) and a page to look at (`rust/viewer/src/share.ts`,
+`python/soma/share.py`), looked at on Windows in dark and light, English and Vietnamese, and links on the phone in the emulator.
+
+- **Checked:** drawing a circle and a rectangle, cutting and switching off with real pointer events (`SOMA_SELFTEST_UI=sketch`). A cut survives a changed size, and is reported and left out when its face is gone (`python/tests/test_edits.py`). The shared page opens from the disk with the network cut off, and through the server's sandbox (Edge). A link that was taken back answers 404 (`test_share.py`).
+- Edits work on flat faces only. The face is found again by its number when the part still has as many faces, then by its place, then when only one face looks that way. Otherwise the edit is left out: it is never guessed.
+- One edit is a cut or an addition of one depth. No fillets, no dimensions between shapes, no undo beside switching off and deleting. Whoever needs more asks the agent.
+- Edits are not part of `soma cadquery export`. The export says so.
+- Outlines of lines and arcs are tested in Python, but nobody has drawn one in the window yet. In a narrow window the tool and "Try it" fit (420, 640 and 820 px).
+- The shared page contains the viewer (GPL): the notice with the address of its source is in the page. The model in it belongs to who made it.
+- **Not seen on a real phone:** the browser of the emulator shows no WebGL at all (a plain red square stays empty as well), so the 3D view of a shared page still has to be opened once on the Pixel 10. The plan beside it was readable there.
+- A link reaches only who can reach the server: behind Tailscale that is the own devices. Links need the new version of the build server with `--data-dir`.
+- Making a link on the desktop has no button, only `soma share --server` with the token in `SOMA_SERVER_TOKEN`: the desktop app knows no server.

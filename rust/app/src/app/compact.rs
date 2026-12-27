@@ -87,6 +87,7 @@ impl SomaApp {
                 if s == Side::Anim {
                     self.anim_refresh();
                 }
+                self.make_opened();
             }
         }
         cx.notify();
@@ -106,7 +107,7 @@ impl SomaApp {
                 .size_full()
                 .flex()
                 .flex_col()
-                .child(self.top_bar(cx))
+                .child(self.top_bar(window, cx))
                 .child(div().flex_1().min_h_0().child(self.start_page(cx)))
                 .into_any_element();
         }
@@ -183,7 +184,7 @@ impl SomaApp {
             .size_full()
             .flex()
             .flex_col()
-            .child(self.top_bar(cx))
+            .child(self.top_bar(window, cx))
             // Explicit width: the shown areas size themselves to 100%, and a stretch-sized wrapper
             // leaves that percentage indefinite (the same collapse as the desktop agent column, I-041).
             .child(
@@ -201,11 +202,13 @@ impl SomaApp {
     /// The More tab: a row of chips, the chosen area below.
     fn more_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let cur = self.more_current();
-        let items: [(&'static str, More); 9] = [
+        let items: [(&'static str, More); 11] = [
             (crate::i18n::tr("Files"), More::Side(Side::Files)),
             (crate::i18n::tr("Code"), More::Code),
             (crate::i18n::tr("Animations"), More::Side(Side::Anim)),
             (crate::i18n::tr("Analysis"), More::Side(Side::Analysis)),
+            (crate::i18n::tr("Try it"), More::Side(Side::Try)),
+            (crate::i18n::tr("Make"), More::Side(Side::Make)),
             (crate::i18n::tr("Components"), More::Side(Side::Components)),
             (crate::i18n::tr("Skills"), More::Side(Side::Skills)),
             (crate::i18n::tr("Drawings"), More::Drawings),
@@ -287,7 +290,7 @@ enum Step {
 static LAST_RENDER: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
 static TICKS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
-const STEPS: [Step; 16] = [
+const STEPS: [Step; 18] = [
     Step::Resize(600.),
     Step::Tab(TAB_MODEL),
     Step::Tab(TAB_AGENT),
@@ -297,6 +300,8 @@ const STEPS: [Step; 16] = [
     Step::More(More::Code),
     Step::More(More::Side(Side::Anim)),
     Step::More(More::Side(Side::Analysis)),
+    Step::More(More::Side(Side::Try)),
+    Step::More(More::Side(Side::Make)),
     Step::More(More::Side(Side::Components)),
     Step::More(More::Side(Side::Skills)),
     Step::More(More::Drawings),

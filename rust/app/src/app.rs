@@ -28,14 +28,17 @@ mod external_cmds;
 mod shortcuts;
 mod videos;
 pub use external_cmds::headless_start;
+mod direct_ui;
 mod filetree_ops;
 mod floating;
 mod floating_cards;
 mod help_images;
 mod import;
+mod make_panel;
 mod panels;
 mod params_panel;
 mod pdf_view;
+mod plan_panel;
 mod project_ops;
 mod render_job;
 mod selftest_aichat;
@@ -43,11 +46,15 @@ mod selftest_history;
 mod selftest_tree;
 mod settings_pages;
 mod shell;
+mod sketch_ui;
 mod skills_lib;
 mod skills_panel;
 mod start_selftest;
 mod start_ui;
+mod stress_panel;
+pub mod titlebar;
 mod tour;
+mod try_panel;
 mod viewer_ext;
 mod viewer_tools;
 pub use viewer_tools::ToggleTree;
@@ -202,6 +209,18 @@ pub struct SomaApp {
     files: import::FilesUi,
     /// The Analysis panel's and the animation player's own state (analysis_panel.rs, anim_panel.rs).
     ana: analysis_panel::AnaUi,
+    /// The Make panel's own state (make_panel.rs).
+    make: make_panel::MakeUi,
+    /// The stress test by clicking and "Does it stand?" (stress_panel.rs).
+    stress: stress_panel::StressUi,
+    /// The build plan: the tabs Parts, Buy and Steps of the Make panel (plan_panel.rs).
+    plan: plan_panel::PlanUi,
+    /// The model with physics (try_panel.rs).
+    tryit: try_panel::TryUi,
+    direct: direct_ui::DirectUi,
+    sketch: sketch_ui::SketchUi,
+    /// The mouse went down in the empty part of the top bar (titlebar.rs, not on Windows).
+    title_drag: bool,
     anim_ui: anim_panel::AnimUi,
     /// The chat composer's pictures and effort (composer.rs) and the Settings window's state (settings_pages.rs).
     composer: composer::ComposerUi,
@@ -286,6 +305,13 @@ impl SomaApp {
             params: Default::default(),
             files: Default::default(),
             ana: Default::default(),
+            make: Default::default(),
+            stress: Default::default(),
+            plan: Default::default(),
+            tryit: Default::default(),
+            direct: Default::default(),
+            sketch: Default::default(),
+            title_drag: false,
             anim_ui: Default::default(),
             composer: Default::default(),
             settings_ui: Default::default(),
@@ -373,6 +399,12 @@ impl SomaApp {
         self.selftest_files(cx);
         self.compact_selftest(cx);
         self.history_selftest(cx);
+        self.make_selftest_tick(cx);
+        self.stress_tick(cx);
+        self.plan_tick(cx);
+        self.try_tick(cx);
+        self.direct_tick(cx);
+        self.sketch_tick(cx);
         self.agent_selftest_tick(cx);
         if self.model.is_some() && self.code_open && self.code_view == shell::CodeView::Drawings {
             self.drawings_sync(cx);
@@ -427,6 +459,8 @@ impl SomaApp {
                     }
                 }
                 viewer::ViewerEvent::Loaded { parts, size } => {
+                    self.direct.loaded();
+                    self.sketch.loaded();
                     if let Some(m) = &self.model {
                         let name = m.name.clone();
                         v.send(cx, &viewer::ViewerMessage::Title(name));
@@ -441,7 +475,7 @@ impl SomaApp {
                     .into();
                     self.parts = parts.into_iter().map(|p| (p, true)).collect();
                     // Development self test: exercise the tools and ask for the viewer's state
-                    if self.selftest_log.is_some() {
+                    if self.selftest_log.is_some() && !make_panel::selftesting() {
                         if let Some(first) = self.parts.first().map(|p| p.0.clone()) {
                             v.send(
                                 cx,
@@ -493,10 +527,11 @@ impl SomaApp {
                 }
                 viewer::ViewerEvent::Pick(Some(name)) => {
                     self.tools_on_pick(&name);
+                    self.direct.picked(Some(name.clone()));
                     self.status = crate::tf!("Selected: {}", name).into();
                     cx.notify();
                 }
-                viewer::ViewerEvent::Pick(None) => {}
+                viewer::ViewerEvent::Pick(None) => self.direct.picked(None),
                 // "Send order to agent" of the explode card: put the text into the chat input
                 viewer::ViewerEvent::Insert(text) => {
                     self.pending_insert = Some(text);
@@ -2288,9 +2323,12 @@ impl Render for SomaApp {
         } else {
             self.body(window, cx)
         };
-        let overlay = self.overlays(cx);
+        let overlay = self.overlays(window, cx);
         let viewer_shown = self.viewer_shown(window);
         let floating = self.floating_layer(window, viewer_shown, cx);
+        let start_over = self.start_overlay(cx);
+        let boot_over = self.boot_overlay();
+        let buttons = self.window_buttons(start_over.is_some() || boot_over.is_some(), window, cx);
         div()
             .id("root")
             // a key context at the root: a binding like "!Terminal" (shortcuts.rs) needs at least one context in the stack
@@ -2379,8 +2417,9 @@ impl Render for SomaApp {
             .children(tour_frame)
             .children(overlay)
             .children(floating)
-            .children(self.start_overlay(cx))
-            .children(self.boot_overlay())
+            .children(start_over)
+            .children(boot_over)
+            .children(buttons)
     }
 }
 

@@ -528,7 +528,7 @@ impl SomaApp {
             let body = match id {
                 "section" => self.section_body(window, cx),
                 "measure" => self.measure_body(cx),
-                "selection" => self.selection_body(cx),
+                "selection" => self.selection_body(window, cx),
                 "error" => self.error_body(cx),
                 "preview" => self.preview_body(cx),
                 "fileview" => self.fileview_body(cx),

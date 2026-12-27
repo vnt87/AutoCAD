@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const VIEWER_JS: &str = include_str!("../../viewer/dist/viewer.js");
+/// The physics engine of "Try it" (MuJoCo), packed by rust/viewer/scripts/pack-mujoco.mjs. The page asks for it when it is needed.
+const MUJOCO: &[u8] = include_bytes!("../../viewer/dist/mujoco.wasm.gz");
 const INDEX: &str = "<!doctype html><meta charset=utf-8><title>LazyCAD viewer</title><body><script src=\"/viewer.js\"></script></body>";
 
 /// Windows (WebView2) maps a custom protocol to `http://<name>.localhost`, elsewhere it is `<name>://localhost`.
@@ -290,6 +292,8 @@ pub fn serve_in(
             "text/javascript",
             VIEWER_JS.as_bytes().to_vec(),
         ),
+        // no Content-Encoding: the page unpacks it itself
+        "/mujoco.wasm.gz" => respond(StatusCode::OK, "application/gzip", MUJOCO.to_vec()),
         p if p.starts_with("/model/") => {
             let rel = p.trim_start_matches("/model/").replace("%20", " ");
             let file = project

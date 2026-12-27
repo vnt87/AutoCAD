@@ -23,6 +23,8 @@ enum Showing {
     Version(String),
     /// A STEP, FreeCAD or mesh file of the project: its path and its cache key.
     File { rel: String, key: String },
+    /// The plate of the Make panel on the printer's bed (make_panel.rs), in this folder below the model's previews.
+    Plate { rel: String },
 }
 
 struct ExtState {
@@ -179,6 +181,11 @@ impl SomaApp {
                 json!({"file": rel, "key": key}),
                 viewer::preview_url(&format!("files/{key}/model.map.json")),
             ),
+            // no source to measure: the plate is a mesh, its map says so
+            Showing::Plate { rel } => (
+                json!({"file": "print.3mf", "key": rel}),
+                viewer::preview_url(&format!("{rel}/print.map.json")),
+            ),
         }
     }
 
@@ -290,6 +297,14 @@ impl SomaApp {
                     )),
                 )
             }
+            (Showing::Plate { .. }, Some(_)) => (
+                None,
+                Some(json!({
+                    "title": crate::i18n::tr("On the print bed"),
+                    "sub": crate::i18n::tr("The parts as they would be printed. Your model is unchanged."),
+                    "hint": crate::i18n::tr("Builds of your model wait until you go back."),
+                })),
+            ),
             _ => (None, None),
         };
         self.ext_send(
@@ -378,6 +393,11 @@ impl SomaApp {
                     this.ext_open_code(&file, line, window, cx)
                 });
             }
+            "stress_pick" => self.stress_picked(msg, cx),
+            "stress_end" => self.stress_pick_ended(cx),
+            "plan_end" => self.plan_look_ended(cx),
+            "try_state" => self.try_state(msg, cx),
+            "try_end" => self.try_ended(cx),
             "render_done" => self.render_done(msg),
             "capture_done" => self.capture_done(msg),
             "back_to_model" => self.viewer_back_to_model(cx),
@@ -403,7 +423,10 @@ impl SomaApp {
                 }
             }
             other => {
-                if !self.tools_op(other, msg, cx) {
+                if !self.direct_op(msg, cx)
+                    && !self.sketch_op(msg, cx)
+                    && !self.tools_op(other, msg, cx)
+                {
                     self.say(crate::tf!("Viewer: unknown request {}", other), cx)
                 }
             }
@@ -550,6 +573,34 @@ impl SomaApp {
             crate::i18n::tr("Preview of an older version. Your current work stays unchanged."),
             cx,
         );
+    }
+
+    /// The plate of the Make panel in place of the model. `bed` is the viewer's message (`Plate::bed_message`).
+    pub(super) fn show_plate(&mut self, rel: String, bed: Value, cx: &mut Context<Self>) {
+        {
+            let mut st = state();
+            st.job += 1; // a preview that is still loading is no longer wanted
+            st.loading = false;
+            st.showing = Showing::Plate { rel };
+        }
+        if let Some(v) = &self.viewer {
+            v.set_preview_root(self.ext_previews_dir());
+        }
+        let (source, map_url) = self.ext_source();
+        self.ext_send(cx, viewer::ViewerMessage::Source { source, map_url });
+        self.ext_send(cx, viewer::ViewerMessage::Raw(bed));
+        self.ext_banners(cx);
+        self.ext_build_error(cx);
+    }
+
+    /// Whether the viewer shows the plate right now.
+    pub(super) fn plate_shown(&self) -> bool {
+        matches!(state().showing, Showing::Plate { .. })
+    }
+
+    /// The previews folder of the open model (the plate lives there too).
+    pub(super) fn make_previews_dir(&self) -> Option<PathBuf> {
+        self.ext_previews_dir()
     }
 
     /// Back to the model: the newest build, no banner.

@@ -117,6 +117,19 @@ impl SomaApp {
         self.ana.stamp = disk_stamp(&dir);
     }
 
+    /// What the self test of the stress test writes down: the numbers of the newest result.
+    pub(super) fn analysis_selftest_text(&self) -> String {
+        let r = self.ana.list.iter().max_by(|a, b| {
+            a.created
+                .partial_cmp(&b.created)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        format!(
+            "result {:?}",
+            r.map(|r| (&r.id, &r.title, &r.parts, &r.summary))
+        )
+    }
+
     fn ana_shown_id(&self) -> Option<String> {
         let v = self.ana.view.as_ref()?;
         if v["active"].as_bool() == Some(true) {
@@ -433,6 +446,7 @@ impl SomaApp {
             .and_then(|id| self.ana.list.iter().find(|r| &r.id == id))
             .cloned();
         let body = match (&current, self.ana.report) {
+            _ if self.stress.open => self.stress_form(cx),
             (Some(r), true) => self.analysis_report(r, cx),
             _ => self.analysis_list(shown.as_deref(), cx),
         };
@@ -459,7 +473,11 @@ impl SomaApp {
                 .partial_cmp(&a.created)
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
-        let mut col = div().flex().flex_col().pb(px(10.));
+        let mut col = div()
+            .flex()
+            .flex_col()
+            .pb(px(10.))
+            .child(self.stress_head(cx));
         if let Some(e) = &self.ana.error {
             col = col.child(
                 div()
@@ -693,6 +711,29 @@ impl SomaApp {
                         .child(meta),
                 ),
         );
+        // a test made by clicking can be changed the same way
+        if let Some(study) = r
+            .command
+            .iter()
+            .find(|s| r.is_fem() && s.starts_with("analyses/stress-test-"))
+            .cloned()
+        {
+            col = col.child(
+                div().px(px(14.)).py(px(4.)).flex().child(
+                    super::make_panel::button(
+                        "an-change",
+                        "sliders",
+                        crate::i18n::tr("Change this test"),
+                        false,
+                    )
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
+                            this.stress_change(&study, window, cx)
+                        },
+                    )),
+                ),
+            );
+        }
         if let Some(e) = &self.ana.error {
             col = col.child(
                 div()

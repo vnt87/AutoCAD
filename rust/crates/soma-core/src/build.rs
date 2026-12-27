@@ -360,7 +360,7 @@ mod tests {
     }
 }
 
-/// Newest change time (ms) of the entry point, `parts/`, `inputs/`, `components/` and `parameters.json`: the model's
+/// Newest change time (ms) of the entry point, `parts/`, `inputs/`, `components/`, `parameters.json` and `edits.json`: the model's
 /// source. Animations and drawings are out of date when the model is newer than they are.
 pub fn newest_source_mtime(dir: &Path) -> f64 {
     fn walk(d: &Path, depth: usize, newest: &mut f64) {
@@ -387,7 +387,7 @@ pub fn newest_source_mtime(dir: &Path) -> f64 {
     if let Ok(entries) = fs::read_dir(dir) {
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            if name.ends_with(".py") || name == "parameters.json" {
+            if name.ends_with(".py") || name == "parameters.json" || name == "edits.json" {
                 newest = newest.max(mtime_ms(&e.path()));
             }
         }
