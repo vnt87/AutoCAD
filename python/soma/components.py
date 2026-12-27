@@ -42,7 +42,7 @@ MAX_DEPTH = 8                 # components inside components inside ...
 
 # Not part of a component: history, build results, caches, things of the app, and what only the model itself uses
 # (animations, drawings, analyses). AGENTS.md and CLAUDE.md are the agent's instructions of the other model.
-SKIP_TOP_DIRS = {".git", ".soma", "output", "exports", "renders", "animations", "drawings", "analyses"}
+SKIP_TOP_DIRS = {".git", ".soma", "output", "exports", "renders", "animations", "drawings", "analyses", "scenes", "make"}
 SKIP_DIRS = {"__pycache__", ".venv", "venv", "env", "node_modules"}
 SKIP_TOP_FILES = {"AGENTS.md", "CLAUDE.md", META}
 
@@ -562,14 +562,14 @@ def _run(folder, meta, values):
     around it (registered parts, parameters, its modules such as parts.params) is put aside and restored afterwards.
     The folders of the models around it are off sys.path meanwhile. Installed packages stay (cqruntime)."""
     import runpy
-    from . import cqcompat, cqruntime, params, registry
+    from . import checks, cqcompat, cqruntime, edits, params, registry
     entry = folder / (meta.get("entry") if isinstance(meta.get("entry"), str) else DEFAULT_ENTRY)
     if not entry.is_file():
         raise ComponentError(f"Component {meta['name']!r} has no {entry.name} ({DIR}/{folder.name})")
     outers = list(_STACK) or [Path.cwd().resolve()]
     saved = dict(reg=list(registry.REGISTRY), ignore=registry.IGNORE_ADD, params=list(params.PARAMS),
                  warnings=list(params.WARNINGS), user=params._USER, trees=dict(params._TREES), shown=list(cqcompat.SHOWN),
-                 anchors=dict(ANCHORS), given=params._GIVEN)
+                 anchors=dict(ANCHORS), given=params._GIVEN, checks=list(checks.DECLARED))
     old_cwd = os.getcwd()
     isolated = cqruntime._soma_isolate([str(o) for o in outers], folder)
     registry.REGISTRY.clear()
@@ -586,6 +586,7 @@ def _run(folder, meta, values):
             cqcompat.register_shown(ns, entry)
         if not registry.REGISTRY:
             raise ComponentError(f"Component {meta['name']!r} registers no parts")
+        edited = list(edits.apply(registry.REGISTRY, folder))  # the component's own edits.json, with its own part names
         known = [p["name"] for p in params.PARAMS]
         unknown = [k for k in values if k not in known]
         if unknown:
@@ -594,7 +595,7 @@ def _run(folder, meta, values):
         parts = [dict(name=p["name"], shape=p["shape"], role=p["role"], color=p["color"], group=p["group"],
                       fastener=p.get("fastener")) for p in registry.REGISTRY]
         used = {p["name"]: p["value"] for p in params.PARAMS}
-        warnings = [f"Component {meta['name']}: {w}" for w in params.WARNINGS]
+        warnings = [f"Component {meta['name']}: {w}" for w in [*params.WARNINGS, *edited]]
         anchors = dict(ANCHORS)
     finally:
         _STACK.pop()
@@ -602,6 +603,7 @@ def _run(folder, meta, values):
         cqruntime._soma_restore(isolated, folder)
         registry.REGISTRY[:] = saved["reg"]
         registry.IGNORE_ADD = saved["ignore"]
+        checks.DECLARED[:] = saved["checks"]  # a component's checks are about its own part names
         params.PARAMS[:] = saved["params"]
         params.WARNINGS[:] = saved["warnings"]
         params._USER = saved["user"]

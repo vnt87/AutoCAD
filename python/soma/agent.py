@@ -1,10 +1,14 @@
 """The design loop of the mobile app, run by the build server (jobs.py): ask the model for a model.py, build it, and when the
-build fails show the model the error and let it fix its own code, up to `max_attempts` builds. A port of the phone's
+build fails show the model the error and let it fix its own code, up to `max_attempts` builds. A model that builds but breaks
+one of its own checks (checks.py) goes back once with the measured values. A port of the phone's
 `ai/Agent.kt` (`DesignAgent.step`), moved here so a job finishes while the phone sleeps."""
 from __future__ import annotations
 
 import json
 import re
+
+from . import checks
+from .llm import LlmError
 
 NO_TEXT = "Here is your model."
 QUESTIONS_BLOCK = re.compile(r"```questions[ \t]*\r?\n(.*?)```", re.S)
@@ -69,9 +73,15 @@ def step(llm, build, system_prompt, request, history, current_code, images=(), o
         convo.append({"role": "assistant", "text": a})
     convo.append({"role": "user", "text": user_text(request, current_code), "images": list(images)})
 
+    good = None  # a model that builds although a check failed: the answer if the correction does not work out
     for attempt in range(1, max_attempts + 1):
         on_event("writing", attempt, 0, 0, None)
-        reply = llm.complete(convo, lambda answer, thought: on_event("writing", attempt, thought, len(answer), None), cancelled)
+        try:
+            reply = llm.complete(convo, lambda answer, thought: on_event("writing", attempt, thought, len(answer), None), cancelled)
+        except LlmError:
+            if good:
+                return good
+            raise
         code = extract_code(reply)
         if code is None and attempt == 1:
             qs = extract_questions(reply)
@@ -87,14 +97,32 @@ def step(llm, build, system_prompt, request, history, current_code, images=(), o
         on_event("building", attempt, 0, 0, None)
         result = build(code)
         if result.get("ok"):
-            return {"kind": "built", "summary": describe(reply), "code": code, "build": result}
+            out = {"kind": "built", "summary": describe(reply), "code": code, "build": result}
+            broken = checks.failures_text(result.get("checks") or {})
+            if not broken or good or attempt == max_attempts:
+                # the correction counts only when it is not worse than what it corrects
+                return good if good and _broken(result) > _broken(good["build"]) else out
+            good = out
+            on_event("fixing", attempt, 0, 0, "A check did not hold.")
+            convo.append({"role": "assistant", "text": reply})
+            convo.append({"role": "user", "text": f"The model builds, but these checks do not hold:\n{broken}\nCorrect the geometry, "
+                                                  "or the check if it asks for the wrong thing, and send the complete corrected "
+                                                  "model.py in one ```python block."})
+            continue
         message = build_error_text(result)
         on_event("fixing", attempt, 0, 0, message)
         convo.append({"role": "assistant", "text": reply})
         convo.append({"role": "user", "text": f"The build failed:\n```\n{message}\n```\nFix the cause and send the complete "
                                               "corrected model.py in one ```python block."})
+    if good:
+        return good
     raise AgentFailure(f"The model did not produce a model that builds after {max_attempts} tries. "
                        "Try again, or describe the part more simply.")
+
+
+def _broken(result):
+    c = result.get("checks") or {}
+    return c.get("failed", 0) + c.get("invalid", 0)
 
 
 def build_error_text(result):

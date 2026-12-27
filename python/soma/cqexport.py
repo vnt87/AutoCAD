@@ -338,11 +338,13 @@ def export(project, out):
         base = out
     if (root / "inputs").is_dir() and _uses_inputs(texts.values()):
         written += _copy_tree(root / "inputs", base / "inputs", warnings, "inputs")
-    for extra in ("animations", "drawings", "analyses"):
+    for extra in ("animations", "drawings", "analyses", "scenes", "make"):
         if (root / extra).is_dir() and any((root / extra).glob("*.py")):
             warnings.append(f"{extra}/ only works in SOMA and is not part of the export.")
     if values:
         warnings.append(f"The values from the Parameters panel ({', '.join(sorted(values))}) are in _SOMA_VALUES.")
+    if (root / "edits.json").is_file():
+        warnings.append("The edits by hand (edits.json) are not part of the script. `soma edits code` prints them as CadQuery.")
     return dict(mode=mode, files=[p.as_posix() for p in written], warnings=warnings)
 
 

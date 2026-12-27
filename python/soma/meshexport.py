@@ -230,25 +230,49 @@ def _coords(p):
     return [(_num(x), _num(y), _num(z)) for x, y, z in p]
 
 
-def write_3mf(path, bodies, name, units="mm"):
+def _hex_color(color):
+    """(r, g, b[, a]) with 0..1 -> #RRGGBB. Opacity is for the screen, a filament has none."""
+    return "#" + "".join(f"{round(min(1.0, max(0.0, float(v))) * 255):02X}" for v in tuple(color)[:3])
+
+
+def write_3mf(path, bodies, name, units="mm", groups=None):
     """3MF Core: ein Objekt pro Koerper. Mehrere Koerper fasst ein Objekt mit Komponenten zusammen, damit der Slicer sie
-    als ein Teil auf das Druckbett legt und nicht einzeln verteilt."""
+    als ein Teil auf das Druckbett legt und nicht einzeln verteilt.
+    groups (print preparation): list of (name, [indices into bodies]), one build item per group, so the slicer shows
+    each part as its own object at the position the bodies already have. Without it all bodies form one item.
+    A body with a "color" (r, g, b[, a] 0..1, sRGB) gets it as a base material of the core specification."""
+    if groups is None:
+        groups = [(name, list(range(len(bodies))))]
+    # one id behind every object, so the object numbers stay as they are without colors
+    palette, mat_id = [], len(bodies) + len(groups) + 1
+    for b in bodies:
+        if b.get("color") is not None and _hex_color(b["color"]) not in palette:
+            palette.append(_hex_color(b["color"]))
     res = []
+    if palette:
+        res.append(f'<basematerials id="{mat_id}">' + "".join(
+            f'<base name="Color {i}" displaycolor="{h}"/>' for i, h in enumerate(palette, start=1)) + "</basematerials>")
     for i, b in enumerate(bodies, start=1):
         vs = "".join(f'<vertex x="{x}" y="{y}" z="{z}"/>' for x, y, z in _coords(b["positions"]))
         ts = "".join(f'<triangle v1="{a}" v2="{c}" v3="{d}"/>' for a, c, d in b["triangles"].tolist())
-        res.append(f'<object id="{i}" type="model" name={quoteattr(b["name"])}><mesh><vertices>{vs}</vertices>'
+        mat = f' pid="{mat_id}" pindex="{palette.index(_hex_color(b["color"]))}"' if b.get("color") is not None else ""
+        res.append(f'<object id="{i}" type="model" name={quoteattr(b["name"])}{mat}><mesh><vertices>{vs}</vertices>'
                    f'<triangles>{ts}</triangles></mesh></object>')
-    item = 1
-    if len(bodies) > 1:
-        item = len(bodies) + 1
-        comps = "".join(f'<component objectid="{i}"/>' for i in range(1, len(bodies) + 1))
-        res.append(f'<object id="{item}" type="model" name={quoteattr(name)}><components>{comps}</components></object>')
+    items, next_id = [], len(bodies) + 1
+    for gname, members in groups:
+        if len(members) == 1:
+            items.append(members[0] + 1)
+            continue
+        comps = "".join(f'<component objectid="{m + 1}"/>' for m in members)
+        res.append(f'<object id="{next_id}" type="model" name={quoteattr(gname)}><components>{comps}</components></object>')
+        items.append(next_id)
+        next_id += 1
+    build = "".join(f'<item objectid="{i}"/>' for i in items)
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     model = ('<?xml version="1.0" encoding="UTF-8"?>\n'
              f'<model unit="{_UNIT_3MF[units]}" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">'
              f'<metadata name="Application">SOMA</metadata><metadata name="CreationDate">{stamp}</metadata>'
-             f'<resources>{"".join(res)}</resources><build><item objectid="{item}"/></build></model>')
+             f'<resources>{"".join(res)}</resources><build>{build}</build></model>')
     types = ('<?xml version="1.0" encoding="UTF-8"?>\n'
              '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
              '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -352,7 +376,7 @@ def export_gltf(shape, path, name="part", units="m", up="y", detail="normal", to
     return []
 
 
-def export_mesh(shape, fmt, path, name="part", units=None, up=None, detail="normal", tol=None):
+def export_mesh(shape, fmt, path, name="part", units=None, up=None, detail="normal", tol=None, color=None):
     """Schreibt shape als Netz im Format fmt (MESH_FORMATS). units und up ohne Angabe nach default_options. Liefert
     Hinweise, wenn ein Netz nicht geschlossen ist."""
     du, dup = default_options(fmt)
@@ -366,5 +390,7 @@ def export_mesh(shape, fmt, path, name="part", units=None, up=None, detail="norm
     bodies = body_meshes(shape, name, lin, ang)
     if not bodies:
         raise RuntimeError("The part could not be meshed (no faces with triangles)")
+    if fmt == "3mf" and color is not None:
+        bodies = [dict(b, color=color) for b in bodies]
     WRITERS[fmt](path, convert_bodies(bodies, units, up), name, units)
     return problems(bodies)

@@ -178,7 +178,10 @@ class JobManager:
                 self._pin(b["id"])
                 outcome = dict(kind="built", summary=out["summary"], code=out["code"], buildId=b["id"],
                                parts=[p.get("name", "") if isinstance(p, dict) else str(p) for p in b.get("parts", [])],
-                               warnings=[str(w) for w in b.get("warnings", [])])
+                               warnings=[str(w) for w in b.get("warnings", [])],
+                               params=[p for p in b.get("params", []) if isinstance(p, dict)])  # the app's sliders
+                if b.get("checks"):
+                    outcome["checks"] = b["checks"]
             self._finish(job, "done", model, outcome=outcome)
 
     def _finish(self, job, state, model, outcome=None, error=None):

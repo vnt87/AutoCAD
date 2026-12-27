@@ -2,7 +2,9 @@
 Other SOMA models inside this one (components/, `soma component add`): `drawer = component("Drawer", WIDTH=500)`,
 placed by named points: `anchor("back", (0, -200, 60))` in the drawer, `place(drawer, "back", cabinet, "slot 1")`.
 Values the user can change in the app (Parameters panel): `WIDTH = param(40.0, "Width", min=20, max=80, unit="mm")`.
+Checks measured by `soma check`: `from soma import check; check.min_wall("Body", 2)` (checks.py).
 Standard parts (screws, nuts, washers, heat-set inserts): `from soma.fasteners import Screw, Nut, Washer, HeatSetInsert`.
+Drawings and meshes as a start (sketchimport.py): `import_sketch("inputs/plate.dxf").extrude(4)`, `import_mesh("inputs/part.stl")`.
 Animations in animations/*.py: `from soma.anim import Animation`."""
 import time as _time
 
@@ -12,7 +14,7 @@ _STARTED = _time.perf_counter()
 __version__ = "1.1.0"   # Major.minor.bugfix (E68), eine Nummer fuer App und soma, gleich der in app/package.json
 API_VERSION = 1   # steht in .soma/project.json, sichert Abwaertskompatibilitaet (E36)
 
-__all__ = ["add_part", "anchor", "component", "import_assembly", "import_step", "param", "place", "__version__", "API_VERSION"]
+__all__ = ["add_part", "anchor", "check", "component", "import_assembly", "import_mesh", "import_sketch", "import_step", "param", "place", "__version__", "API_VERSION"]
 
 
 def __getattr__(name):
@@ -21,10 +23,16 @@ def __getattr__(name):
     if name in ("add_part", "import_assembly", "import_step"):
         from . import registry
         return getattr(registry, name)
+    if name in ("import_sketch", "import_mesh"):
+        from . import sketchimport
+        return getattr(sketchimport, name)
     if name in ("component", "anchor", "place"):  # cadquery is loaded when they run
         from . import components
         return getattr(components, name)
     if name == "param":  # ohne cadquery
         from . import params
         return params.param
+    if name == "check":  # cadquery is loaded when the checks are measured
+        import importlib
+        return importlib.import_module(".checks", __name__)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

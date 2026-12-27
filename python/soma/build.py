@@ -15,7 +15,7 @@ from pathlib import Path
 
 import cadquery as cq
 
-from . import components, cqcompat, measure, mesher, parmesh, params, registry
+from . import checks, components, cqcompat, edits, measure, mesher, parmesh, params, registry
 
 DEFAULT_ENTRY = "model.py"
 # Fassung von model.glb, model.map.json und geometry/. Die App zeigt beim Oeffnen den letzten Build ohne neu zu bauen, aber
@@ -216,6 +216,7 @@ def run_model(root, entry=None):
     registry.REGISTRY.clear()
     registry.IMPORT_WARNINGS.clear()
     COMPAT_WARNING = None
+    checks.begin()
     params.begin(root)  # Werte des Nutzers aus parameters.json (Parameter-Panel)
     components.begin(root)  # component() looks in components/ of this model
     LAST_RUN = None
@@ -243,6 +244,7 @@ def run_model(root, entry=None):
             "No part registered. Call add_part(name, obj) for every part "
             "(from soma import add_part). Plain CadQuery scripts work too with show_object(obj, name=...) "
             "or a variable result.", file=entry, kind="NoParts")
+    edits.apply(registry.REGISTRY, root)  # what the user drew on the parts (edits.json)
     return list(registry.REGISTRY)
 
 
@@ -463,7 +465,12 @@ def _run_build(root):
         if COMPAT_WARNING:
             result["warnings"].append(COMPAT_WARNING)
         result["warnings"].extend(registry.IMPORT_WARNINGS)
+        result["warnings"].extend(edits.WARNINGS)
+        if edits.RESULTS:
+            result["edits"] = list(edits.RESULTS)
         result["warnings"].extend(params.unused_warnings())
+        if checks.DECLARED:  # only counted here, `soma check` measures them (checks.py)
+            result["checks"] = len(checks.DECLARED)
         # Zusatzpakete, die das Modell geladen hat, in requirements.txt (E67). Ein Fehler dabei kostet den Build nicht
         try:
             from . import env

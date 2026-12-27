@@ -147,7 +147,7 @@ def cmd_build(args):
     os._exit(0 if res["status"] == "ok" else 1)
 
 
-def _export_one(shape, fmt, path, name="part", mesh_opts=None):
+def _export_one(shape, fmt, path, name="part", mesh_opts=None, color=None):
     """Schreibt ein Bauteil. Liefert Hinweise fuer den Benutzer (z. B. ein Netz, das nicht geschlossen ist).
     mesh_opts (units, up, detail, tol) gelten nur fuer Netzformate (meshexport.MESH_FORMATS)."""
     import cadquery as cq
@@ -157,7 +157,7 @@ def _export_one(shape, fmt, path, name="part", mesh_opts=None):
     if fmt in meshexport.MESH_FORMATS:
         # Eigene Netze statt CadQuerys Exporter: dort hat jede Flaeche eigene Ecken, Slicer sehen offene Kanten.
         # glTF ueber OCCT mit Einheit und Achse (Issue #8)
-        return meshexport.export_mesh(shape, fmt, path, name, **(mesh_opts or {}))
+        return meshexport.export_mesh(shape, fmt, path, name, color=color, **(mesh_opts or {}))
     if fmt in cq_type:
         # The shape itself, not the Workplane: CadQuery takes a Workplane apart into its objects, and a cq.Compound
         # that holds a single solid would come out as a bare shell (STEP without a solid)
@@ -227,7 +227,7 @@ def cmd_export(args):
     for p in chosen:
         path = out_dir / f"{p['step_name']}.{fmt}"
         try:
-            notes = _export_one(p["shape"], fmt, path, p["name"], mesh_opts)
+            notes = _export_one(p["shape"], fmt, path, p["name"], mesh_opts, p["color"])
             # Im Projekt relativ (so liest es der Agent), ein Ziel ausserhalb (Speicherdialog der App) absolut
             print(f"exported: {path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()}")
             for n in notes:
@@ -252,6 +252,263 @@ def _export_assembly(root, parts, out_dir):
         return 1
     print(f"exported: {path.relative_to(root).as_posix() if path.is_relative_to(root) else path.as_posix()}")
     return 0
+
+
+def cmd_print(args):
+    """A model ready for a slicer (printprep.py): print.3mf and print.json in --out, the report as the last JSON line."""
+    from . import build, printprep
+    if args.list_printers:
+        print(json.dumps([dict(id=k, **p) for k, p in printprep.PRINTERS.items()]))
+        return 0
+    root = Path(args.project).resolve()
+    printer = printprep.A1_MINI
+    if args.printer:
+        try:
+            value = args.printer if args.printer in printprep.PRINTERS else json.loads(args.printer)
+            printer, err = printprep.check_printer(value)
+        except ValueError:
+            names = ", ".join(printprep.PRINTERS)
+            printer, err = None, f"--printer must be one of {names}, or JSON"
+        if err:
+            print(err, file=sys.stderr)
+            return 2
+    out = Path(args.out) if args.out else root / ".soma"
+    try:
+        rep = printprep.run(root, printer, out, auto_orient=not args.keep_orientation)
+    except build.BuildError as e:
+        print(f"Cannot prepare the print, the model does not build: {e.message}", file=sys.stderr)
+        return 1
+    except Exception as e:  # noqa: BLE001 - a report for the person, not a traceback
+        print(f"Preparing the print failed: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    print(json.dumps(rep))
+    sys.stdout.flush()
+    os._exit(0)  # like soma build: nothing left to clean up
+
+
+def cmd_check(args):
+    """Measures the checks of the model (checks.py). Exit code 0: all hold, 1: one does not, 2: the model does not build."""
+    from . import build, checks
+    try:
+        res = checks.run(args.project)
+    except build.BuildError as e:
+        if args.json:
+            print(json.dumps(dict(status="error", error=e.message), ensure_ascii=False))
+        else:
+            print(f"Cannot check, the model does not build: {e.message}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+    elif not res["checks"]:
+        print("The model declares no checks. Example: from soma import check; check.min_wall(\"Body\", 2)")
+    else:
+        for c in res["checks"]:
+            want = f" (required: {c['required']})" if c["required"] else ""
+            print(f"{c['status']:<8}{c['kind']}: {c['message']}{want}  {c['file']}:{c['line']}")
+        print(f"{res['passed']} passed, {res['failed']} failed, {res['invalid']} could not be measured")
+    sys.stdout.flush()
+    os._exit(1 if res["failed"] or res["invalid"] else 0)  # like soma build: nothing left to clean up
+
+
+def cmd_params(args):
+    """Which parameter changes which part (parammap.py), for the sizes on the clicked part in the app."""
+    from . import build as sbuild, parammap
+    try:
+        res = parammap.build(Path(args.project).resolve(), everything=args.all)
+    except sbuild.BuildError as e:
+        return _fail(f"The model does not build: {e.message}" + (f" ({e.file}:{e.line})" if e.file and e.line else ""))
+    if args.json:
+        print(json.dumps(res, ensure_ascii=False))
+        return 0
+    if not res["complete"] and not res["params"]:
+        print(f"One run of the model takes {res['run']} s, {res['runs']} runs are needed. Not done by itself: soma params map --all")
+    for n, e in res["params"].items():
+        who = ", ".join(f"{p} ({d})" if d != "shape" else p for p, d in e["parts"].items()) or "no part"
+        print(f"{n}: {who}" + (f"; {len(e['handles'])} face(s) follow it" if e["handles"] else "") + (f"; {e['error']}" if e.get("error") else ""))
+    return 0
+
+
+def cmd_share(args):
+    """The model as one HTML file to look at (share.py), or as a link on one's own server."""
+    from . import share
+    root = Path(args.project).resolve()
+    try:
+        if args.stop or args.list:
+            if not args.server:
+                return _fail("Which server? --server https://...")
+            if args.stop:
+                share.stop(args.server, args.stop)
+                print(f"The link {args.stop} no longer works.")
+            else:
+                links = share.listed(args.server)
+                print(json.dumps(dict(shares=links), ensure_ascii=False) if args.json
+                      else "\n".join(f"{s['id']}  {s['title']}" for s in links) or "Nothing is shared.")
+            return 0
+        text, title = share.make(root, args.title, args.source)
+        if args.server:
+            r = share.publish(args.server, text, title)
+            print(json.dumps(r) if args.json else f"{r['url']}\nWhoever has the link can look at it. Stop with: soma share --server {args.server} --stop {r['id']}", flush=True)
+            os._exit(0)
+        out = Path(args.out) if args.out else root / "output" / f"{registry_name(title)}.html"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8", newline="\n")
+    except share.ShareError as e:
+        return _fail(str(e))
+    except OSError as e:
+        return _fail(f"The page could not be written: {e}")
+    res = dict(file=str(out), bytes=out.stat().st_size, source=bool(args.source))
+    print(json.dumps(res, ensure_ascii=False) if args.json else f"{out}: {res['bytes'] / 1e6:.1f} MB, {'with' if args.source else 'without'} the source code", flush=True)
+    os._exit(0)  # like soma build: nothing left to clean up
+
+
+def registry_name(title):
+    from . import registry
+    return registry.ascii_name(title)
+
+
+def cmd_edits(args):
+    """Edits by hand (edits.py): list, add (the app), remove, as CadQuery for the agent."""
+    from . import build as sbuild, edits
+    root = Path(args.project).resolve()
+    try:
+        if args.action == "code":
+            print(edits.code(root), end="")
+        elif args.action == "add":
+            try:
+                draft = json.loads(sys.stdin.read() if args.what in (None, "-") else Path(args.what).read_text(encoding="utf-8"))
+            except (OSError, ValueError) as e:
+                return _fail(f"The edit cannot be read: {e}")
+            e = edits.add(root, draft)
+            print(json.dumps(e, ensure_ascii=False) if args.json else f"Edit {e['id']}: {edits.describe(e)}")
+        elif args.action == "remove":
+            if not (args.what or "").isdigit():
+                return _fail("Which one? soma edits remove <number>, the numbers are in: soma edits list")
+            edits.remove(root, int(args.what))
+            print(f"Edit {args.what} removed. Build again to see the model without it.")
+        else:
+            try:
+                sbuild.run_model(root)
+            except sbuild.BuildError as e:
+                return _fail(f"The model does not build: {e.message}" + (f" ({e.file}:{e.line})" if e.file and e.line else ""))
+            if args.json:
+                print(json.dumps(dict(edits=edits.RESULTS, warnings=edits.WARNINGS), ensure_ascii=False))
+            else:
+                for r in edits.RESULTS:
+                    print(f"{r['id']}: {r['text']}" + (" (switched off)" if r["off"] else "" if r["ok"] else f" - LEFT OUT: {r['message']}"))
+                if not edits.RESULTS:
+                    print("\n".join(edits.WARNINGS) or "There are no edits by hand.")
+    except sbuild.BuildError as e:
+        return _fail(f"The model does not build: {e.message}")
+    except edits.EditError as e:
+        return _fail(f"{str(e)[:1].upper()}{str(e)[1:]}.")
+    return 0
+
+
+def cmd_scene(args):
+    """Scenes with physics (scene.py): build them for the viewer, or run them here and measure what happens."""
+    from . import build as sbuild, scene
+    root = Path(args.project).resolve()
+    try:
+        res = scene.build_all(root)
+    except sbuild.BuildError as e:
+        return _fail(f"The model does not build: {e.message}" + (f" ({e.file}:{e.line})" if e.file and e.line else ""))
+    errors = res["errors"]
+    if args.action == "build":
+        if args.json:
+            print(json.dumps(dict(scenes=res["index"], errors=errors), ensure_ascii=False))
+        else:
+            for s in res["index"]:
+                print(f"Scene ok: \"{s['name']}\"" + (f" from {s['file']}" if s["file"] else " (the model as it is, no scene file)")
+                      + (f", actions: {', '.join(s['actions'])}" if s["actions"] else ""))
+                for n in s["notes"]:
+                    print(f"  Note: {n}")
+        _scene_errors(errors, args.json)
+        return 1 if errors else 0
+    wanted = [s for s in res["scenes"] if not args.name or s["name"] == args.name]
+    if args.name and not wanted:
+        return _fail(f"There is no scene {args.name!r}. Scenes: {', '.join(s['name'] for s in res['scenes'])}")
+    out = []
+    try:
+        for s in wanted:
+            out.append(dict(name=s["name"], notes=s["notes"], **scene.check(s)))
+    except scene.Unavailable as e:
+        return _fail(str(e))
+    bad = any(c["status"] != "passed" for s in out for c in s["checks"])
+    if args.json:
+        print(json.dumps(dict(scenes=out, errors=errors), ensure_ascii=False))
+    else:
+        for s in out:
+            print(f"Scene \"{s['name']}\":")
+            for n in s["notes"]:
+                print(f"  Note: {n}")
+            for c in s["checks"]:
+                print(f"  {c['status'].upper()}: {c['message']}")
+            for line in s["report"]:
+                print(f"  {line}")
+        print("An estimate: rigid parts, one friction for everything, no play in the joints.")
+    _scene_errors(errors, args.json)
+    return 1 if errors or bad else 0
+
+
+def _scene_errors(errors, quiet):
+    for e in [] if quiet else errors:
+        where = f"{e['file'] or 'model'}{':' + str(e['line']) if e.get('line') else ''}"
+        print(f"Scene ERROR ({where}): {e['message']}", file=sys.stderr)
+
+
+def cmd_plan(args):
+    """The build plan (plan.py): parts to make and to buy, steps, as text, JSON or PDF, and templates at 1:1."""
+    from . import plan, templates
+    root = Path(args.project).resolve()
+    try:
+        res, parts = plan.run(root, confirm=args.confirm)
+        out = Path(args.out) if args.out else None
+        if args.action == "build":
+            print(json.dumps(res, ensure_ascii=False) if args.json else plan.text(res))
+        elif args.action == "pdf":
+            from . import planpdf
+            out = out or root / "output" / "build-plan.pdf"
+            n = planpdf.write(res, parts, out, args.title or root.name, args.paper)
+            print(json.dumps(dict(file=str(out), pages=n), ensure_ascii=False) if args.json else f"{out}: {n} page(s)")
+        else:
+            files = _write_templates(args, res, parts, out or root / "output" / "templates")
+            print(json.dumps(dict(files=files), ensure_ascii=False) if args.json else "\n".join(f"{f['file']}: {f['part']}, {f['size']}" for f in files))
+    except (plan.PlanError, templates.TemplateError) as e:
+        return _fail(str(e))
+    sys.stdout.flush()
+    os._exit(0)  # like soma build: nothing left to clean up
+
+
+def _write_templates(args, res, parts, out):
+    """One file per different part. --out is a folder, or a file when one part is asked for."""
+    from . import registry, templates
+    shapes = {p["name"]: p["shape"] for p in parts}
+    if args.part:
+        groups = [next((g for g in res["make"] if n in g["names"]), None) for n in args.part]
+        for n, g in zip(args.part, groups):
+            if g is None:
+                raise templates.TemplateError(f"There is no part {n!r} to make. Parts: {', '.join(x for g in res['make'] for x in g['names'])}")
+    else:
+        groups = [g for g in res["make"] if g["template"]]
+        if not groups:
+            raise templates.TemplateError("No part is a flat sheet. Name one with --part to print the outline of its largest flat face.")
+    single = len(groups) == 1 and out.suffix.lower() == f".{args.format}"
+    files = []
+    for g in groups:
+        name = args.part[groups.index(g)] if args.part else g["name"]
+        o = templates.outline(shapes[name])
+        path = out if single else out / f"{registry.ascii_name(name)}.{args.format}"
+        title = name + (f" ({g['qty']} x)" if g["qty"] > 1 else "")
+        n = None
+        if args.format == "pdf":
+            n = templates.write_pdf([(title, o)], path, args.paper)
+        elif args.format == "dxf":
+            templates.write_dxf(o, path)
+        else:
+            templates.write_svg(o, path)
+        size = f"{o['size'][0]:.1f} x {o['size'][1]:.1f} mm" + (f", {n} page(s)" if n else "")
+        files.append(dict(part=name, file=str(path), pages=n, size=size))
+    return files
 
 
 def cmd_glb(args):
@@ -681,6 +938,14 @@ def cmd_analyze(args):
         if not res and not listed:
             print("No results yet (soma analyze overhang | thickness | clearance | fem <study.py>).")
         return 0
+    if args.kind == "stability":
+        from . import stability
+        try:
+            res = stability.run(root, args.density, [stability.parse_load(v) for v in args.load or []])
+        except stability.StabilityError as e:
+            return _fail(str(e))
+        print(json.dumps(res, ensure_ascii=False) if args.json else stability.text(res))
+        return 0
     try:
         if args.kind == "fem":
             from . import fem
@@ -837,13 +1102,15 @@ def main(argv=None):
     d.add_argument("--json", action="store_true")
     d.set_defaults(func=cmd_drawing)
 
-    z = sub.add_parser("analyze", help="analysis: overhang (3D printing), thickness (wall thickness), clearance (gap to other parts), fem (strength)")
-    z.add_argument("kind", choices=["overhang", "thickness", "clearance", "fem", "list"])
+    z = sub.add_parser("analyze", help="analysis: overhang (3D printing), thickness (wall thickness), clearance (gap to other parts), fem (strength), stability (does it stand)")
+    z.add_argument("kind", choices=["overhang", "thickness", "clearance", "fem", "stability", "list"])
     z.add_argument("study", nargs="?", help="fem: file with the load case, e.g. analyses/bracket.py")
     z.add_argument("--parts", help="parts or groups, separated by commas, \"Group/\" always means the group (default: all own parts)")
     z.add_argument("--threshold", type=float, help="limit (default: overhang 45 degrees, thickness 1.2 mm, clearance 0.5 mm, fem the safety factor of the study)")
     z.add_argument("--up", default="z", help="overhang: print direction (z, -z, x, -x, y, -y)")
     z.add_argument("--name", help="name of the result (default: like the analysis)")
+    z.add_argument("--load", action="append", metavar="KG@X,Y,Z", help="stability: something that rests on the model, e.g. --load 0.2@0,-20,60 (repeat for several)")
+    z.add_argument("--density", type=float, default=1.24, help="stability: density of the parts in g/cm3 (default 1.24, PLA)")
     z.add_argument("--project", default=".")
     z.add_argument("--json", action="store_true")
     z.set_defaults(func=cmd_analyze)
@@ -903,6 +1170,69 @@ def main(argv=None):
     for x in (a_show, a_save, a_shot, a_inst):
         x.add_argument("--project", default=".", help="model folder (default: current folder)")
     ap_app.set_defaults(func=cmd_app)
+
+    pr = sub.add_parser("print", help="prepare the model for a 3D printer: parts turned to stand well and laid out on one plate "
+                                      "as print.3mf, and a report of what may go wrong (walls, overhangs, bed size)")
+    pr.add_argument("--project", default=".", help="model folder (default: current folder)")
+    pr.add_argument("--printer", default=None, help='a1-mini (default), a1, p1s, x1c, mk4s, core-one, mini, ender-3-v3, k1c, or JSON {"name", "bed": [x, y, z] mm, "nozzle": mm}')
+    pr.add_argument("--out", default=None, help="folder for print.3mf and print.json (default: .soma in the model)")
+    pr.add_argument("--keep-orientation", action="store_true", help="do not turn the parts, only lay them out")
+    pr.add_argument("--list-printers", action="store_true", help="print the known printers as JSON and stop")
+    pr.set_defaults(func=cmd_print)
+
+    ck = sub.add_parser("check", help="measure the checks the model declares (from soma import check): wall thickness, "
+                                      "clearance between parts, size, mass")
+    ck.add_argument("--project", default=".", help="model folder (default: current folder)")
+    ck.add_argument("--json", action="store_true", help="result as JSON")
+    ck.set_defaults(func=cmd_check)
+
+    pm = sub.add_parser("params", help="map: runs the model with every parameter a little different and says which parts and faces follow it")
+    pm.add_argument("action", nargs="?", default="map", choices=["map"])
+    pm.add_argument("--project", default=".", help="model folder (default: current folder)")
+    pm.add_argument("--all", action="store_true", help="also when the model builds slowly")
+    pm.add_argument("--json", action="store_true", help="result as JSON")
+    pm.set_defaults(func=cmd_params)
+
+    sh = sub.add_parser("share", help="the model as one HTML file to look at: 3D view and build plan, no source code unless --source. "
+                                      "Opens in any browser, offline. --server: as a link on one's own soma server instead")
+    sh.add_argument("--project", default=".")
+    sh.add_argument("--out", help="the HTML file (default: output/<title>.html)")
+    sh.add_argument("--title", help="default: the name of the model")
+    sh.add_argument("--source", action="store_true", help="put the source code of the model into the page")
+    sh.add_argument("--server", help="address of a server started with soma serve-http --data-dir, its token in SOMA_SERVER_TOKEN")
+    sh.add_argument("--list", action="store_true", help="with --server: what is shared there")
+    sh.add_argument("--stop", metavar="ID", help="with --server: take a link back")
+    sh.add_argument("--json", action="store_true")
+    sh.set_defaults(func=cmd_share)
+
+    ed = sub.add_parser("edits", help="what the user drew on the parts by hand (edits.json, applied after model.py). list, remove NUMBER, "
+                                       "code: the edits as CadQuery, to write them into the model")
+    ed.add_argument("action", nargs="?", choices=["list", "code", "remove", "add"], default="list")
+    ed.add_argument("what", nargs="?", help="remove: the number of the edit. add: a JSON file, - for the input")
+    ed.add_argument("--project", default=".")
+    ed.add_argument("--json", action="store_true")
+    ed.set_defaults(func=cmd_edits)
+
+    sc = sub.add_parser("scene", help="try the model with physics: scenes/*.py say what turns, slides and can be pushed. build: for the "
+                                      "viewer, check: run it here and measure what happens")
+    sc.add_argument("action", nargs="?", default="build", choices=["build", "check"])
+    sc.add_argument("name", nargs="?", help="check: only this scene")
+    sc.add_argument("--project", default=".", help="model folder (default: current folder)")
+    sc.add_argument("--json", action="store_true", help="result as JSON")
+    sc.set_defaults(func=cmd_scene)
+
+    pl = sub.add_parser("plan", help="the build plan: parts to make and to buy, steps of the assembly (make/plan.py says more than the "
+                                     "model alone), as text or PDF, and outlines at 1:1 to print or laser cut")
+    pl.add_argument("action", nargs="?", default="build", choices=["build", "pdf", "template"])
+    pl.add_argument("--project", default=".", help="model folder (default: current folder)")
+    pl.add_argument("--json", action="store_true", help="result as JSON")
+    pl.add_argument("--confirm", action="store_true", help="the steps still hold: do not report them as older than the model any more")
+    pl.add_argument("--part", action="append", metavar="NAME", help="template: only this part (repeat for several; default: all flat parts)")
+    pl.add_argument("--format", choices=["pdf", "dxf", "svg"], default="pdf", help="template: pdf (default) for paper, dxf or svg for a laser cutter")
+    pl.add_argument("--paper", choices=["A4", "Letter"], default="A4")
+    pl.add_argument("--title", help="pdf: heading (default: name of the folder)")
+    pl.add_argument("--out", help="target (default: output/build-plan.pdf, output/templates/)")
+    pl.set_defaults(func=cmd_plan)
 
     s = sub.add_parser("serve", help="measuring service for the app (JSON lines on stdin/stdout)")
     s.set_defaults(func=cmd_serve)

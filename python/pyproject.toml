@@ -22,5 +22,5 @@ packages = ["soma"]
 version = { attr = "soma.__version__" }
 
 [tool.setuptools.package-data]
-# Masstabellen der Normteile (aus bd_warehouse, Apache 2.0)
-soma = ["data/fasteners/*"]
+# Masstabellen der Normteile (aus bd_warehouse, Apache 2.0), the printers `soma print` knows, and the page of `soma share`
+soma = ["data/fasteners/*", "data/printers.json", "data/share.js"]

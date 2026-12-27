@@ -14,12 +14,23 @@ with limited CPU and memory (python/Dockerfile), never on a machine with data yo
   GET  /dl, /dl/lazycad-mobile.apk   download page for the app (only with --apk-dir / SOMA_APK_DIR)
 
 With --data-dir / SOMA_DATA_DIR the server is also the app's cloud (store.py): designs, their model files, photos and
-versions under /v1/designs, and exports of a model.py under POST /v1/export {files, format: step|stl|3mf|obj|glb}.
+versions under /v1/designs, and exports of a model.py under POST /v1/export {files, format: step|stl|3mf|obj|glb},
+and POST /v1/print {files, printer?} (a model ready for a slicer: parts turned to stand well and laid out on one plate as print.3mf,
+with a report of walls, overhangs and bed fit; the file is GET /v1/build/<id>/print.3mf).
+
+What can be done with a finished model, each a `soma` command on the files that are sent:
+  GET  /v1/printers     the known printers {printers: [{id, name, bed, nozzle}]}
+  POST /v1/analyze      {files, kind: "stress", test: {hold, load, amount, unit, dir, material, safety}} (stressform.py) -> {ok, id, result},
+                        with the colored model as result.glb; {files, kind: "stability"} -> {ok, id, result}
+  POST /v1/plan         {files, title?} -> {ok, id, plan}, and the plan as plan.pdf
+  POST /v1/scene        {files} -> {ok, id, scene}, and the scene for the physics as scene.json
 
 Every request except /v1/health and /dl needs `Authorization: Bearer <token>` (SOMA_SERVER_TOKEN). /dl hands out the newest
 .apk of the folder to anyone who can reach the server, so keep the port on a private network (Tailscale) and the folder
 free of anything but the app.
 """
+import base64
+import gzip
 import hmac
 import html
 import http.server
@@ -38,16 +49,24 @@ from pathlib import Path
 
 from . import jobs as jobmod
 from . import store as storage
+from . import stressform
 
 MAX_BODY = 2 * 1024 * 1024          # request: the model's source files
 MAX_JOB_BODY = 24 * 1024 * 1024     # a job carries the reference photos (base64)
 MAX_FILES = 40
 BUILD_SECONDS = 180                 # one build, then the process is killed
+PACK_FROM = 64 * 1024               # answers above this size are sent compressed when the client can read that
+PACK_TYPES = ("application/octet-stream", "application/json")
+TOOL_SECONDS = 600                  # a stress test or a scene of a large model
 KEEP_SECONDS = 30 * 60              # how long a finished build stays downloadable
 KEEP_COUNT = 20
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.\-]*(/[A-Za-z0-9_][A-Za-z0-9_.\-]*)*$")
 ALLOWED_SUFFIX = {".py", ".json", ".txt", ".md"}
-RESULT_FILES = {"model.glb": "application/octet-stream", "model.map.json": "application/json"}
+RESULT_FILES = {"model.glb": "application/octet-stream", "model.map.json": "application/json",
+                "print.3mf": "model/3mf", "print.json": "application/json", "print.glb": "application/octet-stream",
+                "result.glb": "application/octet-stream", "plan.pdf": "application/pdf", "scene.json": "application/json", "share.html": "text/html; charset=utf-8"}
+# What this server can do, for the app to show only what works (GET /v1/health)
+FEATURES = ["params", "print", "checks", "printers", "analyze", "plan", "scene", "share"]
 
 _build_lock = threading.Lock()      # one build at a time: OCCT and the mesher already use all cores
 _state_lock = threading.Lock()
@@ -108,11 +127,30 @@ def run_build(files, work_root):
         shutil.rmtree(project, ignore_errors=True)
         return dict(ok=False, error=res.get("error") or {"kind": "Error", "message": "Build failed", "traceback": ""},
                     warnings=res.get("warnings", [])), None
+    checked = _run_checks(project) if res.get("checks") else None
     bid = uuid.uuid4().hex
     with _state_lock:
         _results[bid] = dict(dir=project, time=time.time())
     return dict(ok=True, id=bid, parts=res.get("parts", []), warnings=res.get("warnings", []),
-                params=res.get("params", []), glb_bytes=res.get("glb_bytes")), project
+                params=res.get("params", []), glb_bytes=res.get("glb_bytes"), **({"checks": checked} if checked else {})), project
+
+
+def _run_checks(project):
+    """The model's own checks (soma check) after a build that worked, or None: a check never costs the build."""
+    try:
+        with _build_lock:
+            p = subprocess.run([sys.executable, "-m", "soma", "check", "--project", str(project), "--json"],
+                               capture_output=True, text=True, timeout=BUILD_SECONDS, cwd=str(project))
+    except subprocess.TimeoutExpired:
+        return None
+    for line in reversed(p.stdout.splitlines()):
+        if line.startswith("{"):
+            try:
+                res = json.loads(line)
+                return res if res.get("status") == "ok" else None
+            except ValueError:
+                pass
+    return None
 
 
 def pin_build(bid):
@@ -135,6 +173,126 @@ def _result_file(bid, name):
         return None
     p = Path(r["dir"]) / ".soma" / name
     return p if p.is_file() else None
+
+
+def run_print(files, printer, work_root, keep_orientation=False):
+    """Builds the files, turns the parts so they print well, lays them out on one plate and checks them for a printer
+    (soma print). Returns (response dict, project dir or None); the 3MF is served as /v1/build/<id>/print.3mf."""
+    project = _make_project(files, work_root)
+    cmd = [sys.executable, "-m", "soma", "print", "--project", str(project), "--printer", json.dumps(printer)]
+    if keep_orientation:
+        cmd.append("--keep-orientation")
+    try:
+        with _build_lock:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=BUILD_SECONDS, cwd=str(project))
+    except subprocess.TimeoutExpired:
+        shutil.rmtree(project, ignore_errors=True)
+        return dict(ok=False, error=dict(kind="Timeout", message=f"Preparing the print took longer than {BUILD_SECONDS} s and was stopped.")), None
+    report = None
+    for line in reversed(p.stdout.splitlines()):  # the report is the last JSON line, models may print before it
+        if line.startswith("{"):
+            try:
+                report = json.loads(line)
+                break
+            except ValueError:
+                pass
+    if p.returncode != 0 or report is None or not (project / ".soma" / "print.3mf").is_file():
+        shutil.rmtree(project, ignore_errors=True)
+        return dict(ok=False, error=dict(kind="PrintFailed", message=(p.stderr or p.stdout).strip()[-1500:] or "Nothing was prepared.")), None
+    pid = uuid.uuid4().hex
+    with _state_lock:
+        _results[pid] = dict(dir=project, time=time.time())
+    return dict(ok=True, id=pid, report=report), project
+
+
+def _last_json(text):
+    """The answer of a `soma ... --json` call: the last line that is an object (a model may print before it)."""
+    for line in reversed(text.splitlines()):
+        if line.startswith("{"):
+            try:
+                return json.loads(line)
+            except ValueError:
+                pass
+    return None
+
+
+class ToolError(Exception):
+    pass
+
+
+def _soma(project, *args):
+    """Runs one `soma` command in the project and returns its JSON answer, or ToolError with what it said."""
+    cmd = [sys.executable, "-m", "soma", *args, "--project", str(project), "--json"]
+    try:
+        with _build_lock:
+            p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TOOL_SECONDS, cwd=str(project),
+                               env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    except subprocess.TimeoutExpired:
+        raise ToolError(f"This took longer than {TOOL_SECONDS // 60} minutes and was stopped.") from None
+    res = _last_json(p.stdout)
+    if p.returncode != 0 or res is None:
+        raise ToolError("\n".join((p.stderr.strip() or p.stdout.strip()).splitlines()[-3:])[-1500:] or "It ended without a result.")
+    return res
+
+
+def _analyze(project, body):
+    if body.get("kind") == "stability":
+        return dict(result=_soma(project, "analyze", "stability"))
+    study = project / "analyses" / "stress-test.py"
+    study.parent.mkdir(exist_ok=True)
+    study.write_text(stressform.study(body.get("test")), encoding="utf-8", newline="\n")
+    meta = _soma(project, "analyze", "fem", "analyses/stress-test.py")
+    shutil.copyfile(project / meta["file"], project / ".soma" / "result.glb")
+    return dict(result=meta)
+
+
+def _plan(project, body):
+    res = _soma(project, "plan", "build")
+    title = body.get("title")
+    title = title[:80] if isinstance(title, str) and title.strip() else "Build plan"
+    try:
+        _soma(project, "plan", "pdf", "--out", str(project / ".soma" / "plan.pdf"), "--title", title)
+    except ToolError as e:  # the plan itself is there: a page that cannot be drawn does not cost it
+        return dict(plan=res, pdf_error=str(e))
+    return dict(plan=res)
+
+
+def _scene(project, body):
+    res = _soma(project, "scene", "build")
+    if not res.get("scenes"):
+        raise ToolError("There is nothing in this model that physics could move.")
+    first = res["scenes"][0]
+    shutil.copyfile(project / ".soma" / "scenes" / f"{first['id']}.json", project / ".soma" / "scene.json")
+    return dict(scene=first)
+
+
+def _share(project, body):
+    """The page to look at (share.py). With `link` the server also keeps it and answers where (the handler does that)."""
+    title = body.get("title")
+    title = title[:120] if isinstance(title, str) and title.strip() else "Model"
+    _soma(project, "share", "--out", str(project / ".soma" / "share.html"), "--title", title, *(["--source"] if body.get("source") is True else []))
+    return dict(size=(project / ".soma" / "share.html").stat().st_size, title=title)
+
+
+TOOLS = {"/v1/analyze": _analyze, "/v1/plan": _plan, "/v1/scene": _scene, "/v1/share": _share}
+
+
+def run_tool(path, files, body, work_root):
+    """One of TOOLS on the files of a model. The answer has the id its files are served under, like a build."""
+    project = _make_project(files, work_root)
+    try:
+        (project / ".soma").mkdir(exist_ok=True)
+        res = TOOLS[path](project, body)
+    except (ToolError, stressform.FormError) as e:
+        shutil.rmtree(project, ignore_errors=True)
+        return dict(ok=False, error=dict(kind="Failed", message=str(e)))
+    except Exception:  # noqa: BLE001 the server goes on; the folder must not stay behind
+        shutil.rmtree(project, ignore_errors=True)
+        raise
+    bid = uuid.uuid4().hex
+    with _state_lock:
+        _results[bid] = dict(dir=project, time=time.time())
+    return dict(ok=True, id=bid, **res)
 
 
 def _result_step(bid):
@@ -262,7 +420,13 @@ BUILD_ID_RE = re.compile(r"^[0-9a-f]{32}$")
 JOB_RE = re.compile(r"^/v1/jobs(?:/([0-9a-f]{32})(/ack)?)?$")
 
 
-def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
+# What a shared page may do in the browser of whoever opens the link: run its own script and nothing else. The sandbox gives it an origin
+# of its own, so that it cannot reach this server in the name of the person who looks at it
+SHARE_HEADERS = {"Content-Security-Policy": "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:",
+                 "X-Content-Type-Options": "nosniff", "X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer"}
+
+
+def make_handler(token, work_root, apk_dir=None, store=None, jobs=None, shares=None):
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "soma-server"
 
@@ -271,24 +435,30 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
 
         def _send(self, code, body, ctype="application/json", headers=None):
             data = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
+            # models and results shrink to about a quarter, which counts over a phone's connection; print.3mf and PDF are packed already
+            packed = len(data) > PACK_FROM and ctype in PACK_TYPES and "gzip" in self.headers.get("Accept-Encoding", "")
+            if packed:
+                data = gzip.compress(data, 5)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             for k, v in (headers or {}).items():
                 self.send_header(k, v)
+            if packed:
+                self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("Connection", "close")  # HTTP/1.0 closes anyway; say so, so no client waits to reuse the connection
             self.end_headers()
             self.wfile.write(data)
             self.wfile.flush()
-            self._linger()
+            self._linger(0.5 + min(len(data) / 500_000, 30))
 
-        def _linger(self):
-            """Waits (at most half a second) for the client to close first. Closing right behind the last byte lost that byte
+        def _linger(self, seconds):
+            """Waits (half a second, longer after a large answer that may still be on its way) for the client to close first. Closing right behind the last byte lost that byte
             between the Android emulator's network and this server, and the app saw "unexpected end of stream"; clients
             that send Connection: close hang up as soon as they have read the answer, so this costs nothing."""
             try:
-                self.connection.settimeout(0.5)
+                self.connection.settimeout(seconds)
                 while self.connection.recv(4096):
                     pass
             except OSError:
@@ -306,6 +476,37 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
             if n <= 0 or n > limit:
                 raise storage.StoreError(413, f"Body must be 1 to {limit} bytes")
             return self.rfile.read(n)
+
+        def _shares(self, method):
+            """/v1/shares: the links of the owner. POST takes the page itself (soma share --server) or {"build": id} of a /v1/share."""
+            if not shares:
+                return self._send(404, dict(error="This server keeps no pages: start it with --data-dir"))
+            sid = self.path.removeprefix("/v1/shares").strip("/")
+            try:
+                if method == "GET" and not sid:
+                    return self._send(200, dict(shares=shares.list()))
+                if method == "DELETE" and sid:
+                    shares.remove(sid)
+                    return self._send(200, dict(ok=True))
+                if method == "POST" and not sid:
+                    data = self._body(storage.MAX_SHARE)
+                    try:
+                        title = base64.b64decode(self.headers.get("X-Title", "")).decode("utf-8")
+                    except ValueError:
+                        title = ""
+                    if self.headers.get("Content-Type", "").startswith("application/json"):
+                        b = json.loads(data)
+                        f = _result_file(str(b.get("build")), "share.html") if BUILD_ID_RE.match(str(b.get("build"))) else None
+                        if not f:
+                            raise storage.StoreError(404, "That page is gone (results are kept for 30 minutes)")
+                        data, title = f.read_bytes(), str(b.get("title") or "")
+                    sid = shares.add(data, title)
+                    return self._send(200, dict(id=sid, path=f"/s/{sid}"))
+                self._send(404, dict(error="Not found"))
+            except storage.StoreError as e:
+                self._send(e.code, dict(error=e.message))
+            except (ValueError, AttributeError):
+                self._send(400, dict(error="Expected a page, or {build, title}"))
 
         def _cloud(self, method):
             """/v1/designs...: the app's cloud storage (store.py). The caller has checked the token."""
@@ -405,6 +606,46 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
             data, name = out
             self._send(200, data, EXPORT_FORMATS[fmt], {"Content-Disposition": f'attachment; filename="{name}"'})
 
+        def _print(self):
+            """POST /v1/print {files, printer?: preset name or {name, bed, nozzle}, keepOrientation?} -> {ok, id, report} (printprep.py)."""
+            try:
+                b = json.loads(self._body(MAX_BODY))
+                clean = {}
+                for k, v in b["files"].items():
+                    k2 = _clean_name(k)
+                    assert k2 and isinstance(v, str)
+                    clean[k2] = v
+                assert "model.py" in clean and len(clean) <= MAX_FILES
+            except storage.StoreError as e:
+                return self._send(e.code, dict(error=e.message))
+            except Exception:  # noqa: BLE001
+                return self._send(400, dict(error='Expected {"files": {"model.py": "..."}, "printer": {"name", "bed", "nozzle"}}'))
+            from . import printprep
+            printer, err = printprep.check_printer(b["printer"]) if b.get("printer") else (printprep.A1_MINI, None)
+            if err:
+                return self._send(400, dict(error=err))
+            _prune(work_root)
+            res, _ = run_print(clean, printer, work_root, bool(b.get("keepOrientation")))
+            self._send(200, res)
+
+        def _tool(self):
+            """POST /v1/analyze, /v1/plan, /v1/scene: the files of the model and what to do with them."""
+            try:
+                b = json.loads(self._body(MAX_BODY))
+                clean = {}
+                for k, v in b["files"].items():
+                    k2 = _clean_name(k)
+                    assert k2 and isinstance(v, str)
+                    clean[k2] = v
+                assert "model.py" in clean and len(clean) <= MAX_FILES
+                assert self.path != "/v1/analyze" or b.get("kind") in ("stress", "stability")
+            except storage.StoreError as e:
+                return self._send(e.code, dict(error=e.message))
+            except Exception:  # noqa: BLE001
+                return self._send(400, dict(error='Expected {"files": {"model.py": "..."}, ...}, for /v1/analyze also "kind": "stress" or "stability"'))
+            _prune(work_root)
+            self._send(200, run_tool(self.path, clean, b, work_root))
+
         def _send_apk(self, apk):
             try:
                 size = apk.stat().st_size
@@ -426,7 +667,10 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
 
         def do_GET(self):
             if self.path == "/v1/health":
-                return self._send(200, dict(ok=True))
+                return self._send(200, dict(ok=True, features=FEATURES + (["links"] if shares else [])))
+            if self.path.startswith("/s/"):  # no token: the link is the secret
+                page = shares.page(self.path[3:]) if shares else None
+                return self._send(200, page, "text/html; charset=utf-8", SHARE_HEADERS) if page else self._send(404, b"This link does not exist or is no longer shared.", "text/plain; charset=utf-8")
             if apk_dir and self.path in ("/", "/dl", "/dl/"):  # no token: opened from a phone's browser
                 return self._send(200, _landing_page(_latest_apk(apk_dir), self.headers.get("Host", "")), "text/html; charset=utf-8")
             if apk_dir and self.path == f"/dl/{APK_NAME}":
@@ -434,11 +678,16 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
                 return self._send_apk(apk) if apk else self._send(404, dict(error="No app has been uploaded yet"))
             if not self._authorized():
                 return self._send(401, dict(error="Unauthorized"))
+            if self.path == "/v1/printers":
+                from . import printprep
+                return self._send(200, dict(printers=[dict(id=k, **p) for k, p in printprep.PRINTERS.items()]))
+            if self.path == "/v1/shares":
+                return self._shares("GET")
             if self.path.startswith("/v1/designs"):
                 return self._cloud("GET")
             if self.path.startswith("/v1/jobs"):
                 return self._jobs("GET")
-            m = re.fullmatch(r"/v1/build/([0-9a-f]{32})/([a-z.]+)", self.path)
+            m = re.fullmatch(r"/v1/build/([0-9a-f]{32})/([a-z0-9.]+)", self.path)
             f = _result_file(m.group(1), m.group(2)) if m else None
             if not f:
                 return self._send(404, dict(error="Not found (results are kept for 30 minutes)"))
@@ -452,25 +701,33 @@ def make_handler(token, work_root, apk_dir=None, store=None, jobs=None):
             self._cloud("PUT")
 
         def do_DELETE(self):
-            if not self.path.startswith(("/v1/designs", "/v1/jobs")):
+            if not self.path.startswith(("/v1/designs", "/v1/jobs", "/v1/shares/")):
                 return self._send(404, dict(error="Not found"))
             if not self._authorized():
                 return self._send(401, dict(error="Unauthorized"))
+            if self.path.startswith("/v1/shares/"):
+                return self._shares("DELETE")
             if self.path.startswith("/v1/jobs"):
                 return self._jobs("DELETE")
             self._cloud("DELETE")
 
         def do_POST(self):
-            if self.path != "/v1/build" and not self.path.startswith(("/v1/designs", "/v1/jobs")) and self.path != "/v1/export":
+            if self.path not in ("/v1/build", "/v1/export", "/v1/print", "/v1/shares", *TOOLS) and not self.path.startswith(("/v1/designs", "/v1/jobs")):
                 return self._send(404, dict(error="Not found"))
             if not self._authorized():
                 return self._send(401, dict(error="Unauthorized"))
+            if self.path == "/v1/shares":
+                return self._shares("POST")
             if self.path.startswith("/v1/jobs"):
                 return self._jobs("POST")
             if self.path.startswith("/v1/designs"):
                 return self._cloud("POST")
             if self.path == "/v1/export":
                 return self._export()
+            if self.path == "/v1/print":
+                return self._print()
+            if self.path in TOOLS:
+                return self._tool()
             try:
                 n = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -509,7 +766,7 @@ def serve(host="127.0.0.1", port=8787, token=None, apk_dir=None, data_dir=None):
         return run_build({"model.py": code}, work_root)[0]
 
     jobs = jobmod.JobManager(job_build, data_dir, pin_build, unpin_build)
-    srv = http.server.ThreadingHTTPServer((host, port), make_handler(token, work_root, apk_dir, store, jobs))
+    srv = http.server.ThreadingHTTPServer((host, port), make_handler(token, work_root, apk_dir, store, jobs, storage.Shares(data_dir) if data_dir else None))
     print(f"soma server on http://{host}:{port}  (work folder {work_root})", flush=True)
     if store:
         print(f"cloud storage for designs in {data_dir}", flush=True)

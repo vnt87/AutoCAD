@@ -7,7 +7,7 @@
 # To also serve the app's download page on /dl (no token, newest .apk of the folder), add:
 #   -v /path/to/apks:/apk:ro -e SOMA_APK_DIR=/apk
 # To also keep the app's saved designs, photos and versions on the server (the app's own cloud, python/soma/store.py), mount a
-# folder that uid 10001 may write (chown 10001 /path/to/data) and point the server at it; it stays --read-only otherwise:
+# folder that uid 10001 may write; the links to look at (/s/<id>, open without the token) need it as well (chown 10001 /path/to/data) and point the server at it; it stays --read-only otherwise:
 #   -v /path/to/data:/data -e SOMA_DATA_DIR=/data
 # Reach it from the phone over your LAN, Tailscale or a reverse proxy with HTTPS (the token travels in a header).
 FROM debian:bookworm-slim AS python

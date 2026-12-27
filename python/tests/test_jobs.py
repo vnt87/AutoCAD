@@ -38,7 +38,7 @@ class FakeLlm:
 
 
 def ok_build(code):
-    return dict(ok=True, id="a" * 32, parts=[dict(name="Box")], warnings=[])
+    return dict(ok=True, id="a" * 32, parts=[dict(name="Box")], warnings=[], params=[dict(name="W", kind="number", value=40.0)])
 
 
 def failing_build(code):
@@ -73,6 +73,35 @@ class AgentTest(unittest.TestCase):
         self.assertEqual(out["kind"], "built")
         self.assertIn("The build failed:", fake.calls[1][-1]["text"])
         self.assertIn("ValueError: bad (model.py:3)", fake.calls[1][-1]["text"])
+
+    def checked(self, *failed):
+        """A build function whose results have that many failed checks, one after the other (None: the build fails)."""
+        left = list(failed)
+
+        def build(code):
+            n = left.pop(0)
+            if n is None:
+                return failing_build(code)
+            c = dict(kind="min_wall", parts=["Box"], status="failed", message="The thinnest wall of Box is 2.00 mm.",
+                     required="at least 3 mm", line=4)
+            return dict(ok_build(code), checks=dict(checks=[c] * n, passed=0, failed=n, invalid=0), nth=len(failed) - len(left))
+        return build
+
+    def test_a_failed_check_goes_back_once_with_the_measured_value(self):
+        fake = FakeLlm([REPLY, REPLY])
+        out = agent.step(fake, self.checked(1, 0), "SYS", "box", [], None)
+        self.assertEqual(out["build"]["nth"], 2)
+        self.assertIn("The thinnest wall of Box is 2.00 mm. Required: at least 3 mm.", fake.calls[1][-1]["text"])
+
+    def test_a_check_that_fails_again_does_not_loop(self):
+        fake = FakeLlm([REPLY] * 4)
+        self.assertEqual(agent.step(fake, self.checked(1, 1), "SYS", "box", [], None)["build"]["nth"], 2)
+        self.assertEqual(len(fake.replies), 2)
+
+    def test_the_model_that_builds_is_kept_when_the_correction_is_worse_or_breaks(self):
+        for replies, counts in (([REPLY] * 2, (1, 2)), ([REPLY] * 4, (1, None, None, None)), ([REPLY, llm.LlmError("gone")], (1,))):
+            out = agent.step(FakeLlm(replies), self.checked(*counts), "SYS", "box", [], None)
+            self.assertEqual(out["build"]["nth"], 1, counts)
 
     def test_gives_up_after_four_builds(self):
         with self.assertRaises(agent.AgentFailure):
@@ -156,6 +185,7 @@ class JobManagerTest(unittest.TestCase):
         self.assertEqual(j["state"], "done")
         self.assertEqual(j["outcome"]["kind"], "built")
         self.assertEqual(j["outcome"]["parts"], ["Box"])
+        self.assertEqual([p["name"] for p in j["outcome"]["params"]], ["W"])  # the phone builds its sliders from these
         self.assertEqual(self.pinned, ["a" * 32])
         m.ack(j["id"])
         self.assertEqual(self.unpinned, ["a" * 32])

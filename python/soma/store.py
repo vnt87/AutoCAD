@@ -15,6 +15,7 @@ Names are checked against fixed patterns before they touch a path.
 import json
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -74,6 +75,52 @@ def _read_json(path):
 
 def _size(folder):
     return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+
+
+SHARE_RE = re.compile(r"^[A-Za-z0-9_-]{22}$")
+MAX_SHARES = 200
+MAX_SHARE = 60 * 1024 * 1024
+
+
+class Shares:
+    """Pages that can be looked at with a link and without a token (soma share). The id is the secret: 128 random bits. A page is
+    deleted to take the link back, nothing of it stays."""
+
+    def __init__(self, root, max_shares=MAX_SHARES):
+        self.root = Path(root) / "shares"
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.max_shares = max_shares
+        self._lock = threading.Lock()
+
+    def add(self, page, title):
+        if not 0 < len(page) <= MAX_SHARE:
+            raise StoreError(413, f"A shared page must be 1 to {MAX_SHARE} bytes")
+        with self._lock:
+            if len(list(self.root.glob("*.html"))) >= self.max_shares:
+                raise StoreError(507, f"At most {self.max_shares} shared pages. Stop sharing one of them first")
+            sid = secrets.token_urlsafe(16)
+            _write(self.root / f"{sid}.json", json.dumps(dict(id=sid, title=str(title or "Model")[:120], time=int(time.time() * 1000))).encode("utf-8"))
+            _write(self.root / f"{sid}.html", page)
+        return sid
+
+    def page(self, sid):
+        f = self.root / f"{sid}.html" if SHARE_RE.match(sid or "") else None
+        try:
+            return f.read_bytes() if f else None
+        except OSError:
+            return None
+
+    def list(self):
+        with self._lock:
+            found = [_read_json(f.with_suffix(".json")) or dict(id=f.stem, title="Model", time=int(f.stat().st_mtime * 1000)) for f in self.root.glob("*.html")]
+        return sorted(found, key=lambda s: s["time"])
+
+    def remove(self, sid):
+        if self.page(sid) is None:
+            raise StoreError(404, "No such link")
+        with self._lock:
+            (self.root / f"{sid}.html").unlink(missing_ok=True)
+            (self.root / f"{sid}.json").unlink(missing_ok=True)
 
 
 class Store:

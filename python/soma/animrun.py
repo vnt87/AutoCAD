@@ -50,7 +50,7 @@ def newest_source(root, extra=()):
                     newest = max(newest, os.path.getmtime(os.path.join(dirpath, f)))
                 except OSError:
                     pass
-    for p in list(root.glob("*.py")) + [root / "parameters.json"] + [Path(x) for x in extra]:
+    for p in list(root.glob("*.py")) + [root / "parameters.json", root / "edits.json"] + [Path(x) for x in extra]:
         try:
             newest = max(newest, p.stat().st_mtime)
         except OSError:
@@ -73,10 +73,9 @@ def _parts_info(parts):
     return out
 
 
-def _run_file(root, path):
-    """Fuehrt eine Animationsdatei aus und gibt ihre Animationen zurueck. Die Datei darf `from model import ...` nutzen:
+def run_script(root, path):
+    """Fuehrt eine Datei des Projekts aus, die nur beschreibt (Animation, Szene). Sie darf `from model import ...` nutzen:
     add_part() bleibt dabei wirkungslos, die Bauteile kennt soma schon aus dem Build."""
-    anim.ANIMATIONS.clear()
     old_cwd = os.getcwd()
     os.chdir(root)
     sys.path.insert(0, str(root))
@@ -109,6 +108,12 @@ def _run_file(root, path):
         os.chdir(old_cwd)
         if sys.path and sys.path[0] == str(root):
             sys.path.pop(0)
+
+
+def _run_file(root, path):
+    """Fuehrt eine Animationsdatei aus und gibt ihre Animationen zurueck."""
+    anim.ANIMATIONS.clear()
+    run_script(root, path)
     found = list(anim.ANIMATIONS)
     if not found:
         raise build.BuildError(f"{_rel(path, root)} creates no animation. Start with a = Animation(\"Name\") "
