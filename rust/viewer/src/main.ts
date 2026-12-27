@@ -16,6 +16,12 @@ import { Viewer, type PickResult, type ViewName } from '../../../app/src/rendere
 import { VIEWER_HTML } from './dom';
 import { setLanguage } from './i18n';
 import { installExtras } from './extras';
+import { installBed, type BedMessage } from './bed';
+import { installStress } from './stress';
+import { installPlan } from './plan';
+import { installTry } from './tryit';
+import { installDirect } from './direct';
+import { installSketch } from './sketch';
 import { installPanels } from './panels';
 import { installOverlays } from './anim';
 import { installRender } from './render';
@@ -191,14 +197,19 @@ async function loadGlb(glb: ArrayBuffer, label: string): Promise<void> {
   await viewer.load(glb);
   afterLoad(label);
   overlays.modelChanged();
+  plan.loaded();
+  tryit.loaded();
+  direct.loaded();
+  sketch.loaded();
 }
 
-async function load(url: string): Promise<void> {
+async function load(url: string): Promise<boolean> {
   try {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`);
     await loadGlb(await r.arrayBuffer(), url);
-  } catch (e) { post({ type: 'error', message: String(e instanceof Error ? e.message : e) }); }
+    return true;
+  } catch (e) { post({ type: 'error', message: String(e instanceof Error ? e.message : e) }); return false; }
 }
 
 /**
@@ -324,7 +335,7 @@ function stats() {
     explode: wantedExplode, explodeShown: explodeTool.state().shown, explodeActive: explodeTool.isActive,
     parts: rows.map((r) => [r.name, viewer.isVisible(r.id), ex.offsets[r.id] ?? [0, 0, 0]]),
     meshes: rows.length, camera: v.dir.map((d) => d * v.dist).map((c, i) => c + v.target[i]), edges: true,
-    projection: viewer.projection, selection: viewer.selectionIds, tree: tree.names(),
+    bed: bed.state(), stress: stress.state(), plan: plan.state(), tryit: tryit.state(), direct: direct.state(), sketch: sketch.state(), projection: viewer.projection, selection: viewer.selectionIds, tree: tree.names(),
   };
 }
 
@@ -335,11 +346,45 @@ const overlays = installOverlays({
   fetchBinary: async (url) => { const r = await fetch(url); if (!r.ok) throw new Error(`${r.status} ${r.statusText}: ${url}`); return r.arrayBuffer(); },
 });
 
+/** Every tool that changes how the model is shown is ended: something else is about to be shown. */
+function endOthers(): void { extras.stopMeasure(); if (explodeTool.isActive) explodeTool.setActive(false, false); if (sectionTool.state().active && !sectionTool.fromDrawing) sectionTool.setActive(false); overlays.handle({ type: 'anim_hide' }); overlays.handle({ type: 'result_hide' }); }
+
 // Tree components and F3, Export this part, the drawing in 3D, the video player (tools2.ts)
 const tools = installTools({
   viewer, tree, section: sectionTool, post,
-  endOthers: () => { extras.stopMeasure(); if (explodeTool.isActive) explodeTool.setActive(false, false); if (sectionTool.state().active && !sectionTool.fromDrawing) sectionTool.setActive(false); overlays.handle({ type: 'anim_hide' }); overlays.handle({ type: 'result_hide' }); },
+  endOthers,
   markupActive: () => markup.active,
+});
+
+// The plate of the Make panel on the chosen printer's bed (bed.ts)
+const bed = installBed({ viewer, load, endOthers });
+
+// The faces of a stress test and the footprint of "Does it stand?" (stress.ts)
+const stress = installStress({ viewer, post, endOthers });
+
+// A step of the build plan: what is there so far, the new parts in color (plan.ts)
+const plan = installPlan({ viewer, post, endOthers });
+
+// The model with physics (tryit.ts)
+const tryit = installTry({ viewer, post, endOthers: () => { plan.interrupted(); endOthers(); }, wasmUrl: new URL('/mujoco.wasm.gz', location.href).href });
+
+/** The model is shown exploded, animated, colored or not at all: nothing that belongs to a face fits then. */
+const elsewhere = (): boolean => { const o = overlays.state() as { anim: { active: boolean }; result: { active: boolean } }; return o.anim.active || o.result.active || explodeTool.isActive || viewer.modelIsHidden || !!tryit.state() || !!plan.state() || !!bed.state(); };
+
+// Edit by hand: drawing on a flat face (sketch.ts)
+const sketch = installSketch({
+  viewer, post,
+  endOthers: () => { plan.interrupted(); tryit.interrupted(); soma.receive({ type: 'direct', op: 'pin', on: false }); extras.stopMeasure(); if (explodeTool.isActive) explodeTool.setActive(false, false); if (sectionTool.state().active) sectionTool.setActive(false); overlays.handle({ type: 'anim_hide' }); },
+  busy: elsewhere,
+  reselect: (none) => { if (none) setPicked([], null); },
+});
+
+// Handles on the faces that follow a parameter, and change pins (direct.ts)
+const direct = installDirect({
+  viewer, post,
+  endOthers: () => { sketch.interrupted(); plan.interrupted(); tryit.interrupted(); extras.stopMeasure(); if (explodeTool.isActive) explodeTool.setActive(false, false); overlays.handle({ type: 'anim_hide' }); },
+  busy: () => elsewhere() || sketch.active(),
+  reselect: (none) => { if (none) setPicked([], null); else viewer.setSelection(picked, picked.at(-1) ?? null); },
 });
 
 // The cards of the tools as native panels of the app (panels.ts, rust/app/src/app/floating.rs)
@@ -351,9 +396,12 @@ const renderJobs = installRender({ post, fetchBinary: async (url) => { const r =
 type Message = { type: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const soma = {
   receive(m: Message): void {
+    if (m.type === 'bed' || m.type === 'anim_show' || m.type === 'result_show') plan.interrupted();
+    if (['bed', 'anim_show', 'result_show', 'plan', 'explode', 'section'].includes(m.type)) tryit.interrupted();
     switch (m.type) {
-      case 'load': void load(m.url); break;
-      case 'demo': void demo(); break;
+      case 'load': bed.clear(); void load(m.url); break;
+      case 'bed': void bed.show(m as unknown as BedMessage); break;
+      case 'demo': bed.clear(); void demo(); break;
       case 'fit': viewer.setView('fit'); break;
       case 'appearance':
         // dark or light, English or Vietnamese: the CSS follows data-theme at once, the three.js scene is transparent over it
@@ -403,7 +451,7 @@ const soma = {
       case 'section': applySection(m.section ?? {}); break;
       case 'explode': void applyExplode(m.amount); break;
       case 'visibility': { const ids = viewer.partList().filter((p) => p.name === m.name).map((p) => p.id); viewer.setVisible(ids, !!m.visible); tree.render(); break; }
-      default: if (!nativePanels.handle(m) && !renderJobs.handle(m) && !overlays.handle(m) && !tools.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
+      default: if (!nativePanels.handle(m) && !renderJobs.handle(m) && !overlays.handle(m) && !tools.handle(m) && !stress.handle(m) && !plan.handle(m) && !tryit.handle(m) && !direct.handle(m) && !sketch.handle(m) && !extras.receive(m)) post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
   stats,

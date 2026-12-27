@@ -24,6 +24,8 @@ export const VIEWER_HTML = `
       <button id="btn-section" aria-pressed="false" title="Section: cut the model open at a plane (normal to X, Y, Z or parallel to a face)"><i data-icon="section"></i><span class="lbl">Section</span></button>
       <button id="btn-explode" aria-pressed="false" title="Explode: pull the parts apart for display, standard parts along their axis"><i data-icon="explode"></i><span class="lbl">Explode</span></button>
       <span class="vsep"></span>
+      <button id="btn-sketch" aria-pressed="false" title="Edit by hand: draw on a flat face, then cut the shape in or add it on"><i data-icon="pen"></i><span class="lbl">Edit</span></button>
+      <button id="btn-pin" aria-pressed="false" title="Change: click a spot or circle it and write what should change there"><i data-icon="pin"></i><span class="lbl">Change</span></button>
       <button id="btn-mark" title="Mark up the viewer image and send it to the agent"><i data-icon="camera"></i><span class="lbl">Mark up</span></button>
     </div>
     <span class="grow"></span>

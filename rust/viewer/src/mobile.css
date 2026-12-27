@@ -27,3 +27,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: non
 #vtop { left: 0 !important; right: 0 !important; justify-content: center !important; padding: 0 !important; }
 /* Android draws the tool buttons and sheets itself (android/): the page keeps the hidden controls the tools press */
 #vtop, #cards, .vbtns { display: none !important; }
+/* the bar of "Try it" for fingers; above it nothing of the page is in the way */
+.trybar { bottom: 10px; max-width: calc(100% - 16px); }
+.trybar button { height: 44px; min-width: 44px; font-size: 13px; }
+.trybar input[type=range] { width: 120px; height: 44px; }
+.trybar input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -9.5px; }

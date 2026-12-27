@@ -9,9 +9,13 @@ import { Busy } from '../../../app/src/renderer/busy';
 import { ExplodeTool } from '../../../app/src/renderer/explodetool';
 import { hydrateIcons } from '../../../app/src/renderer/icons';
 import { SectionTool } from '../../../app/src/renderer/sectiontool';
+import { ResultLayer, type ResultField } from '../../../app/src/renderer/resultview';
 import { $ } from '../../../app/src/renderer/ui';
 import type { Projection } from '../../../app/src/shared/settings';
 import { VIEWER_HTML } from './dom';
+import { installPlan } from './plan';
+import { installStress } from './stress';
+import { installTry } from './tryit';
 import css from './viewer.css';
 import mobileCss from './mobile.css';
 
@@ -63,8 +67,41 @@ const explodeTool = new ExplodeTool({
   settled: () => sectionTool.refresh(),
 });
 
+// The tools of the desktop viewer (ROADMAP-2.0 Stage 6): the same modules, their forms are native sheets
+const result = new ResultLayer(viewer);
+/** One thing at a time in the view. `keep` names the tool that is about to start. */
+function endOthers(keep?: 'plan' | 'try' | 'result'): void {
+  if (sectionTool.state().active) sectionTool.setActive(false);
+  if (explodeTool.isActive) explodeTool.setActive(false, false);
+  if (keep !== 'result' && result.active) result.hide();
+  if (keep !== 'plan') plan.interrupted();
+  if (keep !== 'try') tryit.interrupted();
+}
+const stress = installStress({ viewer, post, endOthers: () => endOthers() });
+const plan = installPlan({ viewer, post, endOthers: () => endOthers('plan') });
+const tryit = installTry({ viewer, post, endOthers: () => endOthers('try'), wasmUrl: new URL('viewer/mujoco.wasm.bin', location.href).href });
+
+/** The colored result of a stress test instead of the model, and what the sheet needs to explain the colors. */
+async function showResult(url: string): Promise<void> {
+  try {
+    const r = await fetch(url);
+    if (!r.ok) throw new Error(`${r.status} ${r.statusText}`);
+    stress.clear();
+    endOthers('result');
+    await result.show(await r.arrayBuffer());
+    reportResult();
+  } catch (e) { post({ type: 'error', message: String(e instanceof Error ? e.message : e) }); }
+}
+function reportResult(): void {
+  const v = result.view;
+  post({ type: 'result', field: result.field, scale: result.scale, shown: !!v, range: v?.range ?? null, unit: v?.unit ?? '',
+    fields: (['value', 'stress', 'disp'] as ResultField[]).filter((f) => result.available(f)) });
+}
+
 async function loadGlb(glb: ArrayBuffer, label: string): Promise<void> {
+  if (result.active) result.hide();
   await viewer.load(glb);
+  stress.loaded(); plan.loaded(); tryit.loaded();
   post({ type: 'loaded', label, parts: viewer.partList().map((r) => r.name) });
 }
 async function load(url: string): Promise<void> {
@@ -119,7 +156,11 @@ async function applyExplode(amount: number): Promise<void> {
 type Message = { type: string } & Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 (window as unknown as { soma: object }).soma = {
   receive(m: Message): void {
+    if (stress.handle(m) || plan.handle(m) || tryit.handle(m)) return;
     switch (m.type) {
+      case 'result': void showResult(m.url); break;
+      case 'resultField': result.setDisplay(m.field as ResultField, null); reportResult(); viewer.redraw(); break;
+      case 'resultHide': if (result.active) { result.hide(); viewer.redraw(); } break;
       case 'load': void load(m.url); break;
       case 'fit': viewer.setView('fit'); break;
       case 'view': viewer.setView(m.name as ViewName); break;
@@ -140,7 +181,7 @@ type Message = { type: string } & Record<string, any>; // eslint-disable-line @t
       default: post({ type: 'error', message: `unknown message ${m.type}` });
     }
   },
-  stats: state,
+  stats: () => ({ ...state(), stress: stress.state(), plan: plan.state(), tryit: tryit.state(), result: result.active }),
 };
 window.addEventListener('error', (e) => post({ type: 'error', message: String(e.message) }));
 post({ type: 'ready' });
