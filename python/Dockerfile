@@ -21,7 +21,7 @@ RUN uv venv --python 3.12 /opt/soma/venv \
 
 FROM debian:bookworm-slim
 # the libraries OCCT, gmsh and VTK load
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgl1 libglu1-mesa libxrender1 libxft2 libxinerama1 libxcursor1 libxext6 libsm6 libice6 \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgl1 libglu1-mesa libgomp1 libxrender1 libxft2 libxinerama1 libxcursor1 libxext6 libsm6 libice6 \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 soma
 COPY --from=python /opt/soma /opt/soma

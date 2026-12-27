@@ -328,6 +328,7 @@ Android emulator (box with lid, rolling toy), not on a real phone yet.
 - The phone's model is one `model.py`. There is no `make/plan.py` and no `scenes/*.py`, so the plan is the suggested one and "Try it" the plain one: touching parts move as one body, nothing turns.
 - The container has no CalculiX. The built-in solver is enough for tests by tapping (one part, or parts that count as glued where they touch).
 - A stress result is large (7 MB for the box) and was cut off on the way to the emulator. Answers above 64 KB are now sent compressed (1.8 MB), and the server waits longer before it closes the connection.
+- The first image for 2.0 could not run a stress test: gmsh needs `libgomp1`, which was missing in `python/Dockerfile` (fixed 2026-12-28). `python/tests` run inside the image before a new server replaces the old one (168 pass).
 - The stress test took 17 s on the PC. The home server is slower; the app waits up to 10 minutes.
 - The app is English only, as before.
 
