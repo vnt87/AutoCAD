@@ -15,6 +15,14 @@ import app.soma.mobile.ai.JobOutcome
 import app.soma.mobile.ai.JobRequest
 import app.soma.mobile.ai.JobStatus
 import app.soma.mobile.ai.JobWatcher
+import app.soma.mobile.ai.PrintClient
+import app.soma.mobile.ai.PrintReport
+import app.soma.mobile.ai.PrinterProfile
+import app.soma.mobile.ai.BuildPlan
+import app.soma.mobile.ai.StressTest
+import app.soma.mobile.ai.ToolClient
+import app.soma.mobile.ui.LinkActions
+import app.soma.mobile.ui.ModelTools
 import app.soma.mobile.ai.Jobs
 import app.soma.mobile.ai.BuildClient
 import app.soma.mobile.ai.BuildResult
@@ -50,6 +58,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 enum class Phase { Writing, Building, Fixing }
+
+/** How long a slider has to rest before the model is built again, so a drag makes one build. */
+private const val PARAM_DEBOUNCE_MS = 350L
 
 /** What is asked when the person sends photos without writing anything. Also tells the design title apart. */
 const val PHOTO_ONLY_REQUEST = "Model the object shown in the photos."
@@ -172,7 +183,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val snap = DesignJson.parse(cloud.version(id, n))
         val d = designStore.get(id) ?: return
         d.glb?.let { designStore.deleteModel(it) }
-        designStore.save(d.copy(turns = snap.turns, code = snap.code, parts = snap.parts, ask = snap.ask, glb = null, updated = System.currentTimeMillis(), dirty = true))
+        designStore.save(d.copy(turns = snap.turns, code = snap.code, parts = snap.parts, params = snap.params, paramValues = snap.paramValues, checks = emptyList(), ask = snap.ask, glb = null, updated = System.currentTimeMillis(), dirty = true))
         refresh()
         rebuild(id)
     }
@@ -180,18 +191,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Builds the saved code again (a design that came from the server without its model, or a restored version). */
     fun rebuild(designId: String) {
         if (job?.isActive == true) return
-        val code = designStore.get(designId)?.code ?: return
+        val start = designStore.get(designId) ?: return
+        val code = start.code ?: return
         run = RunState(designId, "Rebuild", phase = Phase.Building, rebuild = true)
         job = viewModelScope.launch {
             try {
                 val builder = BuildClient(settings.serverUrl, settings.serverToken)
-                val result = builder.build(code)
+                val result = builder.build(code, start.paramValues)
                 if (result !is BuildResult.Ok) throw BuildException((result as BuildResult.Failed).message.lineSequence().first().take(200))
                 val glb = designStore.newGlbName(designId)
                 builder.download(result, designStore.glbFile(glb))
                 val d = designStore.get(designId) ?: return@launch
                 d.glb?.let { designStore.deleteModel(it) }
-                designStore.save(d.copy(glb = glb, parts = result.parts, dirty = true, pendingBuild = result.id))
+                designStore.save(d.copy(glb = glb, parts = result.parts, params = result.params, checks = result.checks, dirty = true, pendingBuild = result.id))
                 refresh()
                 run = null
                 pushInBackground(designId)
@@ -204,6 +216,119 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What the build server can do besides building (`/v1/health`). Asked again whenever a design is opened in 3D: the server may have been updated. */
+    var features by mutableStateOf<Set<String>>(emptySet()); private set
+    var printers by mutableStateOf<List<PrinterProfile>>(emptyList()); private set
+    var printer by mutableStateOf(settingsStore.printer()); private set
+    fun choosePrinter(p: PrinterProfile) { settingsStore.savePrinter(p); printer = p }
+
+    fun loadFeatures() {
+        if (!settings.serverReady) return
+        viewModelScope.launch {
+            val client = ToolClient(settings.serverUrl, settings.serverToken)
+            val found = client.features()
+            if (found.isNotEmpty()) features = found // not reached: what was known stays, a tool then says why it does not work
+            if ("printers" in features && printers.isEmpty()) {
+                try { printers = client.printers() } catch (e: CancellationException) { throw e } catch (e: Exception) { Log.w("LazyCad", "no list of printers", e) }
+            }
+        }
+    }
+
+    /** The last build plan with the build it belongs to: going back to the sheet does not work it out again. */
+    private var lastPlan: Pair<String, BuildPlan>? = null
+
+    /** What the sheets of the 3D view ask the server for, about the build that is on screen. */
+    fun modelTools(designId: String): ModelTools {
+        fun client() = ToolClient(settings.serverUrl, settings.serverToken)
+        fun design(): Design = designStore.get(designId)?.takeIf { it.code != null && it.glb != null } ?: throw BuildException("This design has no model yet.")
+        return ModelTools(
+            features = features,
+            stress = { test: StressTest ->
+                val d = design()
+                val f = designStore.newResultFile(d.glb!!)
+                client().stress(d.code!!, d.paramValues, test, f) to f.name
+            },
+            stability = { design().let { client().stability(it.code!!, it.paramValues) } },
+            plan = {
+                val d = design()
+                lastPlan?.takeIf { it.first == d.glb }?.second ?: client().plan(d.code!!, d.paramValues, d.title).also { lastPlan = d.glb!! to it }
+            },
+            planPdf = { plan ->
+                val d = design()
+                val dir = File(getApplication<Application>().cacheDir, "exports").apply { mkdirs() }
+                val f = File(dir, fileName(d.title) + "-plan.pdf")
+                try { client().save(plan.id, "plan.pdf", f) } catch (_: BuildException) { // the server forgets after half an hour: work it out again
+                    val again = client().plan(d.code!!, d.paramValues, d.title).also { lastPlan = d.glb!! to it }
+                    client().save(again.id, "plan.pdf", f)
+                }
+                f
+            },
+            scene = {
+                val d = design()
+                val f = designStore.sceneFile(d.glb!!)
+                if (!f.exists()) client().scene(d.code!!, d.paramValues, f)
+                f.name
+            },
+        )
+    }
+
+    /** Links to look at a design, for a server that keeps pages; null for one that does not. */
+    fun linkActions(designId: String): LinkActions? = if ("links" !in features) null else LinkActions(
+        create = {
+            val d = designStore.get(designId) ?: throw BuildException("The design is gone.")
+            val client = ToolClient(settings.serverUrl, settings.serverToken)
+            client.createLink(client.sharePage(d.code ?: throw BuildException("This design has no model yet."), d.paramValues, d.title), d.title)
+        },
+        list = { ToolClient(settings.serverUrl, settings.serverToken).links() },
+        stop = { ToolClient(settings.serverUrl, settings.serverToken).stopLink(it) },
+    )
+
+    private fun fileName(title: String) = title.replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_').take(40).ifEmpty { "design" }
+
+    /** What the print check found in the last "3MF for printing" export (null before one, or for another format). */
+    var printReport by mutableStateOf<PrintReport?>(null); private set
+
+    /** True while a rebuild for the sliders runs; [paramError] says why the last one failed (the model on screen is then the last good one). */
+    var paramBusy by mutableStateOf(false); private set
+    var paramError by mutableStateOf<String?>(null); private set
+    private var paramJob: Job? = null
+
+    /**
+     * The sliders changed: build the code again with [values] (the full set, empty = the code's defaults) and swap the model.
+     * Waits a moment so a drag makes one build, and a newer change replaces a build that is still running.
+     */
+    fun setParams(designId: String, values: Map<String, Any>) {
+        paramJob?.cancel()
+        paramJob = viewModelScope.launch {
+            delay(PARAM_DEBOUNCE_MS)
+            val start = designStore.get(designId) ?: return@launch
+            val code = start.code ?: return@launch
+            paramBusy = true
+            paramError = null
+            try {
+                val builder = BuildClient(settings.serverUrl, settings.serverToken)
+                val result = builder.build(code, values)
+                if (result !is BuildResult.Ok) throw BuildException((result as BuildResult.Failed).message.lineSequence().first().take(200))
+                val glb = designStore.newGlbName(designId)
+                builder.download(result, designStore.glbFile(glb))
+                val d = designStore.get(designId) ?: return@launch
+                d.glb?.let { designStore.deleteModel(it) }
+                designStore.save(d.copy(
+                    glb = glb, parts = result.parts, params = result.params, paramValues = values, checks = result.checks, updated = System.currentTimeMillis(),
+                    dirty = true, pendingBuild = result.id,
+                ))
+                refresh()
+                pushInBackground(designId)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                Log.e("LazyCad", "parameter rebuild failed", e)
+                paramError = if (e is BuildException) e.message else "Something went wrong: ${e.message ?: e::class.simpleName}"
+            } finally { paramBusy = false }
+        }
+    }
+
+    fun clearParamError() { paramError = null }
+
     /**
      * Writes the model in [format] (`step`, `stl`, `3mf`, `obj`, `glb`, `py`) to the cache folder and returns the file, ready to
      * share. `py` and `glb` come from the phone, the others from the server (which builds the code again).
@@ -212,12 +337,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val d = designStore.get(designId) ?: throw BuildException("The design is gone.")
         val code = d.code ?: throw BuildException("This design has no model yet.")
         val dir = File(getApplication<Application>().cacheDir, "exports").apply { deleteRecursively(); mkdirs() }
-        val base = d.title.replace(Regex("[^A-Za-z0-9_-]+"), "_").trim('_').take(40).ifEmpty { "design" }
+        val base = fileName(d.title)
+        printReport = null
         when (format) {
+            "print" -> {
+                val (report, bytes) = PrintClient(settings.serverUrl, settings.serverToken).prepare(code, d.paramValues, printer)
+                printReport = report
+                File(dir, "$base-print.3mf").also { it.writeBytes(bytes) }
+            }
+            "html" -> File(dir, "$base.html").also { ToolClient(settings.serverUrl, settings.serverToken).run { save(sharePage(code, d.paramValues, d.title), "share.html", it) } }
             "py" -> File(dir, "$base.py").also { it.writeText(code) }
             "glb" -> File(dir, "$base.glb").also { out -> (d.glb ?: throw BuildException("The model is not built yet.")).let { designStore.glbFile(it).copyTo(out) } }
             else -> {
-                val (name, bytes) = cloud.export(code, format)
+                val (name, bytes) = cloud.export(code, format, d.paramValues)
                 File(dir, if (name.endsWith(".zip")) "$base-$format.zip" else "$base.$format").also { it.writeBytes(bytes) }
             }
         }
@@ -481,7 +613,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 designStore.save(design.copy(
                     title = title, updated = System.currentTimeMillis(),
                     turns = design.turns + Turn(a.request, o.summary, turnPhotos.size, turnPhotos),
-                    code = o.code, glb = glb, parts = o.parts, ask = emptyList(), dirty = true, pendingBuild = o.buildId,
+                    code = o.code, glb = glb, parts = o.parts, params = o.params, paramValues = emptyMap(), checks = o.checks, ask = emptyList(), dirty = true, pendingBuild = o.buildId,
                 ))
                 done(a, jobs)
                 pushInBackground(a.designId)

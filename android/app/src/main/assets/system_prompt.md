@@ -58,6 +58,20 @@ s = part.val()
 assert s.isValid() and len(part.solids().vals()) == 1
 ```
 
+## Checks
+
+End `model.py` with two to five checks of what matters in this model. They are measured on the finished shape after the build, and what does not hold comes back to you once to fix (change the model, not the check):
+
+```python
+from soma import check
+check.min_wall("Body", 1.6)              # the thinnest wall, in mm
+check.clearance("Lid", "Body", 0.2)      # the gap between two parts
+check.size("Body", x=60, max=(180, 180, 180))   # outer size
+check.mass("Body", max=80)               # grams, if solid
+```
+
+Names are the ones in `add_part`. Use `param()` values where a size follows one. Do not check what the person did not ask for and nobody would notice.
+
 ## Printability
 
 Unless the person says otherwise, make parts that print without supports: walls at least 1.6 mm, no overhangs steeper than 45 degrees, flat bottom face on Z = 0.

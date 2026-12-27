@@ -1,6 +1,9 @@
 package app.soma.mobile.data
 
 import android.content.Context
+import app.soma.mobile.ai.ModelCheck
+import app.soma.mobile.ai.ParamSpec
+import app.soma.mobile.ai.Params
 import app.soma.mobile.ai.Question
 import app.soma.mobile.ai.QuestionOption
 import org.json.JSONArray
@@ -33,6 +36,12 @@ data class Design(
     val dirty: Boolean = false,
     /** A finished build the server has not been told to keep yet (it keeps build results for 30 minutes). */
     val pendingBuild: String? = null,
+    /** The values the model exposed with `param()` (the sliders), as the last build reported them. */
+    val params: List<ParamSpec> = emptyList(),
+    /** What the person changed on the sliders (name -> value); the build gets them as `parameters.json`. Empty: the code's defaults. */
+    val paramValues: Map<String, Any> = emptyMap(),
+    /** What the model promises (`soma.check`), as the last build measured it. */
+    val checks: List<ModelCheck> = emptyList(),
 )
 
 /** A design that only exists on the server (made on another device, or before a reinstall). */
@@ -44,6 +53,8 @@ object DesignJson {
         val json = JSONObject()
             .put("id", d.id).put("title", d.title).put("updated", d.updated).put("code", d.code ?: JSONObject.NULL)
             .put("parts", JSONArray(d.parts))
+            .put("params", Params.toJson(d.params)).put("paramValues", Params.valuesToJson(d.paramValues))
+            .put("checks", ModelCheck.toJson(d.checks))
             .put("ask", JSONArray(d.ask.map { q -> JSONObject().put("question", q.question).put("header", q.header).put("multi", q.multi)
                 .put("options", JSONArray(q.options.map { JSONObject().put("label", it.label).put("description", it.description) })) }))
             .put("turns", JSONArray(d.turns.map { JSONObject().put("prompt", it.prompt).put("summary", it.summary).put("images", it.images).put("photos", JSONArray(it.photos)) }))
@@ -70,6 +81,8 @@ object DesignJson {
             } } }.orEmpty(),
             rev = o.optInt("rev"), dirty = o.optBoolean("dirty"),
             pendingBuild = if (o.isNull("pendingBuild")) null else o.optString("pendingBuild").ifEmpty { null },
+            params = Params.parse(o.optJSONArray("params")), paramValues = Params.valuesFromJson(o.optJSONObject("paramValues")),
+            checks = ModelCheck.parse(o.optJSONArray("checks")),
         )
     }
 }
@@ -112,8 +125,18 @@ class DesignStore(root: File) {
     /** A picture of the built model, taken by the viewer the first time it shows it. Named after the GLB, so a rebuild starts without one. */
     fun thumbFile(glb: String) = File(modelsDir, "$glb.png")
 
-    /** Removes a built model with its thumbnail. */
-    fun deleteModel(glb: String) { glbFile(glb).delete(); thumbFile(glb).delete() }
+    /** The scene of "Try it" and the colored stress test of a built model. Named after the GLB: they are only right for this build. */
+    fun sceneFile(glb: String) = File(modelsDir, "$glb.scene.json")
+    fun newResultFile(glb: String): File {
+        modelsDir.listFiles { f -> f.name.startsWith("$glb.result-") }?.forEach { it.delete() }
+        return File(modelsDir, "$glb.result-${System.currentTimeMillis()}.glb") // a new name each time: the page caches by address
+    }
+
+    /** Removes a built model with everything that was made from it. */
+    fun deleteModel(glb: String) {
+        glbFile(glb).delete()
+        modelsDir.listFiles { f -> f.name.startsWith("$glb.") }?.forEach { it.delete() }
+    }
 
     fun photoFile(id: String, name: String) = File(File(dir, id), "photos/$name")
 

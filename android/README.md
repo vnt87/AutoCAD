@@ -1,12 +1,20 @@
 # LazyCAD Mobile (Android)
 
-A native Android app (Kotlin, Jetpack Compose) for the LazyCAD/SOMA fork. The first version does three things:
+A native Android app (Kotlin, Jetpack Compose) for the LazyCAD/SOMA fork. It does:
 
 1. **Language model:** sign in with ChatGPT, or use any OpenAI-compatible endpoint (OpenAI, OpenRouter, Ollama, llama.cpp, vLLM).
 2. **Generate a design** from a text prompt or from several reference photos (camera or gallery). The phone writes the CadQuery code, a build server turns it into a 3D model, and a build error goes back to the model to fix (up to 4 tries).
 3. **View it in 3D** with Section and Explode. The viewer is the same three.js code as the desktop app (`rust/viewer/src/mobile.ts`), in a WebView.
+4. **Change the numbers with sliders.** The model's `param()` values (width, hole size, wall thickness, ...) show up under Parameters in the viewer as sliders, switches, choices and text fields. A change builds the model again on the build server and swaps it in, keeping the camera. The values are saved with the design, sent as `parameters.json` (the file the desktop app's Parameters panel writes too) and used by every export. A design made before this version, or by a server that does not send them yet, shows no Parameters button until the next design job.
+5. **Print it.** Export, "3MF for printing": the build server turns every part so it stands steadily and needs little support, lays the parts out on one plate for the Bambu Lab A1 mini (180 x 180 x 180 mm bed, 0.4 mm nozzle) and writes one 3MF with a build item per part. Next to the file the app shows what a printer will have trouble with: a part that does not fit the bed, walls thinner than the nozzle can print (or than two lines), overhangs steeper than 45 degrees, flat ceilings wider than 10 mm, a tall part on a narrow base, a part that barely touches the bed, a part that is only a fraction of a millimetre thick, and meshes that are not closed, plus a rough weight in PLA. These are estimates from the model's surface, not a slice, and nothing is repaired. Open the file in Bambu Studio. Sending it straight to the printer is not supported: since the 2025 firmware an A1 mini only accepts prints from Bambu's own apps in normal mode. A server without `/v1/print` answers with a message to update it.
+6. **Make it.** The parts to make and to buy, the steps of the assembly with each step shown in 3D, the plan as a PDF, and the checks the model states with their measured values.
+7. **Try it.** The model stands on a floor with weight and friction: hold a part and pull it, tilt the floor. MuJoCo runs in the viewer, on the phone; the server only prepares the scene.
+8. **Stress test.** Tap what holds the part, tap where the load acts, type the load. The server works it out and the view shows safety, stress and movement in colors. "Does it stand?" tells when it tips over.
+9. **Share it.** Export, "Page to look at": one HTML file with the 3D model and the plan that opens in any browser. When the server keeps designs it can also make a link that works without a password until you stop it. A link only reaches people who can reach your server.
 
-Out of scope for this version: `.soma` projects, Git history, parameters, drawings, animation, FEM, measuring, markup, voice, iOS. Building on the phone, with no server, exists as an experiment (see "Building on the phone"); the app still uses the build server for design jobs. Why it is built this way: `DECISIONS.md`.
+Points 6 to 9 and the choice of the printer need a server that knows them. `GET /v1/health` lists what it can do, and the app hides the rest.
+
+Out of scope for this version: `.soma` projects, Git history, drawings, animation, own analyses in code, measuring, markup, voice, iOS. Building on the phone, with no server, exists as an experiment (see "Building on the phone"); the app still uses the build server for design jobs. Why it is built this way: `DECISIONS.md`.
 
 ```
 Phone (this app)                                      Build server (python/soma/server.py)
@@ -48,7 +56,7 @@ Without Docker, for development only: `SOMA_SERVER_TOKEN=... soma serve-http --h
 
 **Download page for the app.** Mount a folder with the APK and the server also serves `/dl`, a phone-friendly page with a download button, the install steps and the file's size, build time (Hanoi time) and build number (no token needed; it hands out the newest `.apk` of the folder to anyone who can reach the port, so keep the port on a private network). Add `-v ~/soma-server/apk:/apk:ro -e SOMA_APK_DIR=/apk` to the `docker run` above (without Docker: `--apk-dir`). To publish a new build run `android/scripts/publish-apk.sh` (builds the viewer bundle and the APK, runs the unit tests, uploads over ssh; `--no-tests` and `--no-build` skip steps, `SOMA_DEPLOY_HOST` and `SOMA_DEPLOY_DIR` name the server and folder). Or copy any `.apk` into that folder yourself. Then open `http://<server>:8787/dl` on the phone.
 
-**Cloud save and export.** Add `-v ~/soma-server/data:/data -e SOMA_DATA_DIR=/data` (the folder must be writable by uid 10001: `sudo chown 10001 ~/soma-server/data`) and the server also keeps the app's designs: the conversation, `model.py`, the built GLB and STEP, the reference photos and pinned versions, under `/data/designs/<id>/`. Back that folder up like any other data. The same server makes the export files (`POST /v1/export`: STEP, and STL, 3MF, OBJ as a zip with one file per part, GLB). Without `SOMA_DATA_DIR` the app still works and keeps everything on the phone; Save and sync then report that the server has no storage.
+**Cloud save and export.** Add `-v ~/soma-server/data:/data -e SOMA_DATA_DIR=/data` (the folder must be writable by uid 10001: `sudo chown 10001 ~/soma-server/data`) and the server also keeps the app's designs: the conversation, `model.py`, the built GLB and STEP, the reference photos and pinned versions, under `/data/designs/<id>/`. Back that folder up like any other data. The links to look at are kept there too, under `/data/shares/`; without a data folder the server makes no links. The same server makes the export files (`POST /v1/export`: STEP, and STL, 3MF, OBJ as a zip with one file per part, GLB). Without `SOMA_DATA_DIR` the app still works and keeps everything on the phone; Save and sync then report that the server has no storage.
 
 Reach it from the phone over Tailscale (`https://<machine>.<tailnet>.ts.net`, `tailscale serve` terminates HTTPS) or a reverse proxy with HTTPS. The token travels in an `Authorization` header, so do not expose the server over plain HTTP outside a network you trust. This build has the server's address and token compiled in (see "Personal build" below); Settings only has a Test server button.
 
@@ -94,6 +102,8 @@ lazycad.llmKey=<the model server's API key>
 lazycad.deployHost=<user@host for publish-apk.sh>
 ```
 
+A Gradle property wins over the file, e.g. `-Plazycad.buildServerUrl=http://10.0.2.2:8799 -Plazycad.buildToken=<token>` for an emulator build that talks to `soma serve-http` on this PC (debug builds allow plain HTTP).
+
 Without the file the app builds but starts unconfigured (Gradle warns). The values are compiled into the APK, so anyone who can download the APK from `/dl` can read the token. Keep the server on a private network. The icon and the splash screen are vector drawables (`res/drawable/ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`) and the splash theme `Theme.LazyCad.Splash` in `res/values/themes.xml`.
 
 ## Sign in with ChatGPT
@@ -118,8 +128,8 @@ While you sign in the app is in the background, and Android can refuse it the ne
 | `.../spike/` | `OnDeviceSpike`: the report behind Settings, "On-device build (experimental)" |
 | `app/src/main/python/` | what runs on the phone: `lazycad_shim.py` (stand-ins, assembly solver), `lazycad_smoke.py` (the 34-feature sweep), `lazycad_casadi_check.py` |
 | `native/` | scripts that cross-compile OCCT, OCP, FreeType, nlopt and casadi with the NDK and pack them into wheels (see "Building on the phone"); `native/work/` is git-ignored |
-| `app/src/androidTest/` | instrumented tests on an emulator: Python, OCP, CadQuery, `soma build` against the desktop's numbers, casadi, the build number (`./gradlew connectedDebugAndroidTest`) |
+| `app/src/androidTest/` | instrumented tests on an emulator: Python, OCP, CadQuery, `soma build` against the desktop's numbers, casadi, the build number, the Parameters sheet and the print report (`./gradlew connectedDebugAndroidTest`) |
 
 ## Tested
 
-Windows, with an emulator (Pixel 9 image, software rendering) and unit tests, and by hand on a real Pixel 10 with a live ChatGPT Plus sign-in against the Docker image on a home server: reference camera, prompt with photos, build, 3D view, Section and Explode, and a job that finished while the screen was locked. Not confirmed yet: the finished-job notification. The on-device build was run by hand on the Pixel 10 (the numbers above) and in the emulator's instrumented tests (9 tests). Windows is the only development system. See the changelog for the current state.
+Windows, with an emulator (Pixel 9 image, software rendering) and unit tests, and by hand on a real Pixel 10 with a live ChatGPT Plus sign-in against the Docker image on a home server: reference camera, prompt with photos, build, 3D view, Section and Explode, and a job that finished while the screen was locked. Not confirmed yet: the finished-job notification. The on-device build was run by hand on the Pixel 10 (the numbers above) and in the emulator's instrumented tests (15 tests). The Parameters sliders were run on the emulator against a local `soma serve-http` (a slider drag, a switch and Reset to defaults each built once, and the server received the values), not yet on the Pixel 10 or against the home server. Windows is the only development system. See the changelog for the current state.

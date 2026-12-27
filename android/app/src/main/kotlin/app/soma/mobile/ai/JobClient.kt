@@ -19,7 +19,10 @@ class JobException(message: String, val code: Int = 0) : Exception(message) {
 }
 
 sealed interface JobOutcome {
-    data class Built(val summary: String, val code: String, val buildId: String, val parts: List<String>, val warnings: List<String>) : JobOutcome
+    data class Built(
+        val summary: String, val code: String, val buildId: String, val parts: List<String>, val warnings: List<String>,
+        val params: List<ParamSpec> = emptyList(), val checks: List<ModelCheck> = emptyList(),
+    ) : JobOutcome
     data class Asked(val intro: String, val questions: List<Question>) : JobOutcome
 }
 
@@ -108,7 +111,8 @@ class JobClient(baseUrl: String, private val token: String, private val http: Ok
             val outcome = when (out?.optString("kind")) {
                 "built" -> JobOutcome.Built(
                     out.optString("summary"), out.optString("code"), out.getString("buildId"),
-                    strings(out.optJSONArray("parts")), strings(out.optJSONArray("warnings")),
+                    strings(out.optJSONArray("parts")), strings(out.optJSONArray("warnings")), Params.parse(out.optJSONArray("params")),
+                    ModelCheck.parse(out.optJSONObject("checks")?.optJSONArray("checks")),
                 )
                 "asked" -> JobOutcome.Asked(out.optString("intro"), questions(out.optJSONArray("questions")))
                 else -> null

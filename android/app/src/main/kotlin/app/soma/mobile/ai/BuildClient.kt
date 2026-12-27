@@ -15,15 +15,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 sealed interface BuildResult {
-    /** [id] names the result on the server, [parts] the registered part names. */
-    data class Ok(val id: String, val parts: List<String>, val warnings: List<String>) : BuildResult
+    /** [id] names the result on the server, [parts] the registered part names, [params] the values the model exposed with `param()`. */
+    data class Ok(val id: String, val parts: List<String>, val warnings: List<String>, val params: List<ParamSpec> = emptyList(), val checks: List<ModelCheck> = emptyList()) : BuildResult
     /** [message] is written for the language model: kind, file and line, the end of the traceback. */
     data class Failed(val message: String) : BuildResult
 }
 
 /** Turns CadQuery code into a model. The agent only knows this, so a test can use a fake. */
 interface Builder {
-    suspend fun build(modelPy: String): BuildResult
+    /** [parameters] are values for the model's `param()` constants (the sliders), sent as `parameters.json`. */
+    suspend fun build(modelPy: String, parameters: Map<String, Any> = emptyMap()): BuildResult
     /** Saves the GLB of a finished build to [dest]. */
     suspend fun download(result: BuildResult.Ok, dest: File)
 }
@@ -34,8 +35,10 @@ class BuildException(message: String) : Exception(message)
 class BuildClient(baseUrl: String, private val token: String, private val http: OkHttpClient = defaultClient()) : Builder {
     private val base = baseUrl.trimEnd('/')
 
-    override suspend fun build(modelPy: String): BuildResult = withContext(Dispatchers.IO) {
-        val body = JSONObject().put("files", JSONObject().put("model.py", modelPy)).toString()
+    override suspend fun build(modelPy: String, parameters: Map<String, Any>): BuildResult = withContext(Dispatchers.IO) {
+        val files = JSONObject().put("model.py", modelPy)
+        if (parameters.isNotEmpty()) files.put("parameters.json", Params.valuesFile(parameters))
+        val body = JSONObject().put("files", files).toString()
         val req = Request.Builder().url("$base/v1/build").header("Authorization", "Bearer $token").header("Connection", "close")
             .post(body.toRequestBody("application/json".toMediaType())).build()
         // A response that is lost on the way (a tunnel or NAT that drops a connection the server has already answered on)
@@ -113,6 +116,8 @@ class BuildClient(baseUrl: String, private val token: String, private val http: 
                     o.getString("id"),
                     (0 until (parts?.length() ?: 0)).map { parts!!.getJSONObject(it).optString("name") },
                     (0 until (warnings?.length() ?: 0)).map { warnings!!.optString(it) },
+                    Params.parse(o.optJSONArray("params")),
+                    ModelCheck.parse(o.optJSONObject("checks")?.optJSONArray("checks")),
                 )
             }
             val e = o.optJSONObject("error")

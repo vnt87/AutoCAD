@@ -19,6 +19,7 @@ object Palette {
     val OnAccent = Color(0xFF1B1306)
     val Green = Color(0xFF4CC38A)
     val Red = Color(0xFFF0616D)
+    val Yellow = Color(0xFFE5C65C)
 }
 
 private val Scheme = darkColorScheme(

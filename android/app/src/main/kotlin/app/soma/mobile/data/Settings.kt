@@ -2,7 +2,9 @@ package app.soma.mobile.data
 
 import android.content.Context
 import android.os.Bundle
+import app.soma.mobile.ai.PrinterProfile
 import app.soma.mobile.auth.ChatGptCredential
+import org.json.JSONObject
 import java.util.UUID
 
 /**
@@ -51,6 +53,10 @@ class SettingsStore(context: Context) {
 
     /** `null` signs out. */
     fun saveChatgpt(c: ChatGptCredential?) = secrets.put("chatgpt", c?.toJson().orEmpty())
+
+    /** The person's 3D printer, for "3MF for printing". */
+    fun printer(): PrinterProfile = try { PrinterProfile.parse(JSONObject(prefs.getString("printer", "").orEmpty())) } catch (_: Exception) { PrinterProfile.A1_MINI }
+    fun savePrinter(p: PrinterProfile) = prefs.edit().putString("printer", p.toJson().toString()).apply()
 
     /** Names this installation to OpenAI in the sign-in. Made once and kept for as long as the app is installed. */
     fun deviceId(): String = prefs.getString("deviceId", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }

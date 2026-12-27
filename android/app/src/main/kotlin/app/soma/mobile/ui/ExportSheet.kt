@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import app.soma.mobile.ai.PrintReport
+import app.soma.mobile.ai.PrinterProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,11 +43,13 @@ import java.io.File
 private class Format(val id: String, val label: String, val hint: String)
 
 private val FORMATS = listOf(
+    Format("print", "3MF for printing", "Every part turned to print well, laid out on one plate for your printer, with a check of walls, overhangs and bed size. Opens in Bambu Studio, OrcaSlicer and PrusaSlicer."),
     Format("step", "STEP", "For CAD: Fusion, FreeCAD, SolidWorks. One assembly with the parts and colors."),
     Format("stl", "STL", "For 3D printing. One closed mesh per part, in a zip."),
     Format("3mf", "3MF", "For 3D printing, with units. One file per part, in a zip."),
     Format("obj", "OBJ", "For rendering and game engines. One file per part, in a zip."),
     Format("glb", "GLB", "The model as the viewer shows it, for viewers and the web."),
+    Format("html", "Page to look at", "One HTML file with the 3D model and the build plan, without the code. Opens in any browser, also offline."),
     Format("py", "model.py", "The CadQuery source: open it in the SOMA desktop app or in CadQuery."),
 )
 
@@ -55,7 +59,11 @@ private val FORMATS = listOf(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExportSheet(export: suspend (String) -> File, onClose: () -> Unit) {
+fun ExportSheet(
+    export: suspend (String) -> File, onClose: () -> Unit, printReport: PrintReport? = null,
+    printers: List<PrinterProfile> = emptyList(), printer: PrinterProfile = PrinterProfile.A1_MINI, onPrinter: (PrinterProfile) -> Unit = {},
+    page: Boolean = false, links: LinkActions? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf<String?>(null) }
@@ -78,6 +86,7 @@ fun ExportSheet(export: suspend (String) -> File, onClose: () -> Unit) {
             if (working != null && working != "py" && working != "glb") Text("Making the file on the server. Large models can take a minute.", fontSize = 12.sp, color = Palette.Text2)
             error?.let { Text(it, color = Palette.Red, fontSize = 13.sp) }
             result?.let { (f, file) ->
+                if (f.id == "print" && printReport != null) PrintReportCard(printReport)
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.AccentBg).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("${f.label} ready: ${file.name} (${sizeText(file.length())})", fontSize = 14.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -86,7 +95,8 @@ fun ExportSheet(export: suspend (String) -> File, onClose: () -> Unit) {
                     }
                 }
             }
-            FORMATS.forEach { f ->
+            PrinterChoice(printers, printer) { onPrinter(it); if (result?.first?.id == "print") result = null } // the plate was made for the other bed
+            FORMATS.filter { it.id != "html" || page }.forEach { f ->
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Palette.Surface2).clickable(enabled = working == null) {
                         working = f.id; error = null; result = null
@@ -104,6 +114,7 @@ fun ExportSheet(export: suspend (String) -> File, onClose: () -> Unit) {
                     if (working == f.id) CircularProgressIndicator(Modifier.size(22.dp), color = Palette.Accent, strokeWidth = 2.dp)
                 }
             }
+            links?.let { ShareLinks(it, enabled = working == null) }
             Text("", Modifier.padding(bottom = 12.dp))
         }
     }
@@ -111,9 +122,9 @@ fun ExportSheet(export: suspend (String) -> File, onClose: () -> Unit) {
 
 private fun sizeText(bytes: Long) = if (bytes >= 1 shl 20) "%.1f MB".format(bytes / 1048576.0) else "${maxOf(1, bytes / 1024)} KB"
 
-private fun share(context: android.content.Context, file: File) {
+internal fun share(context: android.content.Context, file: File) {
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val type = when (file.extension) { "zip" -> "application/zip"; "step" -> "application/step"; "glb" -> "model/gltf-binary"; "py" -> "text/x-python"; else -> "application/octet-stream" }
+    val type = when (file.extension) { "zip" -> "application/zip"; "step" -> "application/step"; "glb" -> "model/gltf-binary"; "3mf" -> "model/3mf"; "py" -> "text/x-python"; "pdf" -> "application/pdf"; "html" -> "text/html"; else -> "application/octet-stream" }
     val send = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     // the chooser reads the file name and size for its preview: the grant has to travel with the clip as well
     send.clipData = android.content.ClipData.newRawUri(file.name, uri)

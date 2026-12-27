@@ -116,7 +116,15 @@ private fun AppRoot(vm: AppViewModel) {
             val design = vm.design(designId)
             val glb = design?.glb
             if (design == null || glb == null) screen = "chat"
-            else ViewerScreen(design, ViewerUrls.model(glb), vm.designStore.modelsDir, cloudActions(vm, designId), export = { vm.exportFile(designId, it) }, onBack = { screen = "chat" })
+            else {
+              LaunchedEffect(designId) { vm.loadFeatures() }
+              ViewerScreen(
+                design, ViewerUrls.model(glb), vm.designStore.modelsDir, cloudActions(vm, designId), export = { vm.exportFile(designId, it) },
+                printReport = vm.printReport, paramBusy = vm.paramBusy, paramError = vm.paramError, onParams = { vm.setParams(designId, it) }, onDismissParamError = vm::clearParamError,
+                tools = vm.modelTools(designId), printers = vm.printers, printer = vm.printer, onPrinter = vm::choosePrinter, links = vm.linkActions(designId),
+                onBack = { screen = "chat" },
+              )
+            }
         }
         else -> HomeScreen(
             designs = vm.designs, ready = vm.settings.ready,

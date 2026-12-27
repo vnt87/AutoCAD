@@ -17,7 +17,8 @@ val localProps = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }
 fun secret(key: String): String {
-    val v = localProps.getProperty(key, "").trim()
+    // -P<key>=... wins over local.properties: an emulator build can point at a server on this PC (http://10.0.2.2:<port>)
+    val v = (findProperty(key)?.toString() ?: localProps.getProperty(key, "")).trim()
     if (v.isEmpty()) logger.warn("android/local.properties has no $key: the app will start unconfigured")
     return v.replace("\\", "\\\\").replace("\"", "\\\"")
 }
@@ -109,6 +110,8 @@ chaquopy {
 val viewerBundle = layout.projectDirectory.file("../../rust/viewer/dist/mobile.js")
 val copyViewer by tasks.registering(Copy::class) {
     from(viewerBundle)
+    // the physics of "Try it". Not as .gz: the asset merger would unpack such a file and drop the ending
+    from(layout.projectDirectory.file("../../rust/viewer/dist/mujoco.wasm.gz")) { rename { "mujoco.wasm.bin" } }
     into(layout.projectDirectory.dir("src/main/assets/viewer")) // git-ignored copy
     doFirst {
         if (!viewerBundle.asFile.exists()) {
@@ -139,6 +142,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     testImplementation("junit:junit:4.13.2")

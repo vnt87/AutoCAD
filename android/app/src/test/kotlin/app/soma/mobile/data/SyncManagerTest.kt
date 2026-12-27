@@ -47,7 +47,7 @@ private class FakeCloud : Cloud {
     override suspend fun snapshot(id: String, label: String) = VersionInfo(1, label, 0)
     override suspend fun versions(id: String) = emptyList<VersionInfo>()
     override suspend fun version(id: String, n: Int) = JSONObject()
-    override suspend fun export(modelPy: String, format: String) = "x" to ByteArray(0)
+    override suspend fun export(modelPy: String, format: String, parameters: Map<String, Any>) = "x" to ByteArray(0)
 }
 
 private class MemoryDeletes : PendingDeletes {

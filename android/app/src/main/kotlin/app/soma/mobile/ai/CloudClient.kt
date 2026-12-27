@@ -40,7 +40,7 @@ interface Cloud {
     suspend fun versions(id: String): List<VersionInfo>
     suspend fun version(id: String, n: Int): JSONObject
     /** The file name and bytes of [model.py] exported as [format] (`step`, `stl`, `3mf`, `obj`, `glb`). */
-    suspend fun export(modelPy: String, format: String): Pair<String, ByteArray>
+    suspend fun export(modelPy: String, format: String, parameters: Map<String, Any> = emptyMap()): Pair<String, ByteArray>
 }
 
 class CloudClient(baseUrl: String, private val token: String, private val http: OkHttpClient = BuildClient.defaultClient()) : Cloud {
@@ -133,12 +133,15 @@ class CloudClient(baseUrl: String, private val token: String, private val http: 
 
     override suspend fun version(id: String, n: Int): JSONObject = call("GET", "/v1/designs/$id/versions/$n") { JSONObject(check(it)).getJSONObject("design") }
 
-    override suspend fun export(modelPy: String, format: String): Pair<String, ByteArray> =
-        call("POST", "/v1/export", JSONObject().put("files", JSONObject().put("model.py", modelPy)).put("format", format).toString().toByteArray()) { r ->
+    override suspend fun export(modelPy: String, format: String, parameters: Map<String, Any>): Pair<String, ByteArray> {
+        val files = JSONObject().put("model.py", modelPy)
+        if (parameters.isNotEmpty()) files.put("parameters.json", Params.valuesFile(parameters))
+        return call("POST", "/v1/export", JSONObject().put("files", files).put("format", format).toString().toByteArray()) { r ->
             if (!r.isSuccessful) check(r)
             val name = Regex("filename=\"([^\"]+)\"").find(r.header("Content-Disposition").orEmpty())?.groupValues?.get(1) ?: "model.$format"
             name to r.body!!.bytes()
         }
+    }
 
     private fun info(o: JSONObject) = VersionInfo(o.getInt("n"), o.optString("label"), o.optLong("time"))
 }
